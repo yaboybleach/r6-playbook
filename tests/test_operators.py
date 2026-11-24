@@ -1,0 +1,31 @@
+import pytest
+
+from r6hud import operators as ops
+
+
+def test_table_is_consistent():
+    d = ops.load()
+    cats = set(d["categories"])
+    assert set(d["pre_fight_categories"]) <= cats
+    assert set(d["gadgets"].values()) <= cats
+    assert len(d["attackers"]) == 38
+    for key, op in d["attackers"].items():
+        assert key == ops.slug(op["name"]), key
+        assert op["unique_category"] in cats | {None}, key
+        for g in op["gadgets"]:
+            assert g in d["gadgets"], (key, g)
+
+
+def test_loadout():
+    lo = ops.loadout("Capitão", "impact emp grenade")
+    assert (lo.operator, lo.gadget, lo.gadget_category) == ("capitao", "Impact EMP Grenade", "clear")
+    assert lo.has_pre_fight_utility() == {"gadget": True, "unique": True}
+    lo = ops.loadout("Thermite", "Smoke Grenade")
+    assert lo.has_pre_fight_utility() == {"gadget": True, "unique": False}   # exothermic = breach
+
+
+def test_loadout_rejects_what_the_operator_cannot_take():
+    with pytest.raises(ValueError):
+        ops.loadout("Ash", "Frag Grenade")
+    with pytest.raises(ValueError):
+        ops.loadout("Mute")   # defender: not in the attack table yet

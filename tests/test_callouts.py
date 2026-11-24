@@ -1,7 +1,7 @@
 """Callout cleaning and snapping to room names. Reads below are real OCR output from the clips."""
 import pytest
 
-from r6hud.callouts import (clean, consensus, correct_word, detect_map, load_rooms, match,
+from r6hud.callouts import (clean, consensus, correct_word, detect_map, load_rooms, match, match_map_name,
                             resolve_rows)
 
 ROOMS = load_rooms("clubhouse")
@@ -71,3 +71,12 @@ def test_correct_word():
     assert correct_word("Kennets") == ("Kennels", True)
     assert correct_word("CCTV") == ("CCTV", True)
     assert correct_word("Mtehen")[1] is False
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("COASTLINE", "coastline"), ("CLUB HOUSE", "clubhouse"), ("NIGHTHAVEN LABS", "nighthavenlabs"),
+    ("BANK", "bank"), ("CHALET", "chalet"), ("KAFE DOSTOYEVSKY", "kafedostoyevsky"),
+    ("KRANKEU", None), ("", None),
+])
+def test_match_map_name(raw, expected):
+    assert match_map_name(raw) == expected

@@ -5,6 +5,10 @@ reads and prints each group with its most common spelling. Groups seen at least
 --min-count times are written as candidates you can review and add to r6hud/maps/<map>.txt.
 
     python tools/learn_callouts.py clubhouse clip1.mp4 clip2.mp4 [--fps 2] [--write]
+    python tools/learn_callouts.py clubhouse --index out/recordings.json --minutes 4
+
+With --index (from tools/survey_recordings.py), every recording of that map is used, from
+the first operator-select screen for --minutes (round 1: prep drone phase and action).
 
 --write appends new names to r6hud/maps/<map>.txt (existing names are kept; review the
 file afterwards, since a read that's wrong in the same way twice can still slip through).
@@ -12,7 +16,9 @@ file afterwards, since a read that's wrong in the same way twice can still slip 
 from __future__ import annotations
 
 import argparse
+import json
 from collections import Counter
+from pathlib import Path
 
 from r6hud import ocr
 from r6hud.callouts import MAP_DIR, PREFIX_RE, clean, consensus, full_similarity, load_rooms
@@ -22,10 +28,19 @@ from r6hud.layout import load_layout
 from r6hud.source import VideoSource
 
 GROUP_SCORE = 0.8
+MIN_EXACT = 2  # reads that must spell a NEW name exactly
+CACHE_DIR = Path("out/callout_cache")  # raw OCR reads per recording window
 
 
-def collect(video: str, layout_name: str | None, fps: float) -> Counter:
-    src = VideoSource(video, fps)
+def collect(video: str, layout_name: str | None, fps: float, start: float = 0.0,
+            end: float | None = None) -> Counter:
+    span = f" {start:.0f}-{end:.0f}s" if end is not None else ""
+    cache = CACHE_DIR / f"{Path(video).stem}_{start:.0f}_{end or 0:.0f}_{fps:g}_{layout_name or 'auto'}.json"
+    if cache.exists():
+        reads = Counter(json.loads(cache.read_text(encoding="utf-8")))
+        print(f"{video}{span}: {sum(reads.values())} reads (cached)")
+        return reads
+    src = VideoSource(video, fps, start, end)
     layout = load_layout(layout_name) if layout_name else detect_layout(src.sample(12))[0]
     reads = Counter()
     for _, f in src:
@@ -33,7 +48,9 @@ def collect(video: str, layout_name: str | None, fps: float) -> Counter:
             c = clean(raw)
             if PREFIX_RE.match(c) and len(c) > 5:
                 reads[c] += 1
-    print(f"{video}: {sum(reads.values())} reads ({layout.name})")
+    print(f"{video}{span}: {sum(reads.values())} reads ({layout.name})")
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(reads), encoding="utf-8")
     return reads
 
 
@@ -44,7 +61,9 @@ def group(reads: Counter) -> list[tuple[str, int, bool, Counter]]:
     groups: list[list] = []
     for s, n in reads.most_common():
         for g in groups:
-            if full_similarity(s, g[0]) >= GROUP_SCORE:
+            # only group reads on the same floor: "1F Central Stairs" and "2F Central Stairs"
+            # differ by one character but are different callouts
+            if s.split()[0] == g[0].split()[0] and full_similarity(s, g[0]) >= GROUP_SCORE:
                 g[1][s] = n
                 break
         else:
@@ -60,10 +79,18 @@ def group(reads: Counter) -> list[tuple[str, int, bool, Counter]]:
     return sorted((tuple(m) for m in merged.values()), key=lambda g: -g[1])
 
 
+def exact_reads(name: str, variants: Counter) -> int:
+    """How many reads spelled the name exactly (after cleaning). A name built only from
+    spell-corrected garbage ("EXT Seni Area" -> "EXT Garden Area") has none."""
+    return sum(n for v, n in variants.items() if clean(v) == name)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("map")
-    ap.add_argument("videos", nargs="+")
+    ap.add_argument("videos", nargs="*")
+    ap.add_argument("--index", help="recordings index from tools/survey_recordings.py")
+    ap.add_argument("--minutes", type=float, default=4.0, help="window per recording with --index")
     ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--layout")
     ap.add_argument("--min-count", type=int, default=3)
@@ -73,9 +100,17 @@ def main():
     if not ocr.AVAILABLE:
         raise SystemExit("tesseract is needed")
 
+    jobs = [(v, 0.0, None) for v in a.videos]
+    if a.index:
+        for e in json.loads(Path(a.index).read_text(encoding="utf-8")):
+            if e.get("map") == a.map:
+                t0 = e["map_seen_s"] or 0.0
+                jobs.append((e["path"], t0, t0 + a.minutes * 60))
+    if not jobs:
+        raise SystemExit(f"no recordings for {a.map}")
     reads = Counter()
-    for v in a.videos:
-        reads += collect(v, a.layout, a.fps)
+    for v, t0, t1 in jobs:
+        reads += collect(v, a.layout, a.fps, t0, t1)
     known = load_rooms(a.map)
     new = []
     print(f"\n{'count':>5}  name  [status]  (most common raw reads)")
@@ -85,13 +120,14 @@ def main():
         elif n < a.min_count:
             tag = "rare"
         else:
-            tag = "NEW" if ok else "CHECK"
+            tag = "NEW" if ok and exact_reads(name, variants) >= MIN_EXACT else "CHECK"
         raw = [v for v, _ in variants.most_common(4) if v != name]
         print(f"{n:5}  {name}  [{tag}]" + (f"  ({', '.join(raw)})" if raw else ""))
         if tag == "NEW":
             new.append(name)
-    print("\nNEW = every word is a known word; CHECK = has a word the dictionary doesn't know "
-          "(a misread, or a real name to add to r6hud/maps/_words.txt); rare = seen < --min-count times")
+    print("\nNEW = every word known and spelled exactly by at least 2 reads; CHECK = an unknown word, "
+          "or a name only spell correction produced (look at it; add real words to "
+          "r6hud/maps/_words.txt); rare = seen < --min-count times")
 
     if a.write and new:
         path = MAP_DIR / f"{a.map}.txt"

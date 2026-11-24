@@ -12,6 +12,27 @@ from functools import lru_cache
 from pathlib import Path
 
 MAP_DIR = Path(__file__).parent / "maps"
+
+# Map pool (timesaver.gg maps list, Nov 2026). The file name of a room list is the name
+# lower-cased without spaces ("Club House" on screen -> clubhouse).
+MAP_NAMES = ["Bank", "Border", "Calypso Casino", "Chalet", "Close Quarter", "Clubhouse", "Coastline",
+             "Consulate", "Emerald Plains", "Favela", "Fortress", "Hereford Base", "House",
+             "Kafe Dostoyevsky", "Kanal", "Lair", "Nighthaven Labs", "Oregon", "Outback",
+             "Presidential Plane", "Skyscraper", "Stadium Alpha", "Stadium Bravo", "Theme Park",
+             "Tower", "Villa", "Yacht"]
+
+
+def map_slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def match_map_name(raw: str) -> str | None:
+    """Map slug for an OCR read of the map name on the operator-select screen."""
+    r = map_slug(raw or "")
+    if len(r) < 3:
+        return None
+    score, slug = max((SequenceMatcher(None, r, map_slug(n)).ratio(), map_slug(n)) for n in MAP_NAMES)
+    return slug if score >= 0.8 else None
 MIN_SCORE = 0.82
 
 # Floor prefixes as the game prints them, and how OCR tends to garble them.

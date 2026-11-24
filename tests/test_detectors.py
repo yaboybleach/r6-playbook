@@ -60,3 +60,17 @@ def test_detect_layout(fname, expected):
         pytest.skip(f"{fname} not in samples/")
     layout, scores = detect_layout([(0, cv2.imread(str(p)))])
     assert layout.name == expected, scores
+
+
+@pytest.mark.parametrize("fname,expected", [
+    ("opselect_bank_3x2_720p.png", "bank"),
+    ("opselect_nighthavenlabs_3x2_1080p.png", "nighthavenlabs"),
+    ("clipA_00s.png", None),   # in-game frame: no map name
+])
+def test_read_map_name(fname, expected):
+    from r6hud.detectors import read_map_name
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    lay = "16x9" if fname.startswith("clip") else "3x2_stretched"
+    assert read_map_name(cv2.imread(str(p)), load_layout(lay)) == expected
