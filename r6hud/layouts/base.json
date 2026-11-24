@@ -18,7 +18,11 @@
     "killfeed":    {"anchor": [1, 0],   "box": [-0.345, 0.240, -0.0375, 0.400]},
     "death":       {"anchor": [0, 1],   "box": [0.102, -0.195, 0.405, -0.140]},
     "drone_keys":  {"anchor": [0, 1],   "box": [0.075, -0.225, 0.465, -0.195]},
-    "map_name":    {"anchor": [1, 0],   "box": [-0.240, 0.104, -0.055, 0.134]}
+    "map_name":    {"anchor": [1, 0],   "box": [-0.240, 0.104, -0.055, 0.134]},
+    "health":      {"anchor": [0, 1],   "box": [0.035, -0.112, 0.112, -0.066]},
+    "ammo_1":      {"anchor": [1, 1],   "box": [-0.215, -0.124, -0.150, -0.079]},
+    "ammo_2":      {"anchor": [1, 1],   "box": [-0.215, -0.081, -0.150, -0.036]},
+    "key_badges":  {"anchor": [1, 1],   "box": [-0.300, -0.260, -0.258, -0.015]}
   },
   "roster": {
     "_comment": "Slot centres right of screen centre (enemy side); the own team mirrors them on the left.",

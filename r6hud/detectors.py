@@ -7,7 +7,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
-from .digits import load_templates, read_clock_digits, read_counter_digits
+from .digits import load_templates, read_clock_digits, read_counter_digits, read_number
 from .layout import Layout, crop
 from .ocr import ocr, prep
 
@@ -54,6 +54,50 @@ def read_counter(frame, layout: Layout, name: str) -> int | None:
     if load_templates("clock"):
         return read_counter_digits(_roi(frame, layout, name), layout.stretch)[0]
     return read_counter_ocr(frame, layout, name)
+
+
+def read_health(frame, layout: Layout) -> int | None:
+    """Player health (the large white number bottom left; the '/max' after it is ignored)."""
+    return read_number(_roi(frame, layout, "health"), layout.stretch, 3, "light")[0]
+
+
+def weapon_rows(frame, layout: Layout) -> dict[int, tuple[int, int]]:
+    """Vertical extent (y0, y1) of the weapon 1 and 2 rows, found from their white key badges.
+
+    The rows move: selecting the operator gadget enlarges its row and pushes both weapon rows
+    down. The badges ('1', '2') always sit in the same column, so the two lowest square white
+    blobs in that column mark the rows. Falls back to the fixed ammo boxes if they aren't found."""
+    h, w = frame.shape[:2]
+    x0, y0, x1, y1 = layout.box("key_badges", w, h)
+    strip = frame[max(0, y0):y1, max(0, x0):x1]
+    out = {}
+    if strip.size:
+        mask = (cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY) > 200).astype(np.uint8)
+        n, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        size = 0.028 * h * layout.scale  # badge height, ~20 px at 720p
+        badges = [(y, hh) for x, y, ww, hh, _ in stats[1:n]
+                  if 0.6 * size <= hh <= 1.6 * size and 0.6 * hh <= ww <= 1.6 * hh * layout.stretch]
+        badges.sort()
+        if len(badges) >= 2:
+            for slot, (by, bh) in zip((1, 2), badges[-2:]):
+                cy = y0 + by + bh / 2
+                # sanity check: near where that row normally is (a hidden badge would otherwise
+                # make us take the gadget's badge for weapon 1)
+                fy0, fy1 = layout.box(f"ammo_{slot}", w, h)[1::2]
+                if abs(cy - (fy0 + fy1) / 2) <= 0.03 * h:
+                    out[slot] = (int(cy - 0.85 * bh), int(cy + 0.85 * bh))
+    return out
+
+
+def read_ammo(frame, layout: Layout, slot: int, rows: dict | None = None) -> int | None:
+    """Magazine count of weapon slot 1 or 2. The selected weapon's row is a light bar with
+    larger dark digits, the other a dark bar with light digits; both are handled."""
+    h, w = frame.shape[:2]
+    x0, y0, x1, y1 = layout.box(f"ammo_{slot}", w, h)
+    rows = weapon_rows(frame, layout) if rows is None else rows
+    if slot in rows:
+        y0, y1 = rows[slot]
+    return read_number(crop(frame, (x0, y0, x1, y1)), layout.stretch, 3, "auto")[0]
 
 
 def read_counter_ocr(frame, layout: Layout, name: str) -> int | None:

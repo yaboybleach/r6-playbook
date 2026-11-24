@@ -39,10 +39,10 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         else:
             r["secondary"], r["drones"] = None, None
         if r["drone_view"]:  # counters are hidden/moved while on a drone or camera
-            for k in ("unique", "secondary", "drones"):
+            for k in ("unique", "secondary", "drones", "health", "ammo_1", "ammo_2"):
                 r[k] = None
 
-    for k in ("unique", "secondary", "drones", "callout"):
+    for k in ("unique", "secondary", "drones", "callout", "health", "ammo_1", "ammo_2"):
         for r, v in zip(rows, stable([r.get(k) for r in rows], 2)):
             r[k + "_stable"] = v
 
@@ -99,6 +99,28 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         for p in sorted(now - prev_pop):
             ev(r, "popup", p)
         prev_pop = now
+
+    # Health and ammo: a drop counts once the lower value holds for 2 samples, but the event
+    # is dated to the first sample that showed it, which is when the shooting/damage started.
+    for k, name in (("health", "damage"), ("ammo_1", "shots"), ("ammo_2", "shots")):
+        prev_v, first_below = None, None
+        for r in rows:
+            raw, v = r.get(k), r.get(k + "_stable")
+            if prev_v is not None and raw is not None and raw < prev_v and first_below is None:
+                first_below = r
+            if v is not None and prev_v is not None and v != prev_v:
+                if v < prev_v:
+                    t = first_below or r
+                    detail = f"{prev_v}->{v}" if k == "health" else f"weapon {k[-1]}: {prev_v}->{v}"
+                    events.append({"video_s": t["video_s"], "clock_s": t.get("clock_s"),
+                                   "event": name, "detail": detail})
+                elif k != "health":
+                    ev(r, "reload", f"weapon {k[-1]}: {prev_v}->{v}")
+                first_below = None
+            if v is not None:
+                prev_v = v
+                if raw is not None and raw >= prev_v:
+                    first_below = None
 
     events.sort(key=lambda e: e["video_s"])  # stable sort keeps same-frame order
     return rows, events

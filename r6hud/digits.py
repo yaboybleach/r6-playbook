@@ -155,27 +155,77 @@ def read_clock_digits(img, stretch: float = 1.0) -> tuple[int | None, float]:
     return m * 60 + s10 * 10 + s1, conf
 
 
-# ---- gadget counters ----------------------------------------------------------------------
-def counter_mask(img):
-    """Counter digits are brighter than their bar, but an unusable 0 is dim grey, so the
-    cut-off sits halfway between the bar (median of the crop border) and the brightest pixel."""
+# ---- numbers: gadget counters, health, ammo ----------------------------------------------
+def counter_mask(img, polarity: str = "auto"):
+    """Mask of the digit strokes.
+
+    polarity 'light': white text (health), cut-off at least WHITE-10 so a bright background
+    behind the HUD can't pass as text. 'lighter': digits lighter than their bar (gadget
+    counters; an unusable 0 is dim grey, so the cut-off sits halfway between background and
+    brightest pixel). 'auto' (ammo): like 'lighter', but the selected weapon's row is a light
+    bar with dark digits, so when the background (median of the crop border) is light, look
+    for dark strokes instead."""
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY).astype(int)
     border = np.concatenate([g[0], g[-1], g[:, 0], g[:, -1]])
-    bg, top = np.median(border), g.max()
+    bg = np.median(border)
+    if polarity == "auto":
+        # Which way do the digits stand out from the bar? Dark digits sit far below the bar's
+        # brightness, light digits far above it. (The selected row's bar ranges from white to
+        # mid-grey, so a fixed brightness cut-off doesn't work.)
+        med, low, top = np.median(g), g.min(), g.max()
+        if med - low > top - med:
+            if med - low < 40:
+                return None
+            return (g < med - 0.5 * (med - low)).astype(np.uint8)
+        polarity = "lighter"
+    if polarity == "light":
+        top = g.max()
+        if top < WHITE:
+            return None
+        return (g > max(WHITE - 10, bg + 0.5 * (top - bg))).astype(np.uint8)
+    top = g.max()
     if top - bg < 40:
         return None
     return (g > bg + 0.5 * (top - bg)).astype(np.uint8)
 
 
-def read_counter_digits(img, stretch: float = 1.0) -> tuple[int | None, float]:
-    """A gadget counter (0-99) from its crop, using the clock font templates.
+def split_wide(mask, g: Glyph, stretch: float) -> list[Glyph]:
+    """Split a blob that's too wide for one digit (glyphs touching at 720p, e.g. '5/' in
+    '125/125') at its thinnest columns."""
+    if g.w <= 1.2 * g.h * stretch:  # could be one (bold) digit: leave it alone
+        return [g]
+    max_w = 0.85 * g.h * stretch
+    cols = mask[g.y0:g.y1, g.x0:g.x1].sum(0)
+    min_w = max(2, int(0.3 * g.h * stretch))
+    cuts, start = [], 0
+    while g.w - start > max_w:
+        lo, hi = start + min_w, min(g.w - min_w, start + int(round(max_w)) + 1)
+        if hi <= lo:
+            break
+        c = lo + int(np.argmin(cols[lo:hi]))
+        cuts.append(c)
+        start = c
+    out, prev = [], 0
+    for c in cuts + [g.w]:
+        seg = mask[g.y0:g.y1, g.x0 + prev:g.x0 + c]
+        rows = np.nonzero(seg.sum(1))[0]
+        if len(rows):
+            out.append(Glyph(g.x0 + prev, g.y0 + int(rows[0]), g.x0 + c, g.y0 + int(rows[-1]) + 1))
+        prev = c
+    return out
 
-    Takes the tallest blob(s) only, which skips small extras such as the round badge digit
-    next to the operator-gadget count. Two adjacent tall blobs are read as a 2-digit number."""
+
+def read_number(img, stretch: float = 1.0, max_digits: int = 2,
+                polarity: str = "auto") -> tuple[int | None, float]:
+    """A HUD number from its crop, using the clock font templates.
+
+    Takes the tallest blobs only, which skips smaller text next to the number: the badge digit
+    by the operator-gadget count, the "/135" after health, the reserve ammo after the magazine.
+    Up to max_digits adjacent tall blobs, starting from the leftmost, form the number."""
     templates = load_templates("clock")
     if img.size == 0 or not templates:
         return None, 0.0
-    mask = counter_mask(img)
+    mask = counter_mask(img, polarity)
     if mask is None:
         return None, 0.0
     comps = components(mask)
@@ -184,14 +234,14 @@ def read_counter_digits(img, stretch: float = 1.0) -> tuple[int | None, float]:
     hmax = max(g.h for g in comps)
     if hmax < 0.4 * img.shape[0]:
         return None, 0.0
-    digits = [g for g in comps if g.h >= 0.8 * hmax and g.w <= 1.2 * g.h * stretch]
-    # a run of at most two digits, starting at the leftmost tall blob
+    tall = [p for g in comps if g.h >= 0.8 * hmax for p in split_wide(mask, g, stretch)]
+    digits = [g for g in tall if g.h >= 0.8 * hmax and g.w <= 1.2 * g.h * stretch]
+    if not digits:
+        return None, 0.0
     run = digits[:1]
     for g in digits[1:]:
-        if g.x0 - run[-1].x1 <= 0.4 * hmax and len(run) < 2:
+        if g.x0 - run[-1].x1 <= 0.4 * hmax and len(run) < max_digits:
             run.append(g)
-    if not run:
-        return None, 0.0
     val, conf = 0, 1.0
     for g in run:
         d, score, margin = classify(cell(mask, g, stretch), templates)
@@ -199,3 +249,8 @@ def read_counter_digits(img, stretch: float = 1.0) -> tuple[int | None, float]:
             return None, score
         val, conf = val * 10 + d, min(conf, score)
     return val, conf
+
+
+def read_counter_digits(img, stretch: float = 1.0) -> tuple[int | None, float]:
+    """A gadget counter (0-99)."""
+    return read_number(img, stretch, 2, "lighter")

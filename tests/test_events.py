@@ -51,3 +51,19 @@ def test_clean_killer_name():
     assert clean_name("Â¢ tompearlmemommy /") == "tompearlmemommy"
     assert clean_name("rOyal_Knife") == "rOyal_Knife"
     assert clean_name(" / ") == ""
+
+
+def test_damage_and_shots_dated_to_first_sample():
+    hp = [100, 100, 80, 80, 80, 45, 45, 45]
+    am = [30, 30, 30, 27, 25, 25, 31, 31]      # fires from 1.5 s, reloaded at 3.0 s (seen twice)
+    rows = [row(i * 0.5, health=h, ammo_1=a, ammo_2=12) for i, (h, a) in enumerate(zip(hp, am))]
+    _, events = build(rows, "attack")
+    got = [(e["video_s"], e["event"], e["detail"]) for e in events if e["event"] in ("damage", "shots", "reload")]
+    assert got == [(1.0, "damage", "100->80"), (1.5, "shots", "weapon 1: 30->25"),
+                   (2.5, "damage", "80->45"), (3.5, "reload", "weapon 1: 25->31")]
+
+
+def test_single_misread_is_not_damage():
+    rows = [row(i, health=h) for i, h in enumerate([100, 100, 10, 100, 100])]
+    _, events = build(rows, "attack")
+    assert not [e for e in events if e["event"] == "damage"]

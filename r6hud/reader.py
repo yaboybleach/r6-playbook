@@ -52,6 +52,11 @@ class FrameReader:
         self.ocr_calls += 1
         return d.read_popups(frame, self.layout)
 
+    def ammo(self, frame) -> dict:
+        rows = d.weapon_rows(frame, self.layout)
+        return {"ammo_1": d.read_ammo(frame, self.layout, 1, rows),
+                "ammo_2": d.read_ammo(frame, self.layout, 2, rows)}
+
     def read(self, frame) -> dict:
         lay = self.layout
         r = {"enemies": d.read_roster(frame, lay, "enemy"),
@@ -60,7 +65,9 @@ class FrameReader:
             r.update(clock_s=d.read_clock(frame, lay),
                      unique=d.read_counter(frame, lay, "unique"),
                      row_upper=d.read_counter(frame, lay, "row_upper"),
-                     row_lower=d.read_counter(frame, lay, "row_lower"))
+                     row_lower=d.read_counter(frame, lay, "row_lower"),
+                     health=d.read_health(frame, lay),
+                     **self.ammo(frame))
         if self.use_ocr:
             r.update(callout_raw=self.callout(frame), death=self.death(frame),
                      popups="|".join(self.popups(frame)))
