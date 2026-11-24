@@ -153,3 +153,13 @@ def test_prep_intel_needs_the_start_of_the_action_phase():
     from r6hud.score import score_roster
     rows = [{"round": 1, "phase": "action", "video_s": 0, "clock_s": 142, "enemies_stable": "DUKKK"}]
     assert score_roster(rows, {1: "attack"}) == []     # clip starts at 2:22
+
+
+def test_info_gadget_counts_like_a_spot():
+    r = score_fight(fight(unique_used_info_window=1), loadout("Dokkaebi", "Smoke Grenade"))
+    assert "info +1: some info: used Jegeo Payload" in r["reasons"]
+    # not an info gadget: no credit
+    r = score_fight(fight(unique_used_info_window=1), loadout("Thermite", "Stun Grenade"))
+    assert "info -2" in r["reasons"]
+    # without a loadout we can't tell
+    assert "info -2" in score_fight(fight(unique_used_info_window=1))["reasons"]

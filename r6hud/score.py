@@ -7,6 +7,8 @@ no drones left, no pre-fight utility in their loadout, or no loadout given.
 Checks (attack, gunfights only):
   info       walked into the fight: did they drone/camera the area or get a spot in the 15 s
              before? Same room counts fully, a different room on the same floor partly.
+             Using an info gadget (the operator's unique or secondary tagged 'info' in
+             operators.json: Lion, Jackal, Dokkaebi...) in the 15 s before counts like a spot.
              Shooting enemy cameras/drones on the way in counts as some info; so does having
              the drone you were watching destroyed (an enemy was next to it), fully if that
              was in the room of the fight.
@@ -86,6 +88,7 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
     rushed = f.get("clock") is not None and f["clock"] < LOW_CLOCK
 
     # info
+    gadget_info = _info_gadgets_used(f, lo)
     if not f.get("moved_in"):
         checks.append(("info", 0, "n/a: holding a position, not entering"))
     elif rushed:
@@ -103,8 +106,9 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
         elif rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
             checks.append(("info", WEIGHTS["info_same_area"],
                            f"droned the same floor ({', '.join(rooms)}) in the 15 s before"))
-        elif rooms or spots or cleared or lost:
+        elif rooms or spots or cleared or lost or gadget_info:
             what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
+                                           f"used {gadget_info}" if gadget_info else "",
                                            f"drone destroyed ({', '.join(lost)})" if lost else "",
                                            f"{spots} spot(s)" if spots else "",
                                            f"cleared {cleared} camera(s)/drone(s)" if cleared else ""]))
@@ -135,6 +139,18 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
 
     checks += _engagement(f) + _initiative(f) + _outcome(f)
     return _total(checks)
+
+
+def _info_gadgets_used(f: dict, lo: Loadout | None) -> str:
+    """Names of the player's info-tagged gadgets used in the 15 s before the fight, or ''."""
+    if lo is None:
+        return ""
+    names = []
+    if lo.unique_category == "info" and f.get("unique_used_info_window"):
+        names.append(lo.unique)
+    if lo.gadget_category == "info" and f.get("secondary_used_info_window"):
+        names.append(lo.gadget)
+    return ", ".join(names)
 
 
 def _name_used(used: str, lo: Loadout | None) -> str:

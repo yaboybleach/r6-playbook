@@ -126,6 +126,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
     last_drone = max((r["video_s"] for r in rows if r.get("drone_view") and r["video_s"] < start), default=None)
     spots = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
              and (e["event"] in SPOT_EVENTS or (e["event"] == "popup" and e["detail"] == "Enemy Identified"))]
+    gadget_uses = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
+                   and e["event"] in ("unique_gadget_used", "secondary_gadget_used")]
     cleared = [e["detail"] for e in round_events if start - INFO_WINDOW <= e["video_s"] < start - 1
                and e["event"] == "popup" and e["detail"] in DESTROY_POPUPS]
     lost = [e["detail"] for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
@@ -147,6 +149,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
         "spots_before": len(spots),
         "cleared_before": len(cleared),
+        "unique_used_info_window": sum(e["event"] == "unique_gadget_used" for e in gadget_uses),
+        "secondary_used_info_window": sum(e["event"] == "secondary_gadget_used" for e in gadget_uses),
         "drone_lost_before": "|".join(r or "?" for r in lost),
         "utility_before": "|".join(f"{e['event']}({e['detail']})" for e in utility),
         "drones_left": r0.get("drones_stable"),
