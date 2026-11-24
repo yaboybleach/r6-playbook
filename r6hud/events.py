@@ -126,6 +126,7 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     last_pop: dict[str, float] = {}
+    kill_stack = 0
     rnd, drone_room = None, ""
     for r in rows:
         if r["drone_view"] and r.get("callout"):
@@ -157,11 +158,21 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
             prev["callout"] = v
         # OCR misses a pop-up line on some frames, so one pop-up flickers in and out; it's
         # only new once it's been gone for POPUP_GAP s.
-        now = set(filter(None, (r.get("popups") or "").split("|")))
-        for p in sorted(now):
+        labels = [x for x in (r.get("popups") or "").split("|") if x]
+        for p in sorted(set(labels) - {"Kill"}):
             if r["video_s"] - last_pop.get(p, -1e9) > POPUP_GAP:
                 ev(r, "popup", p)
             last_pop[p] = r["video_s"]
+        # Kills stack: a second kill adds a second "Kill" entry above the first. A new kill
+        # is the number of Kill lines going up while the stack is showing.
+        n = labels.count("Kill")
+        if n:
+            if r["video_s"] - last_pop.get("Kill", -1e9) > POPUP_GAP:
+                kill_stack = 0
+            for _ in range(n - kill_stack):
+                ev(r, "popup", "Kill")
+            kill_stack = max(kill_stack, n)
+            last_pop["Kill"] = r["video_s"]
 
     # Health and ammo: a drop counts once the lower value holds for 2 samples, but the event
     # is dated to the first sample that showed it, which is when the shooting/damage started.

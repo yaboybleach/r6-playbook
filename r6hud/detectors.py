@@ -166,15 +166,33 @@ def clean_name(text: str) -> str:
     return m.group(0) if m else ""
 
 
+KILL_LINE = re.compile(r"[^a-z]*k[a-z]?[il1|]{1,2}[^a-z]*")   # "Kill", and misreads like "Kall"
+
+
 def read_popups(frame, layout: Layout) -> list[str]:
-    """Score pop-ups are white text; keep only bright pixels, then match keywords."""
+    """Score pop-up labels, one per line, top to bottom. Pop-ups are white text: keep only
+    bright pixels, OCR the block, then match each line.
+
+    Every kill gets its own "+100 / Kill" entry and a quick second kill stacks a new one above
+    the first, so "Kill" can appear more than once: it's kept once per line, while other labels
+    are kept once. Bonus lines ("Head Shot +20") are separate from the kill line. "Kill Assist"
+    is an assist, not a kill."""
     g = cv2.cvtColor(_roi(frame, layout, "popups"), cv2.COLOR_BGR2GRAY)
     g = cv2.resize(g, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
     _, g = cv2.threshold(g, 200, 255, cv2.THRESH_BINARY)
-    low = ocr(255 - g, 6).lower()
-    found = [label for label, toks in POPUP_TOKENS if any(t in low for t in toks)]
-    if "Head Shot" in found and "Kill" in found:
-        found.remove("Kill")
+    found: list[str] = []
+    for line in ocr(255 - g, 6).lower().splitlines():
+        if not line.strip():
+            continue
+        if "assist" in line:
+            label = "Assist"
+        elif KILL_LINE.fullmatch(line) or re.search(r"kill", line):
+            label = "Kill"
+        else:
+            label = next((lab for lab, toks in POPUP_TOKENS if lab not in ("Kill", "Assist")
+                          and any(t in line for t in toks)), None)
+        if label and (label == "Kill" or label not in found):
+            found.append(label)
     return found
 
 

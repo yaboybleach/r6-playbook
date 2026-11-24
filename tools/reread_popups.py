@@ -1,0 +1,55 @@
+"""Re-read the score pop-ups of an existing scan after the pop-up reader or its box changed.
+
+Only frames near a pop-up the scan already saw (within --pad s) are re-read, because a change
+to the reader changes what a pop-up says, not whether there is one.
+
+    python tools/reread_popups.py out/kanal_full match.mp4 [--layout 3x2_stretched]
+then
+    r6hud analyze out/kanal_full
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import cv2
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from r6hud import detectors as d  # noqa: E402
+from r6hud.calibrate import detect_layout  # noqa: E402
+from r6hud.cli import load_frames, write_csv  # noqa: E402
+from r6hud.layout import load_layout  # noqa: E402
+from r6hud.source import VideoSource  # noqa: E402
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("prefix")
+    ap.add_argument("video")
+    ap.add_argument("--layout")
+    ap.add_argument("--pad", type=float, default=1.0)
+    a = ap.parse_args(argv)
+    path = Path(a.prefix + "_frames.csv")
+    rows = load_frames(path)
+    layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
+    seen = [r["video_s"] for r in rows if r.get("popups")]
+    todo = [r for r in rows if any(abs(r["video_s"] - t) <= a.pad for t in seen)]
+    cap = cv2.VideoCapture(a.video)
+    changed = 0
+    for r in todo:
+        cap.set(cv2.CAP_PROP_POS_MSEC, r["video_s"] * 1000)
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        new = "|".join(d.read_popups(frame, layout))
+        changed += new != (r.get("popups") or "")
+        r["popups"] = new
+    cap.release()
+    write_csv(path, rows)
+    print(f"re-read {len(todo)} frames near pop-ups, {changed} changed -> {path}")
+
+
+if __name__ == "__main__":
+    main()

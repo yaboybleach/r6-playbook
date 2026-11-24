@@ -155,29 +155,29 @@ def _describe(rnd, group, round_events, rows) -> dict:
     }
 
 
-KILL_SHOWN = 4.0      # roughly how long the Kill pop-up stays up: roster deaths then are its kills
+KILL_SHOWN = 4.0      # roughly how long a Kill pop-up stays up
 
 
 def _kills(group, round_events) -> tuple[list[float], int]:
-    """(kill times, headshots) for a fight, from the points pop-up.
-
-    A headshot kill shows both "Kill" and "Head Shot": that's one kill. Each Kill pop-up is at
-    least one kill, more when the roster shows several enemies dying while it's up (a quick
-    multi-kill stays in one pop-up). A teammate's kill in that moment would also be counted;
-    a roster death with no pop-up of the player's at all is never counted."""
+    """(kill times, headshots) for a fight, from the points pop-up: one Kill event per kill
+    (events.build counts stacked Kill entries). A kill's time is the roster death it matches
+    (the roster updates the moment the enemy dies; the pop-up can lag), else the pop-up's.
+    "Head Shot" is a bonus line under a kill: it counts as a kill only when no Kill entry was
+    read for it."""
     pops = [e for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS]
     kill_pops = [e for e in pops if e["detail"] == "Kill"]
     heads = [e for e in pops if e["detail"] == "Head Shot"]
-    # a Head Shot with no Kill read near it: the Kill line was missed, count it as the kill
     kill_pops += [h for h in heads
                   if not any(-1.5 <= h["video_s"] - k["video_s"] <= KILL_SHOWN for k in kill_pops)]
     downs = sorted(e["video_s"] for e in round_events if e["event"] == "enemy_down")
     used, times = set(), []
     for k in sorted(kill_pops, key=lambda e: e["video_s"]):
         t = k["video_s"]
-        mine = [d for d in downs if t - 1.5 <= d <= t + KILL_SHOWN and d not in used]
-        used.update(mine)
-        times += mine or [t]
+        near = [d for d in downs if t - 1.5 <= d <= t + 1.0 and d not in used]
+        if near:
+            used.add(near[0])
+            t = near[0]
+        times.append(t)
     return times, len(heads)
 
 

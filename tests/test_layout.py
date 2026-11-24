@@ -10,7 +10,7 @@ POC_3X2 = {
     "unique": (0.866, 0.822, 0.892, 0.872),
     "row_upper": (0.748, 0.887, 0.768, 0.920),   # was "secondary"
     "row_lower": (0.748, 0.920, 0.768, 0.955),   # was "drones"
-    "popups": (0.790, 0.440, 0.975, 0.680),
+    "popups": (0.790, 0.350, 0.975, 0.680),       # top raised from 0.440: room for 2 stacked kills
     "death": (0.068, 0.805, 0.270, 0.860),
     "drone_keys": (0.050, 0.775, 0.310, 0.805),
 }

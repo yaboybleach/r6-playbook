@@ -165,10 +165,16 @@ def test_flickering_kill_popup_is_one_kill():
     assert (f["kills"], f["headshots"]) == (1, 1)
 
 
-def test_multi_kill_in_one_popup_uses_the_roster():
+def test_stacked_kill_popups_count_each_kill():
+    # one Kill entry, then a second stacks on top (read flickers between 1 and 2 lines)
+    pops = {4: "Kill", 5: "Kill", 6: "Kill|Kill", 7: "Kill", 8: "Kill|Kill", 9: "Kill|Kill"}
+    rows = _fight_rows([30, 30, 25, 25, 20, 20] + [15] * 10, [100] * 16, pops)
+    assert find_fights(*build(rows, "attack"))[0]["kills"] == 2
+
+
+def test_teammate_kill_during_my_popup_is_not_mine():
     pops = {t: "Kill" for t in range(4, 12)}
     rows = _fight_rows([30, 30, 25, 25, 20, 20] + [15] * 10, [100] * 16, pops)
-    for r in rows:   # two enemies die while the pop-up is up
+    for r in rows:   # a second enemy dies on the roster while my pop-up is up
         r["enemies"] = "UUUUU" if r["video_s"] < 2 else ("DUUUU" if r["video_s"] < 3.5 else "DDUUU")
-    f = find_fights(*build(rows, "attack"))[0]
-    assert f["kills"] == 2
+    assert find_fights(*build(rows, "attack"))[0]["kills"] == 1
