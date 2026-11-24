@@ -3,6 +3,8 @@ from __future__ import annotations
 
 MAX_CLOCK = 180  # action phase is 3:00; prep is 0:45. Larger reads are OCR garbage.
 
+from .rounds import segment  # noqa: E402
+
 
 def stable(seq, n: int = 2):
     """Keep a value only once it repeats n samples in a row; otherwise carry the last good one."""
@@ -27,14 +29,28 @@ def detect_side(rows) -> str | None:
 
 
 def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
-    """Adds derived columns to rows (in place) and returns (rows, events sorted by time)."""
+    """Adds derived columns to rows (in place) and returns (rows, events sorted by time).
+
+    Rows get 'round', 'phase' and 'side'. With side=None the side is decided per round (a
+    match switches sides); a given side applies to every row (e.g. a short clip)."""
     for r in rows:
         if r.get("clock_s") is not None and r["clock_s"] > MAX_CLOCK:
             r["clock_s"] = None
+    segment(rows)
+    sides = {}
+    if side is None:
+        by_round: dict = {}
+        for r in rows:
+            by_round.setdefault(r["round"], []).append(r)
+        sides = {k: detect_side(v) for k, v in by_round.items()}
+    for r in rows:
+        r["side"] = side or sides.get(r["round"])
+    for r in rows:
+        side_r = r["side"]
         # Counter rows depend on side: attack = G above, drones below; defense = G below.
-        if side == "attack":
+        if side_r == "attack":
             r["secondary"], r["drones"] = r.get("row_upper"), r.get("row_lower")
-        elif side == "defense":
+        elif side_r == "defense":
             r["secondary"], r["drones"] = r.get("row_lower"), None
         else:
             r["secondary"], r["drones"] = None, None
@@ -49,7 +65,8 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     events: list[dict] = []
 
     def ev(r, name, detail=""):
-        events.append({"video_s": r["video_s"], "clock_s": r.get("clock_s"), "event": name, "detail": detail})
+        events.append({"video_s": r["video_s"], "clock_s": r.get("clock_s"), "round": r.get("round"),
+                       "phase": r.get("phase"), "event": name, "detail": detail})
 
     # Enemy roster: a state counts once it holds for 2 samples. Deaths are permanent within a
     # round, so a D stays D even if the top bar is hidden or misread (death cam, scoreboard);
@@ -113,6 +130,7 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
                     t = first_below or r
                     detail = f"{prev_v}->{v}" if k == "health" else f"weapon {k[-1]}: {prev_v}->{v}"
                     events.append({"video_s": t["video_s"], "clock_s": t.get("clock_s"),
+                                   "round": t.get("round"), "phase": t.get("phase"),
                                    "event": name, "detail": detail})
                 elif k != "health":
                     ev(r, "reload", f"weapon {k[-1]}: {prev_v}->{v}")

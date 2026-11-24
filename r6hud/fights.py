@@ -1,0 +1,142 @@
+"""Group the event stream into fights and record what happened around each one.
+
+A fight is a burst of the player's own combat signals in the action phase: shots fired
+(magazine drops), damage taken, their death, their kills (Kill / Head Shot pop-ups). Signals
+less than FIGHT_GAP seconds apart belong to the same fight. Enemy deaths seen on the roster
+are attached to a fight when they happen during it, but don't start one (a teammate may have
+got the kill elsewhere).
+
+For each fight we also record the context the scoring rules need: where it happened, whether
+the player walked into it, who shot first, and what info (drone/camera time, spots) and
+utility the player used shortly before. Nothing is judged here; that's the scoring step.
+"""
+from __future__ import annotations
+
+import re
+
+FIGHT_GAP = 8.0       # seconds between signals that still count as the same fight
+INFO_WINDOW = 15.0    # look-back for drone/camera/spot info (agreed with the team)
+UTILITY_WINDOW = 10.0  # look-back for utility use (agreed with the team)
+MOVE_WINDOW = 5.0     # a room change this soon before the fight = walked into it
+
+ANCHORS = {"shots", "damage", "death"}
+KILL_POPUPS = {"Kill", "Head Shot"}
+DESTROY_POPUPS = {"Drone Destroyed", "Camera Destroyed", "Gadget Destroyed"}
+SPOT_EVENTS = {"enemy_known"}
+UTILITY_EVENTS = {"secondary_gadget_used", "unique_gadget_used", "drone_thrown"}
+
+
+def _drop(detail: str) -> int:
+    """'weapon 1: 7->3' or '135->115' -> 4 / 20."""
+    m = re.search(r"(\d+)->(\d+)", detail or "")
+    return int(m.group(1)) - int(m.group(2)) if m else 0
+
+
+def _is_anchor(e: dict) -> bool:
+    return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS)
+
+
+def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
+    fights: list[dict] = []
+    by_round: dict = {}
+    for e in events:
+        if e.get("round") is not None:
+            by_round.setdefault(e["round"], []).append(e)
+    for rnd, evs in sorted(by_round.items()):
+        died_at = min((e["video_s"] for e in evs if e["event"] == "death"), default=None)
+        anchors = [e for e in evs if _is_anchor(e) and e.get("phase") == "action"
+                   and (died_at is None or e["video_s"] <= died_at)]
+        groups: list[list[dict]] = []
+        for e in anchors:
+            if groups and e["video_s"] - groups[-1][-1]["video_s"] <= FIGHT_GAP:
+                groups[-1].append(e)
+            else:
+                groups.append([e])
+        for g in groups:
+            fights.append(_describe(rnd, g, evs, rows))
+    for n, f in enumerate(fights, 1):
+        f["fight"] = n
+    return fights
+
+
+def _row_at(rows, t):
+    """Last row at or before time t."""
+    best = None
+    for r in rows:
+        if r["video_s"] > t:
+            break
+        best = r
+    return best
+
+
+def _describe(rnd, group, round_events, rows) -> dict:
+    start, end = group[0]["video_s"], group[-1]["video_s"]
+    kinds = [e["event"] if e["event"] != "popup" else "kill" for e in group]
+    shots = sum(_drop(e["detail"]) for e in group if e["event"] == "shots")
+    damage = sum(_drop(e["detail"]) for e in group if e["event"] == "damage")
+    kills = sum(1 for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS)
+    headshots = sum(1 for e in group if e["event"] == "popup" and e["detail"] == "Head Shot")
+    death = next((e for e in group if e["event"] == "death"), None)
+    enemy_downs = [e for e in round_events if e["event"] == "enemy_down" and start - 1 <= e["video_s"] <= end + 2]
+
+    destroyed = [e["detail"] for e in round_events if e["event"] == "popup"
+                 and e["detail"] in DESTROY_POPUPS and start - 1 <= e["video_s"] <= end + 3]
+    first_t = group[0]["video_s"]
+    firsts = {k for e, k in zip(group, kinds) if e["video_s"] == first_t}
+    if "shots" in firsts and not firsts & {"damage", "death"}:
+        initiated = "player"
+    elif firsts & {"damage", "death"} and "shots" not in firsts:
+        initiated = "enemy"
+    else:
+        initiated = "unclear"
+
+    if death and kills:
+        outcome = "traded"
+    elif death:
+        outcome = "died"
+    elif kills or enemy_downs:
+        outcome = "won"
+    elif destroyed:
+        outcome = "destroyed " + destroyed[0].split()[0].lower()   # shot a drone/camera/gadget
+    elif damage == 0 and not death:
+        outcome = "no contact"      # shots only: prefire, a wall, a reinforcement
+    else:
+        outcome = "survived"
+
+    r0 = _row_at(rows, start) or {}
+    room = r0.get("callout_stable") or ""
+    before = [r for r in rows if start - MOVE_WINDOW <= r["video_s"] <= start]
+    rooms_before = [r.get("callout_stable") for r in before if r.get("callout_stable")]
+    moved_in = len(set(rooms_before)) > 1
+
+    info_rows = [r for r in rows if start - INFO_WINDOW <= r["video_s"] < start and r.get("drone_view")]
+    drone_rooms = sorted({r.get("callout") for r in info_rows if r.get("callout")})
+    last_drone = max((r["video_s"] for r in rows if r.get("drone_view") and r["video_s"] < start), default=None)
+    spots = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
+             and (e["event"] in SPOT_EVENTS or (e["event"] == "popup" and e["detail"] == "Enemy Identified"))]
+    utility = [e for e in round_events if start - UTILITY_WINDOW <= e["video_s"] <= start
+               and e["event"] in UTILITY_EVENTS]
+
+    return {
+        "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
+        "clock": r0.get("clock_s"), "room": room, "moved_in": moved_in,
+        "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
+        "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
+        "killed_by": death["detail"].removeprefix("killed by ") if death else "",
+        "destroyed": "|".join(destroyed),
+        "enemies_alive": r0.get("enemies_alive"),
+        "drone_s_before": round(len(info_rows) * _sample_dt(rows), 1),
+        "drone_rooms_before": "|".join(drone_rooms),
+        "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
+        "spots_before": len(spots),
+        "utility_before": "|".join(f"{e['event']}({e['detail']})" for e in utility),
+        "drones_left": r0.get("drones_stable"),
+        "secondary_left": r0.get("secondary_stable"),
+        "unique_left": r0.get("unique_stable"),
+    }
+
+
+def _sample_dt(rows) -> float:
+    if len(rows) < 2:
+        return 0.5
+    return max(0.01, (rows[-1]["video_s"] - rows[0]["video_s"]) / (len(rows) - 1))

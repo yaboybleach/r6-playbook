@@ -1,0 +1,61 @@
+from r6hud.events import build
+from r6hud.fights import find_fights
+
+
+def row(t, clock, room="", drone=0, **kw):
+    base = {"video_s": t, "clock_s": clock, "enemies": "UUUUU", "drone_view": drone,
+            "callout": room, "row_upper": 2, "row_lower": 1, "health": 100, "ammo_1": 30, "ammo_2": 12}
+    base.update(kw)
+    return base
+
+
+def attack_round():
+    """Prep on a drone, then the action phase: drone the room, flash, push in, trade."""
+    rows = [row(t * 0.5, 45 - int(t * 0.5), "1F Kitchen", drone=1) for t in range(6)]          # prep 0-2.5 s
+    t0 = 50.0
+    rows += [row(t0 + t * 0.5, 180 - int(t * 0.5), "EXT Kennels") for t in range(20)]          # 50-59.5 s
+    rows += [row(60 + t * 0.5, 175 - int(t * 0.5), "1F Kitchen", drone=1) for t in range(8)]   # drone 60-63.5
+    rows += [row(64 + t * 0.5, 171 - int(t * 0.5), "1F Kitchen Entrance",
+                 row_upper=(2 if t < 4 else 1)) for t in range(8)]                             # flash at 66 s
+    fight = [  # 68 s: walk into Kitchen, shoot first, take damage, get a kill, then die
+        dict(callout="1F Kitchen", ammo_1=30), dict(callout="1F Kitchen", ammo_1=24),
+        dict(callout="1F Kitchen", ammo_1=20, popups="Kill"), dict(callout="1F Kitchen", ammo_1=20, health=60),
+        dict(callout="1F Kitchen", ammo_1=18, health=60), dict(callout="1F Kitchen", ammo_1=18, health=60),
+    ]
+    rows += [row(68 + i * 0.5, 167 - int(i * 0.5), row_upper=1, **f) for i, f in enumerate(fight)]
+    rows += [row(71 + i * 0.5, 164, death="enemyguy", health=None, ammo_1=None, ammo_2=None,
+                 drone_view=0, row_upper=None, row_lower=None) for i in range(4)]
+    for r in rows:
+        r.setdefault("death", "")
+        r.setdefault("popups", "")
+    return rows
+
+
+def test_attack_fight_with_info_and_utility():
+    rows, events = build(attack_round())
+    fights = find_fights(rows, events)
+    assert len(fights) == 1
+    f = fights[0]
+    assert (f["round"], f["side"], f["room"]) == (1, "attack", "1F Kitchen")
+    assert f["initiated"] == "player" and f["moved_in"]
+    assert f["outcome"] == "traded" and f["kills"] == 1 and f["damage_taken"] == 40
+    assert f["drone_rooms_before"] == "1F Kitchen" and f["drone_s_before"] > 2
+    assert "secondary_gadget_used(2->1)" in f["utility_before"]
+    assert f["killed_by"] == "enemyguy"
+
+
+def test_prep_shots_are_not_fights():
+    rows = [row(t * 0.5, 40 - int(t * 0.5), "1F Kitchen", ammo_1=30 - 2 * (t // 2)) for t in range(10)]
+    for r in rows:
+        r.update(death="", popups="")
+    rows, events = build(rows, "defense")
+    assert any(e["event"] == "shots" for e in events)
+    assert find_fights(rows, events) == []
+
+
+def test_signals_far_apart_are_separate_fights():
+    ammo = [30] * 4 + [27, 27] + [27] * 30 + [22, 22]          # shots at ~2 s and ~18 s
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office", ammo_1=a, death="", popups="")
+            for t, a in enumerate(ammo)]
+    rows, events = build(rows, "attack")
+    assert len(find_fights(rows, events)) == 2

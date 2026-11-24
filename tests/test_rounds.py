@@ -1,0 +1,38 @@
+from r6hud.rounds import segment
+
+
+def rows_from(samples):
+    """samples: list of (video_s, clock or None)."""
+    return [{"video_s": t, "clock_s": c} for t, c in samples]
+
+
+def test_prep_action_and_next_round():
+    r1 = [(0, 45), (1, 44), (2, 43), (45, 0), (46, 180), (47, 179), (60, None), (106, 120), (107, 119)]
+    gap = [(120, None), (140, None)]                       # scoreboard, operator select
+    r2 = [(160, 45), (161, 44), (205, 0), (206, 180), (207, 179)]
+    rows = rows_from(r1 + gap + r2)
+    segment(rows)
+    got = [(r["round"], r["phase"]) for r in rows]
+    assert got[:3] == [(1, "prep")] * 3
+    assert got[4] == (1, "action") and got[8] == (1, "action")
+    assert got[9] == (1, "action")          # no clock yet: still the round before
+    assert got[11] == (2, "prep") and got[14] == (2, "action")
+
+
+def test_defuser_countdown_is_not_a_new_round():
+    rows = rows_from([(0, 100), (1, 99), (2, 45), (3, 44), (4, 43)])   # planted at 1:39
+    segment(rows)
+    assert {(r["round"], r["phase"]) for r in rows} == {(1, "action")}
+
+
+def test_single_misread_does_not_start_a_phase():
+    rows = rows_from([(0, 30), (1, 29), (2, 141), (3, 27), (4, 26), (30, 0), (31, 180), (32, 179)])
+    segment(rows)
+    assert [r["phase"] for r in rows][:5] == ["prep"] * 5
+    assert rows[6]["phase"] == "action"
+
+
+def test_recording_starting_mid_action():
+    rows = rows_from([(0, None), (1, 101), (2, 100), (3, 99)])
+    segment(rows)
+    assert [(r["round"], r["phase"]) for r in rows] == [(None, None), (1, "action"), (1, "action"), (1, "action")]

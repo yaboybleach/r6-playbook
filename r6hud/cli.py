@@ -13,7 +13,8 @@ from . import detectors as d
 from . import ocr
 from .calibrate import detect_layout
 from .callouts import available_maps, resolve_rows
-from .events import build, detect_side
+from .events import build
+from .fights import find_fights
 from .layout import available_layouts, load_layout
 from .reader import FrameReader
 from .source import VideoSource
@@ -44,16 +45,53 @@ def cmd_scan(a):
     reader, rows, t0 = FrameReader(layout, use_ocr), [], time.time()
     for t, frame in src:
         rows.append({"video_s": t, **reader.read(frame)})
-    map_name = resolve_rows(rows, a.map)
-    side = a.side or detect_side(rows)
+    dt = time.time() - t0
+    print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls)")
+    analyze_rows(rows, a.out, a.map, a.side)
+
+
+RAW_INT = ("drone_view", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
+RAW_STR = ("enemies", "callout_raw", "death", "popups")
+
+
+def load_frames(path: Path) -> list[dict]:
+    """The raw per-frame readings from a scan's frames CSV (derived columns are recomputed)."""
+    rows = []
+    with open(path, encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            row = {"video_s": float(r["video_s"])}
+            for k in RAW_INT:
+                row[k] = int(r[k]) if r.get(k) not in (None, "") else None
+            for k in RAW_STR:
+                row[k] = r.get(k) or ""
+            row["drone_view"] = row["drone_view"] or 0
+            rows.append(row)
+    return rows
+
+
+def analyze_rows(rows, out, map_name=None, side=None):
+    """Everything after reading frames: room names, rounds, events, fights; writes the CSVs."""
+    map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
-    out = Path(a.out)
+    fights = find_fights(rows, events)
+    rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
+    out = Path(out)
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
-    dt = time.time() - t0
+    write_csv(out.with_name(out.name + "_fights.csv"), fights)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
-    print(f"side: {side or 'unknown'}  {len(rows)} frames in {dt:.1f}s "
-          f"({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls), {len(events)} events -> {out}_frames.csv, {out}_events.csv")
+    print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
+    print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
+    for f in fights:
+        print(f"  #{f['fight']:<3} R{f['round']} {f['side'] or '?':7} {f['clock'] if f['clock'] is not None else '-':>4}s "
+              f"{f['room'] or '?':24} {f['outcome']:10} first={f['initiated']:7} shots={f['shots']:<3} "
+              f"dmg={f['damage_taken']:<3} kills={f['kills']} drone15={f['drone_s_before']}s "
+              f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
+    return rows, events, fights
+
+
+def cmd_analyze(a):
+    analyze_rows(load_frames(Path(a.prefix + "_frames.csv")), a.out or a.prefix, a.map, a.side)
 
 
 def cmd_overlay(a):
@@ -105,6 +143,13 @@ def main(argv=None):
     s.add_argument("--map", choices=available_maps(), help="map for room names (default: auto-detect)")
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
     s.set_defaults(func=cmd_scan)
+
+    z = sub.add_parser("analyze", help="redo events and fights from a scan's frames CSV (no video needed)")
+    z.add_argument("prefix", help="the --out prefix of an earlier scan, e.g. out/kanal_full")
+    z.add_argument("--out", help="output prefix (default: same as input)")
+    z.add_argument("--map", choices=available_maps())
+    z.add_argument("--side", choices=["attack", "defense"])
+    z.set_defaults(func=cmd_analyze)
 
     o = sub.add_parser("overlay", help="draw a layout's regions on an image or video frame")
     o.add_argument("input")
