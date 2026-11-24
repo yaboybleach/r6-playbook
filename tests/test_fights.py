@@ -178,3 +178,13 @@ def test_teammate_kill_during_my_popup_is_not_mine():
     for r in rows:   # a second enemy dies on the roster while my pop-up is up
         r["enemies"] = "UUUUU" if r["video_s"] < 2 else ("DUUUU" if r["video_s"] < 3.5 else "DDUUU")
     assert find_fights(*build(rows, "attack"))[0]["kills"] == 1
+
+
+def test_after_plant():
+    from r6hud.fights import _after_plant
+    act = [{"video_s": t, "phase": "action", "clock_s": c, "clock_est": c} for t, c in ((100, 40), (101, 39))]
+    hidden = {"video_s": 128, "phase": "action", "clock_s": None, "clock_est": None}
+    assert _after_plant(act + [hidden], 128, hidden) == 27          # the clock never comes back
+    back = {"video_s": 140, "phase": "action", "clock_s": 20, "clock_est": 20}
+    assert _after_plant(act + [hidden, back], 128, hidden) is None   # it came back: not a plant
+    assert _after_plant(act, 101, act[1]) is None                    # clock on screen

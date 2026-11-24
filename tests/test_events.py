@@ -104,3 +104,18 @@ def test_clock_estimated_where_the_death_card_covers_it():
     rows.append({"video_s": 940.0, "round": 4, "phase": "action", "clock_s": None})   # > 15 s from any reading
     estimate_clock(rows)
     assert [r["clock_est"] for r in rows] == [None, 176, 175, 175, 173, 172, None]
+
+
+def test_ammo_off_the_hud_is_not_shots():
+    """The between-rounds scoreboard has a number where the ammo box is; with no health on
+    screen it isn't the player's HUD, so a change there isn't shooting."""
+    from r6hud.events import build
+    rows = []
+    for i in range(12):
+        hud = i < 6
+        rows.append({"video_s": i * 0.5, "clock_s": 60 - i // 2 if hud else None, "enemies": "UUUUU",
+                     "drone_view": 0, "health": 100 if hud else None, "ammo_1": 30 if hud else 7 - (i > 8) * 6,
+                     "ammo_2": None, "unique": None, "row_upper": None, "row_lower": None,
+                     "callout_raw": "", "death": "", "popups": "", "map_name": ""})
+    _, events = build(rows, "attack")
+    assert not [e for e in events if e["event"] == "shots"]

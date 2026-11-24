@@ -237,6 +237,10 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
             raw, v = r.get(k), r.get(k + "_stable")
             if r.get("round") != rnd:   # new round: never compare with the last one
                 prev_v, first_below, rnd = None, None, r.get("round")
+            if k != "health" and r.get("health") is None:
+                # no health on screen = not the player's HUD (scoreboard, location vote, death
+                # cam): a number read in the ammo box there isn't ammo
+                continue
             if prev_v is not None and raw is not None and raw < prev_v and first_below is None:
                 first_below = r
             if v is not None and prev_v is not None and v != prev_v:

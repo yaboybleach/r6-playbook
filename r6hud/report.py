@@ -28,6 +28,8 @@ def _e(s) -> str:
 def _clock(c, prep: bool = False) -> str:
     """Round clock as m:ss ('prep 0:12' in prep); '–' when the clock wasn't on screen
     (defuser planted, death screen, round over)."""
+    if isinstance(c, str) and c.startswith("plant"):
+        return c
     try:
         c = int(c)
     except (TypeError, ValueError):
@@ -74,7 +76,10 @@ def _entries(fights, items, action_start=None):
     for f in fights:
         what = f"Fight #{f['fight']} · {f['room'] or 'room unknown'}"
         detail = f"{f['outcome']}" + (f" · {f['kills']} kill(s)" if f.get("kills") else "")
-        out.append({"round": f["round"], "t": f["start_s"], "clock": f["clock"], "what": what,
+        clock = f["clock"]
+        if clock in (None, "") and f.get("after_plant_s") not in (None, ""):
+            clock = f"plant +{int(f['after_plant_s'])}s"     # the defuser icon replaces the clock
+        out.append({"round": f["round"], "t": f["start_s"], "clock": clock, "what": what,
                     "detail": detail, "score": f.get("score"),
                     "checks": _fight_checks(f.get("reasons", "")),
                     "note": f.get("reasons", "") if f.get("score") is None else ""})

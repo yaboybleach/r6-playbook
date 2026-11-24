@@ -41,6 +41,19 @@ def _is_anchor(e: dict) -> bool:
     return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS)
 
 
+def _after_plant(rnd_rows: list[dict], start: float, r0: dict) -> int | None:
+    """Seconds since the defuser went down, for a fight with no clock: the plant replaces the
+    round clock with the defuser icon for the rest of the round, so the clock vanishes
+    mid-action and doesn't come back. None when the clock is there or comes back later."""
+    if r0.get("clock_s") is not None or r0.get("clock_est") is not None:
+        return None
+    action = [r for r in rnd_rows if r.get("phase") == "action" and r.get("clock_s") is not None]
+    before = [r for r in action if r["video_s"] < start]
+    if not before or any(r["video_s"] > start for r in action):
+        return None
+    return round(start - before[-1]["video_s"])
+
+
 def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
     fights: list[dict] = []
     by_round: dict = {}
@@ -138,6 +151,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
     return {
         "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
         "clock": r0.get("clock_s") if r0.get("clock_s") is not None else r0.get("clock_est"),
+        "after_plant_s": _after_plant(rnd_rows, start, r0),
         "room": room, "moved_in": moved_in,
         "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
         "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
