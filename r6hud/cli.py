@@ -140,7 +140,10 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     if video:
         meta["video"] = str(video)
-        meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    meta["map"] = map_name
+    meta["rounds"] = len(totals)
+    meta["total"] = sum(t["total"] for t in totals if t["total"] is not None)
+    meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
                           items=sorted(intel + utility, key=lambda u: u["video_s"]), totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts)

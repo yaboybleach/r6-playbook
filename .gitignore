@@ -9,4 +9,5 @@ __pycache__/
 *.mov
 samples/
 out/
+export/
 overlay.png
