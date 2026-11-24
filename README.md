@@ -74,6 +74,10 @@ fights or scoring don't need a rescan.
   action phase (wire, cameras, shields, blockers, alarms, and nitro cells / impacts as rotation
   setup), +1 per unique gadget use at any time, and -2 per secondary gadget still unused at the
   end of the round (-4 each if the player dies with it).
+  Stale holds, both sides: holding one spot or angle (not moving) for over 30 s with no kill,
+  shots, damage, gadget or drone use costs -1 per 5 s past 30 s. Leaving the spot means moving
+  for most of 2 s; post-plant holds and stretches where motion can't be read (smoke) don't count.
+  Motion comes from `r6hud/motion.py` (prototype: still / turning / moving from optical flow).
   All of these are in `<out>_items.csv`.
 - **Lion scans** (team intel, recorded but not scored yet): the scan icon under the round header
   is template-matched (`r6hud/templates/lion_scan.png`). One `lion_scan` event per scan,

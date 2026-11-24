@@ -325,6 +325,84 @@ def _mmss(clock) -> str:
     return f"{clock // 60}:{clock % 60:02d}" if clock is not None else "?"
 
 
+HOLD_FREE = 30.0        # s of holding one spot before it starts to cost
+HOLD_STEP = 5.0         # then -1 per this many seconds
+LEAVE_WINDOW, LEAVE_SHARE = 2.0, 0.6   # moving this share of the last 2 s = left the spot
+UNSEEN_RESET = 3.0      # s of unreadable motion (smoke, dark) ends a hold: no penalty for time we can't see
+HOLD_RESETS = {"shots", "damage", "death", "secondary_gadget_used", "unique_gadget_used", "drone_thrown"}
+WEIGHTS["stale_hold"] = -1
+
+
+def score_holds(rows: list[dict], events: list[dict]) -> list[dict]:
+    """Penalty for holding one spot or angle too long without anything happening.
+
+    A hold is a run of action-phase samples where the player isn't moving (still or turning;
+    a single "moving" sample from an aim adjustment or a misread doesn't count, only moving
+    for most of the last 2 s does). It ends with: moving, a kill, shots, damage, a gadget or drone used,
+    going on a drone/camera, the defuser being planted (guarding it is a good reason to hold),
+    death, the round ending, or more than UNSEEN_RESET s of unreadable motion. Past HOLD_FREE s
+    it costs -1 per HOLD_STEP s. Needs the 'motion' column (r6hud.motion.fill_motion)."""
+    resets = sorted(e["video_s"] for e in events
+                    if e["event"] in HOLD_RESETS or (e["event"] == "popup" and e["detail"] == "Kill"))
+    out = []
+    by_round: dict = {}
+    for r in rows:
+        if r.get("phase") == "action" and r.get("motion"):
+            by_round.setdefault(r.get("round"), []).append(r)
+    for rnd, rr in by_round.items():
+        raw = [r["motion"] for r in rr]
+        # leaving the spot = moving for most of the last LEAVE_WINDOW s; single "moving"
+        # samples (an aim adjustment, a shuffle, a misread) don't end a hold
+        states = []
+        for i, r in enumerate(rr):
+            w = [x for r2, x in zip(rr[:i + 1], raw[:i + 1])
+                 if r["video_s"] - r2["video_s"] < LEAVE_WINDOW and x not in ("unclear", "drone")]
+            if raw[i] in ("unclear", "drone"):
+                states.append(raw[i])
+            elif w and sum(x == "moving" for x in w) / len(w) >= LEAVE_SHARE and len(w) >= 3:
+                states.append("moving")
+            else:
+                states.append("holding")
+        start = last = None
+        unseen_since = None
+        ri = 0
+
+        def close():
+            if start is None:
+                return
+            dur = last["video_s"] - start["video_s"]
+            ticks = int((dur - HOLD_FREE) // HOLD_STEP)
+            if ticks > 0:
+                room = start.get("room_stable") or last.get("room_stable") or "one spot"
+                out.append({"round": rnd, "video_s": start["video_s"], "clock": start.get("clock_s"),
+                            "item": "stale hold", "score": ticks * WEIGHTS["stale_hold"],
+                            "reasons": f"held {room} for {dur:.0f} s from {_mmss(start.get('clock_s'))} "
+                                       f"with no movement, kill, shots or utility"})
+
+        for r, st in zip(rr, states):
+            t = r["video_s"]
+            hit = False
+            while ri < len(resets) and resets[ri] <= t:
+                hit = hit or (start is not None and resets[ri] >= start["video_s"])
+                ri += 1
+            planted = r.get("clock_s") is None
+            if st == "unclear":
+                unseen_since = unseen_since if unseen_since is not None else t
+                if t - unseen_since <= UNSEEN_RESET and not planted:
+                    continue
+            else:
+                unseen_since = None
+            if st in ("moving", "drone", "unclear") or hit or planted or r.get("drone_view"):
+                close()
+                start = last = None
+                continue
+            if start is None:
+                start = r
+            last = r
+        close()
+    return out
+
+
 def round_totals(fights: list[dict], rounds: list[tuple], extras: list[dict] | None = None) -> list[dict]:
     """Point total per round: its scored fights plus other scored items (prep intel, utility).
     rounds: [(round, side), ...].

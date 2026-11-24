@@ -145,3 +145,40 @@ def smooth(states: list[str]) -> list[str]:
         w = [x for x in states[max(0, i - 1):i + 2] if x != "unclear"]
         out.append(Counter(w).most_common(1)[0][0] if w else "unclear")
     return out
+
+
+def fill_motion(video_path: str, rows: list[dict], layout: Layout, gap: float = 0.1) -> int:
+    """Add a 'motion' column (still / turning / moving / unclear, or 'drone' on a drone or
+    camera) to rows that lack it, in one sequential pass: each row's frame is compared with the
+    frame `gap` s later. Returns how many rows were filled."""
+    todo = sorted((r for r in rows if not r.get("motion")), key=lambda r: r["video_s"])
+    for r in todo:
+        if r.get("drone_view"):
+            r["motion"] = "drone"
+    todo = [r for r in todo if not r.get("motion")]
+    if not todo:
+        return 0
+    cap = cv2.VideoCapture(video_path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    pos, n = 0, 0
+
+    def read_at(i):
+        nonlocal pos
+        if i < pos:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, i)
+            pos = i
+        while pos < i and cap.grab():
+            pos += 1
+        ok, f = cap.read()
+        pos += 1
+        return f if ok else None
+
+    try:
+        for r in todo:
+            a = read_at(int(round(r["video_s"] * fps)))
+            b = read_at(int(round((r["video_s"] + gap) * fps)))
+            r["motion"] = estimate(a, b, layout).state if a is not None and b is not None else "unclear"
+            n += 1
+    finally:
+        cap.release()
+    return n

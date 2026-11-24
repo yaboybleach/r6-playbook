@@ -17,9 +17,10 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import round_totals, score_defense, score_fights, score_roster, score_utility
+from .score import round_totals, score_defense, score_fights, score_holds, score_roster, score_utility
 from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
+from .motion import fill_motion
 from .reader import FrameReader, densify, fill_column, mark_drone_losses
 from .source import VideoSource
 
@@ -53,6 +54,9 @@ def cmd_scan(a):
     dt = time.time() - t0
     print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls, {lost} drone(s) destroyed while watched)")
     refine_fights(a, rows, layout, use_ocr)
+    t0 = time.time()
+    n = fill_motion(a.video, rows, layout)
+    print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
     analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a))
 
 
@@ -80,7 +84,7 @@ def refine_fights(a, rows, layout, use_ocr):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name")
+RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion")
 
 
 def load_frames(path: Path) -> list[dict]:
@@ -125,7 +129,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
     utility = score_utility(events, fights, dict(rounds), loadouts)
-    intel = score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
+    intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
+             + score_holds(rows, events))
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)
@@ -157,6 +162,10 @@ def cmd_analyze(a):
         if n:
             print(f"Lion scan icon read on {n} frames")
         refine_fights(a, rows, layout, ocr.AVAILABLE)
+        t0 = time.time()
+        n = fill_motion(a.video, rows, layout)
+        if n:
+            print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
     analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a))
 
 

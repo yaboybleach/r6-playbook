@@ -163,3 +163,51 @@ def test_info_gadget_counts_like_a_spot():
     assert "info -2" in r["reasons"]
     # without a loadout we can't tell
     assert "info -2" in score_fight(fight(unique_used_info_window=1))["reasons"]
+
+
+def _hold_rows(seconds, motion="still", clock0=170, **kw):
+    rows = []
+    for i in range(int(seconds * 2)):
+        t = i * 0.5
+        rows.append({"round": 1, "phase": "action", "video_s": t, "clock_s": clock0 - int(t),
+                     "motion": motion, "drone_view": 0, "room_stable": "2F Office", **kw})
+    return rows
+
+
+def test_holding_too_long_costs_a_point_per_5_s_after_30_s():
+    from r6hud.score import score_holds
+    assert score_holds(_hold_rows(34), []) == []                       # 33.5 s: free
+    items = score_holds(_hold_rows(47), [])                            # 46.5 s: 3 ticks
+    assert [i["score"] for i in items] == [-3]
+    assert "held 2F Office for 46 s" in items[0]["reasons"] or "held 2F Office for 47 s" in items[0]["reasons"]
+    # turning in place is still holding
+    assert [i["score"] for i in score_holds(_hold_rows(41, "turning"), [])] == [-2]   # 40.5 s
+
+
+def test_hold_resets_on_activity():
+    from r6hud.score import score_holds
+    rows = _hold_rows(60)
+    for r in rows:              # moving for 2 s in the middle: two holds of ~29 s, both free
+        if 29 <= r["video_s"] < 31:
+            r["motion"] = "moving"
+    assert score_holds(rows, []) == []
+    # a frag at 25 s splits the hold too
+    ev = [{"video_s": 25.0, "event": "secondary_gadget_used", "detail": "2->1"}]
+    assert score_holds(_hold_rows(50), ev) == []
+    # a kill at 25 s
+    ev = [{"video_s": 25.0, "event": "popup", "detail": "Kill"}]
+    assert score_holds(_hold_rows(50), ev) == []
+
+
+def test_no_hold_penalty_after_the_plant_or_when_unseen():
+    from r6hud.score import score_holds
+    planted = _hold_rows(60)
+    for r in planted:
+        if r["video_s"] >= 20:
+            r["clock_s"] = None          # defuser planted: the clock is replaced
+    assert score_holds(planted, []) == []
+    smoke = _hold_rows(60)
+    for r in smoke:
+        if 20 <= r["video_s"] < 26:
+            r["motion"] = "unclear"      # 6 s we can't see: the hold ends
+    assert score_holds(smoke, []) == []
