@@ -6,7 +6,7 @@ from r6hud.layout import available_layouts, load_layout
 # Hand-measured regions from the 3:2 proof of concept (fractions of the frame).
 POC_3X2 = {
     "clock": (0.470, 0.008, 0.530, 0.062),
-    "callout": (0.420, 0.815, 0.580, 0.852),
+    "callout": (0.420, 0.812, 0.580, 0.862),   # PoC box (0.815-0.852) made taller: it clipped the "g" in Garage
     "unique": (0.866, 0.822, 0.892, 0.872),
     "row_upper": (0.748, 0.887, 0.768, 0.920),   # was "secondary"
     "row_lower": (0.748, 0.920, 0.768, 0.955),   # was "drones"

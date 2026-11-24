@@ -27,7 +27,8 @@ class FrameReader:
         return crop(frame, self.layout.box(name, w, h))
 
     def callout(self, frame) -> str:
-        """Re-OCR only when the white text pixels change (IoU < 0.85 with the last read)."""
+        """Raw callout reads joined with '|'. Re-OCR only when the white text pixels change
+        (IoU < 0.85 with the last read); r6hud.callouts resolves them to room names later."""
         m = _white(self._roi(frame, "callout"))
         prev = self._callout_mask
         if prev is not None and prev.shape == m.shape:
@@ -36,7 +37,7 @@ class FrameReader:
                 return self._callout_text
         self._callout_mask = m
         self.ocr_calls += 1
-        self._callout_text = d.read_callout(frame, self.layout) if m.mean() > 0.01 else ""
+        self._callout_text = "|".join(d.read_callout(frame, self.layout)) if m.mean() > 0.01 else ""
         return self._callout_text
 
     def death(self, frame) -> str:
@@ -61,6 +62,6 @@ class FrameReader:
                      row_upper=d.read_counter(frame, lay, "row_upper"),
                      row_lower=d.read_counter(frame, lay, "row_lower"))
         if self.use_ocr:
-            r.update(callout=self.callout(frame), death=self.death(frame),
+            r.update(callout_raw=self.callout(frame), death=self.death(frame),
                      popups="|".join(self.popups(frame)))
         return r

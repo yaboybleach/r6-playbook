@@ -12,6 +12,7 @@ import cv2
 from . import detectors as d
 from . import ocr
 from .calibrate import detect_layout
+from .callouts import available_maps, resolve_rows
 from .events import build, detect_side
 from .layout import available_layouts, load_layout
 from .reader import FrameReader
@@ -43,12 +44,14 @@ def cmd_scan(a):
     reader, rows, t0 = FrameReader(layout, use_ocr), [], time.time()
     for t, frame in src:
         rows.append({"video_s": t, **reader.read(frame)})
+    map_name = resolve_rows(rows, a.map)
     side = a.side or detect_side(rows)
     rows, events = build(rows, side)
     out = Path(a.out)
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
     dt = time.time() - t0
+    print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print(f"side: {side or 'unknown'}  {len(rows)} frames in {dt:.1f}s "
           f"({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls), {len(events)} events -> {out}_frames.csv, {out}_events.csv")
 
@@ -99,6 +102,7 @@ def main(argv=None):
     s.add_argument("--end", type=float, default=None, help="end time in seconds")
     s.add_argument("--layout", choices=available_layouts(), help="HUD profile (default: auto-detect)")
     s.add_argument("--side", choices=["attack", "defense"], help="override attack/defense detection")
+    s.add_argument("--map", choices=available_maps(), help="map for room names (default: auto-detect)")
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
     s.set_defaults(func=cmd_scan)
 

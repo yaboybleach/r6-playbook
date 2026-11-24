@@ -37,6 +37,22 @@ r6hud layouts                                     # list HUD profiles
 
 Writes `<out>_frames.csv` (one row per sampled frame) and `<out>_events.csv`.
 
+### Room names
+
+The room callout is OCR'd twice (white cut-off and Otsu) and snapped to the closest name in
+`r6hud/maps/<map>.txt`; reads that match nothing well enough are dropped. The map is
+auto-detected from which room list matches most reads (`--map` overrides). Room lists hold the
+exact names the game prints, learned from footage rather than community callout sites (which
+use nicknames):
+
+```powershell
+python tools/learn_callouts.py clubhouse match1.mp4 match2.mp4   # review the suggestions
+python tools/learn_callouts.py clubhouse match1.mp4 --write      # append new names
+```
+
+Repeated OCR garbage can show up as a suggestion ("1F Mtehen"), so review the file after
+`--write`. Currently only `clubhouse.txt` exists, with the 11 rooms seen in the test clips.
+
 ## How the HUD layout works
 
 Players differ in aspect ratio (stretched 3:2 vs native 16:9), HUD margin and team colours, so

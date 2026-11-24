@@ -1,0 +1,15 @@
+# Clubhouse: room callouts exactly as printed in game, one per line.
+# Learned from footage with tools/learn_callouts.py and reviewed by hand (2026-11-23).
+# Incomplete: only rooms seen in the two test clips so far. Add more with:
+#   python tools/learn_callouts.py clubhouse <videos...>
+1F Central Hallway
+1F Kitchen
+1F Kitchen Entrance
+1F Lounge
+2F Construction
+2F Garage
+EXT Construction Site
+EXT Eastern Subroof
+EXT Graffiti Area
+EXT Kennels
+EXT Trash

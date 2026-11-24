@@ -77,10 +77,23 @@ def read_counter_ocr(frame, layout: Layout, name: str) -> int | None:
     return max(votes, key=votes.get) if votes else None
 
 
-def read_callout(frame, layout: Layout) -> str:
-    t = ocr(prep(_roi(frame, layout, "callout"), 4), 7)
-    t = re.sub(r"[^A-Za-z0-9' ]", "", t).strip()
-    return t if len(t) >= 4 else ""
+def read_callout(frame, layout: Layout) -> list[str]:
+    """Raw OCR reads of the room callout, one per preprocessing. The callout is white text
+    drawn straight over the scene: a fixed white cut-off works best outdoors, Otsu on some
+    indoor frames. r6hud.callouts picks whichever read matches a real room name."""
+    roi = _roi(frame, layout, "callout")
+    if roi.size == 0:
+        return []
+    g = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, None, fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
+    white = cv2.copyMakeBorder(np.where(g > 190, 0, 255).astype(np.uint8), 10, 10, 10, 10,
+                               cv2.BORDER_CONSTANT, value=255)
+    reads = []
+    for img in (white, prep(roi, 4)):
+        t = re.sub(r"[^A-Za-z0-9' ]", "", ocr(img, 7)).strip()
+        if len(t) >= 4:
+            reads.append(t)
+    return reads
 
 
 def read_death(frame, layout: Layout) -> str:
