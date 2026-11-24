@@ -39,7 +39,7 @@
     "buck": {"name": "Buck", "unique": "Skeleton Key", "unique_category": "breach", "gadgets": ["Stun Grenade", "Claymore"]},
     "capitao": {"name": "Capitão", "unique": "Tactical Crossbow", "unique_category": "entry", "gadgets": ["Claymore", "Hard Breach Charge", "Impact EMP Grenade"]},
     "deimos": {"name": "Deimos", "unique": "Deathmark Tracker", "unique_category": "info", "gadgets": ["Frag Grenade", "Hard Breach Charge"]},
-    "dokkaebi": {"name": "Dokkaebi", "unique": "Jegeo Payload", "unique_category": "info", "gadgets": ["Smoke Grenade", "Breach Charge"]},
+    "dokkaebi": {"name": "Dokkaebi", "unique": "Jegeo Payload", "unique_category": "info", "unique_recharges": true, "gadgets": ["Smoke Grenade", "Breach Charge"]},
     "finka": {"name": "Finka", "unique": "Adrenal Surge", "unique_category": "protection", "gadgets": ["Frag Grenade", "Smoke Grenade", "Stun Grenade"]},
     "flores": {"name": "Flores", "unique": "RCE-Ratero Charge", "unique_category": "clear", "gadgets": ["Stun Grenade", "Claymore"]},
     "fuze": {"name": "Fuze", "unique": "Cluster Charge", "unique_category": "clear", "gadgets": ["Breach Charge", "Hard Breach Charge", "Smoke Grenade"]},

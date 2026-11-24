@@ -125,7 +125,7 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
         # utility is for taking a fight, not for one that comes to you while holding
         checks.append(("utility", 0, "n/a: holding a position, not entering"))
     elif "secondary_gadget_used" in used or "unique_gadget_used" in used:
-        checks.append(("utility", WEIGHTS["utility_used"], f"used utility first ({used})"))
+        checks.append(("utility", WEIGHTS["utility_used"], f"used {_name_used(used, lo)} first"))
     elif avail is None:
         checks.append(("utility", 0, "n/a: no loadout given"))
     elif not avail:
@@ -135,6 +135,17 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
 
     checks += _engagement(f) + _initiative(f) + _outcome(f)
     return _total(checks)
+
+
+def _name_used(used: str, lo: Loadout | None) -> str:
+    """'secondary_gadget_used(2->1)|...' -> 'Smoke Grenade, Jegeo Payload' with a loadout."""
+    names = []
+    for part in used.split("|"):
+        if part.startswith("secondary_gadget_used"):
+            names.append(lo.gadget if lo and lo.gadget else "secondary gadget")
+        elif part.startswith("unique_gadget_used"):
+            names.append(lo.unique if lo and lo.unique else "unique gadget")
+    return ", ".join(dict.fromkeys(names)) or "utility"
 
 
 def _engagement(f: dict) -> list[tuple[str, int, str]]:

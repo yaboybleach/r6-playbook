@@ -23,6 +23,7 @@ def test_prepared_push_scores_high_even_when_lost():
                           utility_before="secondary_gadget_used(2->1)"),
                     loadout("Thermite", "Stun Grenade"))
     assert r["score"] == 2 + 2 + 1 - 1      # good decisions outweigh the loss
+    assert "utility +2: used Stun Grenade first" in r["reasons"]
 
 
 def test_no_penalty_for_tools_the_player_did_not_have():
