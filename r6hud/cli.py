@@ -58,7 +58,7 @@ def cmd_scan(a):
     t0 = time.time()
     n = fill_motion(a.video, rows, layout)
     print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video)
+    analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video)
 
 
 FIGHT_PAD = 2.5   # seconds read densely either side of a fight (the 2 s windows fit inside)
@@ -116,6 +116,32 @@ def parse_loadouts(a) -> dict:
         lo = loadout(a.operator, a.gadget)
         out = {n: lo for n in range(1, 30)}
     return out
+
+
+def split_matches(rows: list[dict]) -> list[list[dict]]:
+    """One recording can hold several matches. A new match starts where the operator-select
+    screen names a different map (its first frame naming the new map)."""
+    from .callouts import match_map_name
+    cuts, current = [], None
+    for i, r in enumerate(rows):
+        m = match_map_name(r.get("map_name") or "") if r.get("map_name") else None
+        if m and m != current:
+            if current is not None:
+                cuts.append(i)
+            current = m
+    bounds = [0] + cuts + [len(rows)]
+    return [rows[a:b] for a, b in zip(bounds, bounds[1:]) if b > a]
+
+
+def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=None):
+    """analyze_rows for each match in the recording; with several, outputs get _m1, _m2..."""
+    parts = split_matches(rows) if map_name is None else [rows]
+    if len(parts) == 1:
+        return [analyze_rows(rows, out, map_name, side, loadouts, video)]
+    print(f"{len(parts)} matches in this recording (the map changes on operator select)")
+    out = Path(out)
+    return [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video)
+            for i, part in enumerate(parts, 1)]
 
 
 def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None):
@@ -179,7 +205,7 @@ def cmd_analyze(a):
         n = fill_motion(a.video, rows, layout)
         if n:
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video)
+    analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video)
 
 
 def cmd_overlay(a):

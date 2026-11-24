@@ -86,3 +86,11 @@ def test_lion_scan_is_one_event_per_scan():
     _, events = build(rows, "attack")
     scans = [e for e in events if e["event"] == "lion_scan"]
     assert [e["detail"] for e in scans] == ["teammate", "teammate"]
+
+
+def test_a_recording_with_two_matches_is_split_on_the_map_name():
+    from r6hud.cli import split_matches
+    rows = [{"video_s": t, "map_name": "BANK" if t == 1 else ("CLUB HOUSE" if t == 50 else "")} for t in range(100)]
+    parts = split_matches(rows)
+    assert [len(p) for p in parts] == [50, 50]
+    assert split_matches(rows[:40]) == [rows[:40]]

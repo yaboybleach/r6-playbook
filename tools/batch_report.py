@@ -10,6 +10,7 @@ out/batch is not scanned again (delete its files to redo it).
 from __future__ import annotations
 
 import argparse
+import glob
 import json
 import re
 import shutil
@@ -33,7 +34,7 @@ def stamp(video: Path) -> str:
 
 def run(video: Path, out_dir: Path) -> tuple[Path, int, float]:
     prefix = out_dir / video.stem
-    if (out_dir / f"{video.stem}_report.html").exists():
+    if list(out_dir.glob(f"{glob_escape(video.stem)}*_report.html")):
         return video, 0, 0.0
     t0 = time.time()
     with open(out_dir / f"{video.stem}.log", "w", encoding="utf-8") as log:
@@ -58,15 +59,22 @@ def main(argv=None):
             status = "ok" if code == 0 else f"FAILED (exit {code}, see out/batch/{video.stem}.log)"
             print(f"{video.name}: {status} in {dt / 60:.1f} min", flush=True)
     for video in videos:
-        report = out_dir / f"{video.stem}_report.html"
-        if not report.exists():
-            continue
-        meta_p = out_dir / f"{video.stem}_meta.json"
-        meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}
-        name = f"{stamp(video)}_{meta.get('map') or 'unknown-map'}.html"
-        shutil.copy2(report, export / name)
-        print(f"-> {export / name}  ({meta.get('rounds', '?')} rounds, score {meta.get('total', '?'):+})"
-              if isinstance(meta.get("total"), int) else f"-> {export / name}")
+        # one report per match: <stem>_report.html, or <stem>_m1_report.html, _m2... when a
+        # recording holds several matches
+        for report in sorted(out_dir.glob(f"{glob_escape(video.stem)}*_report.html")):
+            prefix = report.name[:-len("_report.html")]
+            meta_p = out_dir / f"{prefix}_meta.json"
+            meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}
+            part = prefix[len(video.stem):]          # '' or '_m1'
+            name = f"{stamp(video)}{part}_{meta.get('map') or 'unknown-map'}.html"
+            shutil.copy2(report, export / name)
+            total = meta.get("total")
+            print(f"-> {export / name}  ({meta.get('rounds', '?')} rounds"
+                  + (f", score {total:+d})" if isinstance(total, int) else ")"))
+
+
+def glob_escape(s: str) -> str:
+    return re.sub(r"([\[\]*?])", r"[]", s)
 
 
 if __name__ == "__main__":
