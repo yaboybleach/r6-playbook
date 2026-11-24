@@ -56,8 +56,9 @@ fights or scoring don't need a rescan.
   time and drone rooms in the 15 s before, spots, cameras/drones destroyed (Destroyed pop-ups
   count as info, not as a fight), the player's own drone destroyed while watching it (red X on
   its ring in the switcher: an enemy was right there), and utility used in the 10 s before.
-- **Scores** (`r6hud/score.py`, attack only for now): info +2/+1/-2, utility +2/-1,
-  initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
+- **Scores** (`r6hud/score.py`): engagement, the heaviest check, on both sides: +3 per clean
+  kill (no damage taken within 2 s either side), -3 for dying without firing in the 2 s before.
+  Attack fights also get info +2/+1/-2 and utility +2/-1. Both sides: initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
   check is met, missed or n/a with a reason. No penalty for tools the player didn't have
   (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
   when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up and

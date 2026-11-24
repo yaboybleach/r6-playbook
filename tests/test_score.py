@@ -49,7 +49,8 @@ def test_context_exceptions():
                     loadout("Maverick", "Frag Grenade"))
     assert "utility +2" in r["reasons"]
     assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
-    assert score_fight(fight(side="defense"))["score"] is None
+    d = score_fight(fight(side="defense"))       # defense: no info/utility checks
+    assert "info" not in d["reasons"] and "utility" not in d["reasons"] and d["score"] == -2
     assert score_fight(fight(outcome="no contact"))["score"] is None
 
 
@@ -135,3 +136,13 @@ def test_unused_secondaries_on_defense():
     for r in rows:
         r["secondary_stable"] = 0
     assert score_defense(rows, [], {1: "defense"}) == []
+
+
+def test_engagement_is_the_heaviest_check():
+    clean = score_fight(fight(outcome="won", kills=2, clean_kills=2, initiated="player", moved_in=False))
+    assert "engagement +6: 2 clean kill(s)" in clean["reasons"]
+    dead = score_fight(fight(died_unanswered=True))
+    assert "engagement -3: died without returning fire" in dead["reasons"]
+    assert "engagement" not in score_fight(fight(died_unanswered=False))["reasons"]
+    assert "unclear if fire was returned" in score_fight(fight(died_unanswered=None))["reasons"]
+    assert "engagement -3" in score_fight(fight(side="defense", died_unanswered=True))["reasons"]

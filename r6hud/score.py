@@ -26,6 +26,9 @@ Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
              gadget destroyed, ...) and no fight within UTILITY_WINDOW s after.
   utility    did they use pre-fight utility (entry/clear) in the 10 s before, if they had some?
+  engagement was the fight a good one to take? A kill with no damage taken within 2 s either
+             side is the best result there is (+3 per kill); dying without firing a shot in
+             the 2 s before is the worst (-3). Both sides.
   initiative did they shoot first, or were they caught?
   outcome    won / traded / died; weighted low on purpose: decisions matter more than results.
 """
@@ -39,6 +42,7 @@ WEIGHTS = {
     "initiative_player": 1, "initiative_enemy": -1,
     "outcome_won": 1, "outcome_traded": 0, "outcome_died": -1,
     "utility_wasted": -1,
+    "engagement_clean_kill": 3, "engagement_unanswered_death": -3,
     "roster_known": 1, "roster_unknown": -1,
 }
 ROSTER_SIDES = {"attack"}   # start-of-round intel; defense is scored by identifications instead
@@ -74,9 +78,11 @@ def _utility_available(f: dict, lo: Loadout | None) -> tuple[bool | None, str]:
 
 def score_fight(f: dict, lo: Loadout | None = None) -> dict:
     checks: list[tuple[str, int, str]] = []   # (check, points, reason)
-    if f.get("side") != "attack" or f.get("outcome") not in GUNFIGHT:
-        return {"score": None, "checks": [], "reasons": "not scored (" + (
-            "defense" if f.get("side") == "defense" else f.get("outcome", "?")) + ")"}
+    if f.get("side") not in ("attack", "defense") or f.get("outcome") not in GUNFIGHT:
+        return {"score": None, "checks": [], "reasons": f"not scored ({f.get('outcome', '?')})"}
+    if f["side"] == "defense":   # info/utility before a fight are attack checks
+        checks = _engagement(f) + _initiative(f) + _outcome(f)
+        return _total(checks)
     rushed = f.get("clock") is not None and f["clock"] < LOW_CLOCK
 
     # info
@@ -127,19 +133,39 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
     else:
         checks.append(("utility", WEIGHTS["utility_missed"], f"{what} available, not used"))
 
-    # initiative
-    if f.get("initiated") == "player":
-        checks.append(("initiative", WEIGHTS["initiative_player"], "shot first"))
-    elif f.get("initiated") == "enemy":
-        checks.append(("initiative", WEIGHTS["initiative_enemy"], "caught: took damage before firing"))
-    else:
-        checks.append(("initiative", 0, "unclear who shot first"))
+    checks += _engagement(f) + _initiative(f) + _outcome(f)
+    return _total(checks)
 
-    # outcome
+
+def _engagement(f: dict) -> list[tuple[str, int, str]]:
+    out = []
+    n = f.get("clean_kills") or 0
+    if n:
+        out.append(("engagement", n * WEIGHTS["engagement_clean_kill"],
+                    f"{n} clean kill(s): no damage taken within 2 s"))
+    if f.get("died_unanswered") is True:
+        out.append(("engagement", WEIGHTS["engagement_unanswered_death"],
+                    "died without returning fire (no shots in the 2 s before)"))
+    elif f.get("died_unanswered") is None and f.get("outcome") in ("died", "traded"):
+        out.append(("engagement", 0, "unclear if fire was returned (ammo unreadable)"))
+    return out
+
+
+def _initiative(f: dict) -> list[tuple[str, int, str]]:
+    if f.get("initiated") == "player":
+        return [("initiative", WEIGHTS["initiative_player"], "shot first")]
+    if f.get("initiated") == "enemy":
+        return [("initiative", WEIGHTS["initiative_enemy"], "caught: took damage before firing")]
+    return [("initiative", 0, "unclear who shot first")]
+
+
+def _outcome(f: dict) -> list[tuple[str, int, str]]:
     o = f["outcome"]
-    pts = WEIGHTS.get(f"outcome_{o}", 0)
-    checks.append(("outcome", pts, {"won": f"won ({f['kills']} kill(s))", "traded": "traded",
-                                    "died": "died", "survived": "survived"}[o]))
+    return [("outcome", WEIGHTS.get(f"outcome_{o}", 0), {"won": f"won ({f['kills']} kill(s))", "traded": "traded",
+                                                        "died": "died", "survived": "survived"}[o])]
+
+
+def _total(checks) -> dict:
     return {"score": sum(p for _, p, _ in checks), "checks": checks,
             "reasons": "; ".join(f"{c} {p:+d}: {r}" for c, p, r in checks)}
 

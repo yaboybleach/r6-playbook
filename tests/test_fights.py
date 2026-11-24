@@ -118,3 +118,33 @@ def test_drone_destroyed_while_watched_is_info_for_the_next_fight():
     assert [e["detail"] for e in events if e["event"] == "drone_lost"] == ["2F Office"]
     f = find_fights(rows, events)[0]
     assert f["drone_lost_before"] == "2F Office"
+
+
+def _fight_rows(ammo, health, popups=None, death_at=None):
+    rows = []
+    for t, (a, h) in enumerate(zip(ammo, health)):
+        dead = death_at is not None and t >= death_at
+        rows.append(row(t * 0.5, 150 - int(t * 0.5), "2F Office", ammo_1=None if dead else a,
+                        health=None if dead else h, death="enemyguy" if dead else "",
+                        popups=(popups or {}).get(t, "")))
+    return rows
+
+
+def test_clean_kill_and_traded_kill():
+    # shoot at 1 s, Kill pop-up at 2 s, no damage: clean
+    rows = _fight_rows([30, 30, 25, 25, 20, 20] + [20] * 10, [100] * 16, {t: "Kill" for t in range(4, 8)})
+    f = find_fights(*build(rows, "attack"))[0]
+    assert (f["kills"], f["clean_kills"], f["died_unanswered"]) == (1, 1, False)
+    # same, but hit 1.5 s after the kill: not clean
+    rows = _fight_rows([30, 30, 25, 25, 20, 20] + [20] * 10, [100] * 7 + [60] * 9, {t: "Kill" for t in range(4, 8)})
+    assert find_fights(*build(rows, "attack"))[0]["clean_kills"] == 0
+
+
+def test_death_without_returning_fire():
+    # damage at 1 s, dead at 2 s, never fired
+    rows = _fight_rows([30] * 12, [100, 100, 60, 60, 60, 60] + [None] * 6, death_at=4)
+    f = find_fights(*build(rows, "attack"))[0]
+    assert f["outcome"] == "died" and f["died_unanswered"] is True
+    # fired back at 1.5 s: answered
+    rows = _fight_rows([30, 30, 30, 25, 25, 25] + [25] * 6, [100, 100, 60, 60, 60, 60] + [None] * 6, death_at=5)
+    assert find_fights(*build(rows, "attack"))[0]["died_unanswered"] is False

@@ -22,6 +22,7 @@ FIGHT_GAP = 8.0       # seconds between signals that still count as the same fig
 INFO_WINDOW = 15.0    # look-back for drone/camera/spot info (agreed with the team)
 UTILITY_WINDOW = 10.0  # look-back for utility use (agreed with the team)
 MOVE_WINDOW = 5.0     # a room change this soon before the fight = walked into it
+TRADE_WINDOW = 2.0    # clean kill: no damage this long before/after; unanswered death: no shots
 
 ANCHORS = {"shots", "damage", "death"}
 KILL_POPUPS = {"Kill", "Head Shot"}
@@ -84,6 +85,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
     kills = sum(1 for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS)
     headshots = sum(1 for e in group if e["event"] == "popup" and e["detail"] == "Head Shot")
     death = next((e for e in group if e["event"] == "death"), None)
+    clean_kills, unanswered = _engagement(group, round_events, rows, rnd, death)
     enemy_downs = [e for e in round_events if e["event"] == "enemy_down" and start - 1 <= e["video_s"] <= end + 2]
 
     destroyed = [e["detail"] for e in round_events if e["event"] == "popup"
@@ -136,6 +138,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "clock": r0.get("clock_s"), "room": room, "moved_in": moved_in,
         "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
         "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
+        "clean_kills": clean_kills, "died_unanswered": unanswered,
         "killed_by": death["detail"].removeprefix("killed by ") if death else "",
         "destroyed": "|".join(destroyed),
         "enemies_alive": r0.get("enemies_alive"),
@@ -150,6 +153,26 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "secondary_left": r0.get("secondary_stable"),
         "unique_left": r0.get("unique_stable"),
     }
+
+
+def _engagement(group, round_events, rows, rnd, death) -> tuple[int, bool | None]:
+    """(clean kills, died without returning fire).
+
+    A clean kill is a Kill/Head Shot with no damage taken (and no death) within TRADE_WINDOW s
+    either side. An unanswered death is one with no shots in the TRADE_WINDOW s before it;
+    None when the ammo counter couldn't be read then (shots would be invisible)."""
+    w = TRADE_WINDOW
+    hurt = [e["video_s"] for e in round_events if e["event"] in ("damage", "death")]
+    kills = [e["video_s"] for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS]
+    clean = sum(1 for k in kills if not any(k - w <= t <= k + w for t in hurt))
+    if death is None:
+        return clean, False
+    t = death["video_s"]
+    if any(t - w <= e["video_s"] <= t for e in round_events if e["event"] == "shots"):
+        return clean, False
+    readable = [r for r in rows if r.get("round") == rnd and t - w <= r["video_s"] <= t
+                and (r.get("ammo_1") is not None or r.get("ammo_2") is not None)]
+    return clean, (True if readable else None)
 
 
 def _sample_dt(rows) -> float:
