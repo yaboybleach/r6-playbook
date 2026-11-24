@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Footage, sample frames and scanner output stay local
+*.mp4
+*.mkv
+*.mov
+samples/
+out/
+overlay.png

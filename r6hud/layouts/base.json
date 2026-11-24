@@ -1,0 +1,29 @@
+{
+  "_comment": [
+    "Base HUD layout. Each element is pinned to an anchor point on the screen (ax, ay in 0..1;",
+    "0 = left/top, 0.5 = centre, 1 = right/bottom). Offsets are in units of frame HEIGHT, measured",
+    "for a native 16:9 game with no HUD margin. A profile then applies: stretch (horizontal factor",
+    "for stretched resolutions), inset_x/inset_y (HUD margin as a fraction of width/height) and",
+    "scale (HUD size). Derived from the 3:2 proof-of-concept regions (x offsets / 1.185) and",
+    "checked against native 16:9 Outplayed clips to within ~3 px at 720p."
+  ],
+  "elements": {
+    "clock":       {"anchor": [0.5, 0], "box": [-0.045, 0.008, 0.045, 0.062]},
+    "round_label": {"anchor": [0.5, 0], "box": [-0.075, 0.062, 0.075, 0.090]},
+    "callout":     {"anchor": [0.5, 1], "box": [-0.120, -0.185, 0.120, -0.148]},
+    "unique":      {"anchor": [1, 1],   "box": [-0.201, -0.178, -0.162, -0.128]},
+    "row_upper":   {"anchor": [1, 1],   "box": [-0.378, -0.113, -0.348, -0.080]},
+    "row_lower":   {"anchor": [1, 1],   "box": [-0.378, -0.080, -0.348, -0.045]},
+    "popups":      {"anchor": [1, 0.5], "box": [-0.315, -0.060, -0.0375, 0.180]},
+    "killfeed":    {"anchor": [1, 0],   "box": [-0.345, 0.240, -0.0375, 0.400]},
+    "death":       {"anchor": [0, 1],   "box": [0.102, -0.195, 0.405, -0.140]},
+    "drone_keys":  {"anchor": [0, 1],   "box": [0.075, -0.225, 0.465, -0.195]}
+  },
+  "roster": {
+    "_comment": "Slot centres right of screen centre (enemy side); the own team mirrors them on the left.",
+    "anchor": [0.5, 0],
+    "centers": [0.1700, 0.2141, 0.2586, 0.3024, 0.3470],
+    "half_width": 0.0203,
+    "y": [0.005, 0.066]
+  }
+}

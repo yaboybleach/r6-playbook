@@ -1,0 +1,8 @@
+{
+  "name": "3x2_stretched",
+  "description": "Game at 3:2, stretched to a 16:9 recording (original proof-of-concept footage).",
+  "stretch": 1.185185,
+  "inset_x": 0.0,
+  "inset_y": 0.0,
+  "scale": 1.0
+}

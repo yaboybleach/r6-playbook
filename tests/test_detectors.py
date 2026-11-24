@@ -1,0 +1,62 @@
+"""Detectors on hand-labelled frames (samples/ is local only, so tests skip without it).
+
+Labels: U unknown "?", K known and alive, D dead. Enemy colours: clip = red, YouTube = blue."""
+from pathlib import Path
+
+import cv2
+import pytest
+
+from r6hud.calibrate import detect_layout
+from r6hud.detectors import is_drone_view, read_roster
+from r6hud.layout import load_layout
+
+SAMPLES = Path(__file__).parent.parent / "samples"
+
+CASES = [
+    ("clipA_00s.png", "16x9", "KDKUK"),
+    ("clipA_04s.png", "16x9", "KDKDK"),   # slot 4 died while still unidentified
+    ("clipA_12s.png", "16x9", "DDKDK"),
+    ("clipB_05s.png", "16x9", "UUUUU"),
+    ("yt_16x9_defense.png", "16x9_margin", "UUUUU"),
+    ("yt_16x9_attack.png", "16x9_margin", "KKUUK"),   # slot 5: red-orange icon, alive
+    ("yt_16x9_drone.png", "16x9_margin", "DKUKU"),    # slot 1: blue X
+]
+
+
+@pytest.mark.parametrize("fname,layout,expected", CASES)
+def test_enemy_roster(fname, layout, expected):
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    assert read_roster(cv2.imread(str(p)), load_layout(layout), "enemy") == expected
+
+
+DRONE_CASES = [
+    ("yt_16x9_drone.png", "16x9_margin", True),
+    ("yt_16x9_attack.png", "16x9_margin", False),
+    ("yt_16x9_defense.png", "16x9_margin", False),
+    ("clipA_00s.png", "16x9", False),
+    ("clipA_12s.png", "16x9", False),
+    ("clipB_05s.png", "16x9", True),
+]
+
+
+@pytest.mark.parametrize("fname,layout,expected", DRONE_CASES)
+def test_drone_view(fname, layout, expected):
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    assert is_drone_view(cv2.imread(str(p)), load_layout(layout)) is expected
+
+
+@pytest.mark.parametrize("fname,expected", [
+    ("clipA_00s.png", "16x9"), ("clipA_12s.png", "16x9"), ("clipB_05s.png", "16x9"),
+    ("yt_16x9_defense.png", "16x9_margin"), ("yt_16x9_attack.png", "16x9_margin"),
+    ("yt_16x9_drone.png", "16x9_margin"),
+])
+def test_detect_layout(fname, expected):
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    layout, scores = detect_layout([(0, cv2.imread(str(p)))])
+    assert layout.name == expected, scores

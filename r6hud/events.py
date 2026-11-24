@@ -1,0 +1,104 @@
+"""Turn per-frame readings into a clean, time-ordered event list."""
+from __future__ import annotations
+
+MAX_CLOCK = 180  # action phase is 3:00; prep is 0:45. Larger reads are OCR garbage.
+
+
+def stable(seq, n: int = 2):
+    """Keep a value only once it repeats n samples in a row; otherwise carry the last good one."""
+    out, last = [], None
+    for i, v in enumerate(seq):
+        win = seq[i - n + 1:i + 1] if i >= n - 1 else []
+        if len(win) == n and all(x == win[0] for x in win) and win[0] not in (None, ""):
+            last = win[0]
+        out.append(last)
+    return out
+
+
+def detect_side(rows) -> str | None:
+    """Attack HUD shows two counter rows (G gadget above, drones below); defense only the lower
+    one. Decide from how often the upper row is readable while not on a drone/camera."""
+    on_foot = [r for r in rows if not r["drone_view"]]
+    readable = [r for r in on_foot if r.get("row_lower") is not None]
+    if not readable:
+        return None
+    upper = sum(r.get("row_upper") is not None for r in readable)
+    return "attack" if upper / len(readable) > 0.5 else "defense"
+
+
+def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
+    """Adds derived columns to rows (in place) and returns (rows, events sorted by time)."""
+    for r in rows:
+        if r.get("clock_s") is not None and r["clock_s"] > MAX_CLOCK:
+            r["clock_s"] = None
+        # Counter rows depend on side: attack = G above, drones below; defense = G below.
+        if side == "attack":
+            r["secondary"], r["drones"] = r.get("row_upper"), r.get("row_lower")
+        elif side == "defense":
+            r["secondary"], r["drones"] = r.get("row_lower"), None
+        else:
+            r["secondary"], r["drones"] = None, None
+        if r["drone_view"]:  # counters are hidden/moved while on a drone or camera
+            for k in ("unique", "secondary", "drones"):
+                r[k] = None
+
+    for k in ("unique", "secondary", "drones", "callout"):
+        for r, v in zip(rows, stable([r.get(k) for r in rows], 2)):
+            r[k + "_stable"] = v
+
+    events: list[dict] = []
+
+    def ev(r, name, detail=""):
+        events.append({"video_s": r["video_s"], "clock_s": r.get("clock_s"), "event": name, "detail": detail})
+
+    # Enemy roster: a state counts once it holds for 2 samples. Deaths are permanent within a
+    # round, so a D stays D even if the top bar is hidden or misread (death cam, scoreboard);
+    # an all-unknown roster means a new round and clears them.
+    last, prev, dead = None, None, set()
+    for i, r in enumerate(rows):
+        if i and r["enemies"] == rows[i - 1]["enemies"]:
+            last = r["enemies"]
+            if last == "UUUUU":
+                dead.clear()
+            dead |= {n for n, c in enumerate(last) if c == "D"}
+        e = "".join("D" if n in dead else c for n, c in enumerate(last or "UUUUU"))
+        r["enemies_stable"] = e
+        r["enemies_known"] = sum(c != "U" for c in e)
+        r["enemies_alive"] = 5 - e.count("D")
+        r["enemies_known_alive"] = e.count("K")
+        if prev is not None:
+            for n, (pa, pb) in enumerate(zip(prev, e), 1):
+                if pa == "U" and pb == "K":
+                    ev(r, "enemy_known", f"slot {n}")
+                if pa != "D" and pb == "D":
+                    ev(r, "enemy_down", f"slot {n}, {r['enemies_alive']} alive")
+        if last is not None:
+            prev = e
+
+    prev_drone, prev_death = 0, ""
+    prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
+    prev_pop: set[str] = set()
+    for r in rows:
+        if r["drone_view"] != prev_drone:
+            ev(r, "drone_on" if r["drone_view"] else "drone_off", r.get("callout") or "")
+            prev_drone = r["drone_view"]
+        if r.get("death") and not prev_death:
+            ev(r, "death", "killed by " + r["death"])
+        prev_death = r.get("death") or ""
+        for k in ("unique", "secondary", "drones"):
+            v = r[k + "_stable"]
+            if v is not None and prev[k] is not None and v < prev[k]:
+                ev(r, "drone_thrown" if k == "drones" else f"{k}_gadget_used", f"{prev[k]}->{v}")
+            if v is not None:
+                prev[k] = v
+        v = r["callout_stable"]
+        if v and v != prev["callout"]:
+            ev(r, "location", v)
+            prev["callout"] = v
+        now = set(filter(None, (r.get("popups") or "").split("|")))
+        for p in sorted(now - prev_pop):
+            ev(r, "popup", p)
+        prev_pop = now
+
+    events.sort(key=lambda e: e["video_s"])  # stable sort keeps same-frame order
+    return rows, events

@@ -1,0 +1,209 @@
+"""Per-frame HUD readers. Each takes a BGR frame and a Layout and returns a plain value."""
+from __future__ import annotations
+
+import re
+from functools import lru_cache
+
+import cv2
+import numpy as np
+
+from .layout import Layout, crop
+from .ocr import ocr, prep
+
+POPUP_TOKENS = [
+    ("Drone Destroyed", ("drone",)), ("Camera Destroyed", ("camera",)),
+    ("Gadget Destroyed", ("gadget",)), ("Razorbloom", ("razor", "bloom")),
+    ("Head Shot", ("headshot", "head sh")), ("Center Denied", ("denied", "center")),
+    ("Enemy Identified", ("identif", "enemy id")), ("Reinforced", ("reinforc",)),
+    ("Kill", ("kill",)), ("Assist", ("assist",)),
+]
+
+
+def _roi(frame, layout: Layout, name: str):
+    h, w = frame.shape[:2]
+    return crop(frame, layout.box(name, w, h))
+
+
+# ---- OCR readers ---------------------------------------------------------------------
+def read_clock(frame, layout: Layout) -> int | None:
+    """Round clock in seconds, or None if it can't be read."""
+    t = ocr(prep(_roi(frame, layout, "clock")), 7, "0123456789:").replace(" ", "")
+    m = re.fullmatch(r"(\d):?(\d{2})", t)
+    if not m or int(m.group(2)) > 59:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
+
+
+def read_round_label(frame, layout: Layout) -> str:
+    """'ROUND 7', 'MATCH POINT', ... (upper-cased), or ''."""
+    t = ocr(prep(_roi(frame, layout, "round_label"), 3), 7)
+    t = re.sub(r"[^A-Za-z0-9 ]", "", t).strip().upper()
+    return t if len(t) >= 5 else ""
+
+
+def read_counter(frame, layout: Layout, name: str) -> int | None:
+    """Gadget counters. Polarity comes from the crop border (background), so bright scenes
+    behind the bar don't invert the result. Votes over three tesseract page modes."""
+    g = cv2.cvtColor(_roi(frame, layout, name), cv2.COLOR_BGR2GRAY)
+    if g.size == 0:
+        return None
+    g = cv2.resize(g, None, fx=6, fy=6, interpolation=cv2.INTER_CUBIC)
+    g = cv2.GaussianBlur(g, (5, 5), 0)
+    _, b = cv2.threshold(g, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    edge = np.concatenate([b[0], b[-1], b[:, 0], b[:, -1]])
+    if edge.mean() < 127:
+        b = 255 - b
+    b = cv2.copyMakeBorder(b, 30, 30, 30, 30, cv2.BORDER_CONSTANT, value=255)
+    votes: dict[int, int] = {}
+    for psm in (10, 7, 8):
+        t = ocr(b, psm, "0123456789")
+        if t.isdigit() and len(t) <= 2:
+            votes[int(t)] = votes.get(int(t), 0) + 1
+    return max(votes, key=votes.get) if votes else None
+
+
+def read_callout(frame, layout: Layout) -> str:
+    t = ocr(prep(_roi(frame, layout, "callout"), 4), 7)
+    t = re.sub(r"[^A-Za-z0-9' ]", "", t).strip()
+    return t if len(t) >= 4 else ""
+
+
+def read_death(frame, layout: Layout) -> str:
+    """Killer's name when the 'KILLED BY' card is on screen, else ''."""
+    t = ocr(prep(_roi(frame, layout, "death"), 3), 6)
+    m = re.search(r"killed\s*by\s*(.+)", t.replace("\n", " "), re.I)
+    return clean_name(m.group(1)) if m else ""
+
+
+def clean_name(text: str) -> str:
+    """First username-like token (letters, digits, . _ -), dropping OCR junk around it."""
+    m = re.search(r"[A-Za-z0-9][A-Za-z0-9._-]{2,}", text)
+    return m.group(0) if m else ""
+
+
+def read_popups(frame, layout: Layout) -> list[str]:
+    """Score pop-ups are white text; keep only bright pixels, then match keywords."""
+    g = cv2.cvtColor(_roi(frame, layout, "popups"), cv2.COLOR_BGR2GRAY)
+    g = cv2.resize(g, None, fx=3, fy=3, interpolation=cv2.INTER_CUBIC)
+    _, g = cv2.threshold(g, 200, 255, cv2.THRESH_BINARY)
+    low = ocr(255 - g, 6).lower()
+    found = [label for label, toks in POPUP_TOKENS if any(t in low for t in toks)]
+    if "Head Shot" in found and "Kill" in found:
+        found.remove("Kill")
+    return found
+
+
+# ---- image-only readers (no OCR) -------------------------------------------------------
+def is_drone_view(frame, layout: Layout) -> bool:
+    """Drone/camera view: the selector bar with a Q keycap (white outline) at 7-15% of its
+    width and an E keycap at 87-95%, separated by dark bar on both sides of the centre dots.
+    Requiring the dark gaps stops a bright scene (snow, sky) behind the region from counting.
+    (The thin vertical frame line of the drone view is too faint at 720p to rely on.)"""
+    g = cv2.cvtColor(_roi(frame, layout, "drone_keys"), cv2.COLOR_BGR2GRAY)
+    if g.size == 0 or g.shape[1] < 20:
+        return False
+    col = (g > 200).mean(0)
+    n = len(col)
+
+    def part(a, b):
+        return col[int(a * n):max(int(a * n) + 1, int(b * n))]
+
+    keys = min(part(0.05, 0.16).max(), part(0.85, 0.96).max())
+    gaps = max(part(0.20, 0.33).mean(), part(0.70, 0.82).mean())
+    return bool(keys > 0.4 and gaps < 0.1)
+
+
+def slot_dead_score(slot) -> float:
+    """How strongly a roster slot shows the dead-operator X, independent of team colour.
+
+    The X sits in the strip under the icon and is a bright, saturated mark on a dark
+    background (the slot darkens when the operator dies). Alive slots have a panel there
+    that may itself be saturated (a red enemy panel) or have a vertical gradient (a
+    translucent blue one), so each pixel is compared with the median of its own row: the
+    X only covers the middle columns, so the row median is the background. We count
+    coloured pixels in the middle columns that are clearly brighter than their row."""
+    strip = slot[int(slot.shape[0] * 0.72):]
+    if strip.size == 0:
+        return 0.0
+    hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
+    s, v = hsv[..., 1].astype(int), hsv[..., 2].astype(int)
+    bg = np.median(v, axis=1, keepdims=True)
+    c0, c1 = int(strip.shape[1] * 0.25), int(strip.shape[1] * 0.75)
+    s, v = s[:, c0:c1], v[:, c0:c1]
+    return float(((s > 60) & (v > bg + 50) & (v > 120)).mean())
+
+
+DEAD_THRESHOLD = 0.06
+UNKNOWN_THRESHOLD = 0.62   # '?' scores >= 0.72, other icons <= 0.50 on the samples
+
+
+def classify_slot(slot) -> str:
+    """'D' dead, 'U' unknown (the '?' icon), 'K' known and alive."""
+    if slot.size == 0:
+        return "U"
+    if slot_dead_score(slot) > DEAD_THRESHOLD:
+        return "D"
+    return "U" if unknown_score(slot) > UNKNOWN_THRESHOLD else "K"
+
+
+# The "?" glyph of an unidentified operator, taken from native 16:9 footage (720p).
+# Its size relative to the slot box: GLYPH_W of the slot width, GLYPH_H of the slot height.
+_Q_GLYPH = [
+    "#########",
+    "#########",
+    "###....##",
+    "##.....##",
+    "##.....##",
+    ".......##",
+    "......###",
+    "....#####",
+    "...####..",
+    "...###...",
+    "....##...",
+    "....##...",
+    "....##...",
+    ".........",
+    "....##...",
+    "....##...",
+]
+GLYPH_W, GLYPH_H = 9 / 29, 16 / 44
+
+
+@lru_cache(maxsize=1)
+def _q_glyph():
+    return np.array([[c == "#" for c in row] for row in _Q_GLYPH], np.float32)
+
+
+def _white_mask(img):
+    """Bright, unsaturated pixels that stand out from their row (icon/glyph strokes)."""
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    s, v = hsv[..., 1].astype(int), hsv[..., 2].astype(int)
+    bg = np.median(v, axis=1, keepdims=True)
+    return ((v > bg + 60) & (v > 150) & (s < 90)).astype(np.float32)
+
+
+def unknown_score(slot) -> float:
+    """How well the slot's white strokes match the '?' glyph (0..1), allowing small shifts.
+    Uses only the glyph shape, so the panel colour and its gradient don't matter."""
+    up = slot[:int(slot.shape[0] * 0.75)]
+    m = _white_mask(up)
+    tw = max(4, round(GLYPH_W * slot.shape[1]))
+    th = max(6, round(GLYPH_H * slot.shape[0]))
+    if m.sum() == 0 or th >= m.shape[0] or tw >= m.shape[1]:
+        return 0.0
+    tpl = cv2.resize(_q_glyph(), (tw, th), interpolation=cv2.INTER_AREA)
+    res = cv2.matchTemplate(m, tpl, cv2.TM_CCOEFF_NORMED)
+    # The glyph is centred in its slot (centre at ~45% of the width). Only accept matches
+    # near there, so a misplaced layout can't score by catching the edge of a neighbour's "?".
+    w = slot.shape[1]
+    x_lo = max(0, int(0.30 * w - tw / 2))
+    x_hi = min(res.shape[1], int(0.62 * w - tw / 2) + 1)
+    if x_hi <= x_lo:
+        return 0.0
+    return float(res[:, x_lo:x_hi].max())
+
+
+def read_roster(frame, layout: Layout, side: str = "enemy") -> str:
+    """Five letters, left to right: U unknown, K known/alive, D dead."""
+    h, w = frame.shape[:2]
+    return "".join(classify_slot(crop(frame, b)) for b in layout.slots(side, w, h))

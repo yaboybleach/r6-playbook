@@ -1,0 +1,53 @@
+from r6hud.events import build, detect_side, stable
+
+
+def row(t, enemies="UUUUU", drone=0, **kw):
+    return {"video_s": t, "enemies": enemies, "drone_view": drone, **kw}
+
+
+def test_stable_needs_repeats():
+    assert stable([1, 2, 2, 3, 3, 3], 2) == [None, None, 2, 2, 3, 3]
+    assert stable([None, None, 5, ""], 2) == [None, None, None, None]
+
+
+def test_events_sorted_by_time():
+    rows = [row(0, callout="A Room"), row(0.5, callout="A Room"), row(1, drone=1),
+            row(1.5, drone=1, callout="B Room"), row(2, callout="B Room"), row(2.5, death="x")]
+    _, events = build(rows)
+    times = [e["video_s"] for e in events]
+    assert times == sorted(times)
+
+
+def test_enemy_down_and_sticky_deaths():
+    seq = ["KKKKK", "KKKKK", "KDKKK", "KDKKK", "KKKKK", "KKKKK", "DDKKK", "DDKKK"]
+    _, events = build([row(i, e) for i, e in enumerate(seq)])
+    downs = [(e["video_s"], e["detail"]) for e in events if e["event"] == "enemy_down"]
+    # slot 2 dies once (the hidden-bar KKKKK doesn't resurrect it), then slot 1
+    assert downs == [(3, "slot 2, 4 alive"), (7, "slot 1, 3 alive")]
+
+
+def test_new_round_clears_deaths():
+    seq = ["DKKKK", "DKKKK", "UUUUU", "UUUUU", "UKUUU", "UKUUU"]
+    rows, _ = build([row(i, e) for i, e in enumerate(seq)])
+    assert rows[-1]["enemies_stable"] == "UKUUU"
+
+
+def test_clock_garbage_dropped():
+    rows, _ = build([row(0, clock_s=219), row(1, clock_s=95)])
+    assert [r["clock_s"] for r in rows] == [None, 95]
+
+
+def test_side_from_counter_rows():
+    attack = [row(i, row_upper=2, row_lower=1) for i in range(4)]
+    defense = [row(i, row_upper=None, row_lower=1) for i in range(4)]
+    assert detect_side(attack) == "attack"
+    assert detect_side(defense) == "defense"
+    rows, _ = build(defense, "defense")
+    assert rows[0]["secondary"] == 1 and rows[0]["drones"] is None
+
+
+def test_clean_killer_name():
+    from r6hud.detectors import clean_name
+    assert clean_name("Â¢ tompearlmemommy /") == "tompearlmemommy"
+    assert clean_name("rOyal_Knife") == "rOyal_Knife"
+    assert clean_name(" / ") == ""

@@ -1,0 +1,64 @@
+# R6 Analytics: HUD reader
+
+Reads the Rainbow Six Siege HUD from POV footage and turns it into a time-ordered event list
+(enemy deaths and spots, drone/camera use, gadget use, location callouts, score pop-ups, own death).
+The goal is a standalone app that scores plans and plays live and shows a report at the end of a match.
+This repo is step one: a reliable event stream from recordings.
+
+## Setup
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+```
+
+OCR (clock, counters, callouts, pop-ups, death card) needs the **Tesseract** program:
+`winget install UB-Mannheim.TesseractOCR`, or set `TESSERACT_CMD` to the tesseract executable.
+Without it the scanner still reads the enemy roster and drone/camera view.
+
+## Usage
+
+```powershell
+r6hud scan clip.mp4 --out out/round4              # auto-detects the HUD layout
+r6hud scan clip.mp4 --start 140 --end 204 --fps 4 # part of a video
+r6hud scan clip.mp4 --layout 3x2_stretched --side attack
+r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
+r6hud layouts                                     # list HUD profiles
+```
+
+Writes `<out>_frames.csv` (one row per sampled frame) and `<out>_events.csv`.
+
+## How the HUD layout works
+
+Players differ in aspect ratio (stretched 3:2 vs native 16:9), HUD margin and team colours, so
+nothing is hard-coded as fixed fractions of the frame.
+
+- `r6hud/layouts/base.json` pins every HUD element to an anchor on the screen (an edge, corner
+  or the centre) with offsets in frame-height units, measured for native 16:9.
+- A profile (`16x9.json`, `3x2_stretched.json`, `16x9_margin.json`) sets `stretch`
+  (1.185 for 3:2 stretched to 16:9), `inset_x`/`inset_y` (HUD margin) and `scale`, plus
+  `overrides` for any element that doesn't follow the model.
+- The scanner picks the profile automatically by checking which one puts a centred icon in
+  every enemy roster slot. `--layout` overrides it.
+- Team colours aren't assumed: dead enemies are found by the X's shape and brightness against the
+  slot, and unknown enemies by the white "?" glyph, so red, orange and blue enemy colours all work.
+
+To add a player's profile: copy the closest profile, run `r6hud overlay` on one of their frames,
+adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to the tests.
+
+## Layout of the code
+
+| File | Role |
+|---|---|
+| `r6hud/layout.py` | layout model: element name -> pixel box for a frame size |
+| `r6hud/detectors.py` | per-frame readers (roster, drone view, OCR readers) |
+| `r6hud/calibrate.py` | detects which layout profile fits the footage |
+| `r6hud/source.py` | frame sources (video file now; live capture later, same interface) |
+| `r6hud/events.py` | smoothing and the event list |
+| `r6hud/cli.py` | `r6hud` command |
+| `docs/HANDOFF_hud_scanner.md` | notes from the original proof of concept |
+
+## Tests
+
+`.\.venv\Scripts\python.exe -m pytest`. Detector tests use labelled frames in `samples/`
+(kept local, not committed) and skip when the frames are missing.
