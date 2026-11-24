@@ -64,3 +64,31 @@ def test_round_totals():
     t = round_totals(fs, [(1, "defense"), (2, "attack")])
     assert t[0]["total"] is None and t[0]["fights"] == 1
     assert (t[1]["total"], t[1]["scored"], t[1]["fights"]) == (1, 2, 3)
+
+
+def test_drone_destroyed_in_the_fight_room_is_full_info():
+    r = score_fight(fight(drone_lost_before="1F Kitchen"))
+    assert "info +2: drone destroyed in 1F Kitchen" in r["reasons"]
+    r = score_fight(fight(drone_lost_before="2F Office"))
+    assert "info +1: some info: drone destroyed (2F Office)" in r["reasons"]
+
+
+def _ev(t, event, detail="", rnd=1, clock=150):
+    return {"video_s": t, "clock_s": clock, "round": rnd, "phase": "action", "event": event, "detail": detail}
+
+
+def test_wasted_grenades():
+    from r6hud.score import score_utility
+    lo = {1: loadout("Maverick", "Frag Grenade")}
+    events = [_ev(10, "secondary_gadget_used", "2->1", clock=148),        # nothing after: wasted
+              _ev(40, "secondary_gadget_used", "1->0", clock=118), _ev(43, "popup", "Gadget Destroyed")]
+    items = score_utility(events, [], {1: "attack"}, lo)
+    assert [u["score"] for u in items] == [-1, 0]
+    assert "Frag Grenade at 2:28 wasted" in items[0]["reasons"]
+    # thrown right before a fight: judged in the fight, not here
+    fights = [{"round": 1, "start_s": 15, "fight": 1}]
+    assert score_utility(events[:1], fights, {1: "attack"}, lo)[0]["score"] == 0
+    # never judged: defense, no loadout, or a smoke
+    assert score_utility(events, [], {1: "defense"}, lo) == []
+    assert score_utility(events, [], {1: "attack"}, None) == []
+    assert score_utility(events, [], {1: "attack"}, {1: loadout("Glaz", "Smoke Grenade")}) == []

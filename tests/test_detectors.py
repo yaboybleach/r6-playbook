@@ -7,7 +7,7 @@ import cv2
 import pytest
 
 from r6hud.calibrate import detect_layout
-from r6hud.detectors import is_drone_view, read_roster
+from r6hud.detectors import is_drone_lost, is_drone_view, read_roster
 from r6hud.layout import load_layout
 
 SAMPLES = Path(__file__).parent.parent / "samples"
@@ -74,3 +74,20 @@ def test_read_map_name(fname, expected):
         pytest.skip(f"{fname} not in samples/")
     lay = "16x9" if fname.startswith("clip") else "3x2_stretched"
     assert read_map_name(cv2.imread(str(p)), load_layout(lay)) == expected
+
+
+# The watched drone destroyed: red X over its indicator in the switcher (Kanal R4, 15:34).
+LOST_CASES = [
+    ("drone_alive_kanal_3x2_720p.png", "3x2_stretched", False),
+    ("drone_lost_kanal_3x2_720p.png", "3x2_stretched", True),
+    ("ingame_kanal_3x2_720p.png", "3x2_stretched", False),
+    ("yt_16x9_attack.png", "16x9_margin", False),
+]
+
+
+@pytest.mark.parametrize("fname,layout,expected", LOST_CASES)
+def test_drone_lost(fname, layout, expected):
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    assert is_drone_lost(cv2.imread(str(p)), load_layout(layout)) is expected

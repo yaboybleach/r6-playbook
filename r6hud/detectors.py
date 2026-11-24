@@ -198,6 +198,39 @@ def is_drone_view(frame, layout: Layout) -> bool:
     return bool(keys > 0.4 and gaps < 0.1)
 
 
+def drone_lost_score(frame, layout: Layout) -> float:
+    """How clearly the drone being watched shows the 'destroyed' red X.
+
+    When the watched drone is destroyed, the game draws a red X over its indicator in the
+    switcher (the yellow ring) for about half a second, with a static effect, then drops back
+    to first person. A teammate's drone being destroyed draws the same X over one of the
+    other dots, so the X must sit on the ring. Returns the share of strong-red pixels in the
+    dots strip (~0.03 with an X, 0.0 without) when the X is over yellow, else 0."""
+    r = _roi(frame, layout, "drone_keys")
+    if r.size == 0:
+        return 0.0
+    n = r.shape[1]
+    mid = r[:, int(0.35 * n):int(0.75 * n)].astype(int)
+    b, g, rr = mid[..., 0], mid[..., 1], mid[..., 2]
+    red = (rr > 150) & (g < 90) & (b < 90) & (rr - g > 90)
+    if red.mean() == 0:
+        return 0.0
+    # the watched drone's ring shows through the X (16-21 yellow px under it on the samples);
+    # a teammate's X sits on a white dot, with no yellow under it at all
+    ys, xs = np.nonzero(red)
+    under = (rr > 150) & (g > 150) & (b < 100)
+    under = under[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    return float(red.mean()) if under.sum() >= 6 else 0.0
+
+
+DRONE_LOST_THRESHOLD = 0.01
+
+
+def is_drone_lost(frame, layout: Layout) -> bool:
+    """The drone the player is watching was just destroyed (attack: drone switcher)."""
+    return is_drone_view(frame, layout) and drone_lost_score(frame, layout) > DRONE_LOST_THRESHOLD
+
+
 def slot_dead_score(slot) -> float:
     """How strongly a roster slot shows the dead-operator X, independent of team colour.
 

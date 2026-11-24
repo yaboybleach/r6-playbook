@@ -34,6 +34,7 @@ r6hud scan clip.mp4 --layout 3x2_stretched --side attack
 r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, for utility scoring
 r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "ash", "gadget": "..."}, ...}
 r6hud analyze out/round4                          # redo events/fights/scores from the frames CSV
+r6hud analyze out/round4 --video clip.mp4         # ...and re-check drone views for the destroyed X
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
 r6hud layouts                                     # list HUD profiles
 ```
@@ -53,12 +54,14 @@ fights or scoring don't need a rescan.
   room, whether the player walked in or was holding, who shot first, an outcome (won, traded,
   died, survived, destroyed drone/camera/gadget, no contact), and the context before it: drone
   time and drone rooms in the 15 s before, spots, cameras/drones destroyed (Destroyed pop-ups
-  count as info, not as a fight), and utility used in the 10 s before.
+  count as info, not as a fight), the player's own drone destroyed while watching it (red X on
+  its ring in the switcher: an enemy was right there), and utility used in the 10 s before.
 - **Scores** (`r6hud/score.py`, attack only for now): info +2/+1/-2, utility +2/-1,
   initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
   check is met, missed or n/a with a reason. No penalty for tools the player didn't have
   (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
-  when holding a position, or with under 20 s left. Each round gets a point total
+  when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up and
+  no fight within 10 s is wasted (-1; `<out>_utility.csv`; needs the loadout). Each round gets a point total
   (`<out>_rounds.csv`); rounds will later be split into plays.
 
 ### Room names

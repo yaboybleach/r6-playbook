@@ -5,7 +5,8 @@ A fight is a burst of the player's own combat signals in the action phase: shots
 less than FIGHT_GAP seconds apart belong to the same fight, unless the player went on a drone
 or camera in between (nobody drones mid-gunfight: shots before the drone were something else).
 Shooting a camera or drone (Destroyed pop-ups) doesn't start a fight; it counts as info for
-the next one. Enemy deaths seen on the roster
+the next one, as does the player's own drone being destroyed while they watch it (an enemy
+was next to it). Enemy deaths seen on the roster
 are attached to a fight when they happen during it, but don't start one (a teammate may have
 got the kill elsewhere).
 
@@ -125,6 +126,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
              and (e["event"] in SPOT_EVENTS or (e["event"] == "popup" and e["detail"] == "Enemy Identified"))]
     cleared = [e["detail"] for e in round_events if start - INFO_WINDOW <= e["video_s"] < start - 1
                and e["event"] == "popup" and e["detail"] in DESTROY_POPUPS]
+    lost = [e["detail"] for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
+            and e["event"] == "drone_lost"]
     utility = [e for e in round_events if start - UTILITY_WINDOW <= e["video_s"] <= start
                and e["event"] in UTILITY_EVENTS]
 
@@ -141,6 +144,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
         "spots_before": len(spots),
         "cleared_before": len(cleared),
+        "drone_lost_before": "|".join(r or "?" for r in lost),
         "utility_before": "|".join(f"{e['event']}({e['detail']})" for e in utility),
         "drones_left": r0.get("drones_stable"),
         "secondary_left": r0.get("secondary_stable"),

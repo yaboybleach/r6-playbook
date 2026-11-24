@@ -60,7 +60,8 @@ class FrameReader:
     def read(self, frame) -> dict:
         lay = self.layout
         r = {"enemies": d.read_roster(frame, lay, "enemy"),
-             "drone_view": int(d.is_drone_view(frame, lay))}
+             "drone_view": int(d.is_drone_view(frame, lay)),
+             "drone_lost": int(d.is_drone_lost(frame, lay))}
         if self.use_ocr or load_templates("clock"):  # with templates these need no OCR
             r.update(clock_s=d.read_clock(frame, lay),
                      unique=d.read_counter(frame, lay, "unique"),
@@ -74,3 +75,31 @@ class FrameReader:
             # operator select has no round clock; it names the map
             r["map_name"] = (d.read_map_name(frame, lay) or "") if r.get("clock_s") is None else ""
         return r
+
+
+def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: float = 0.1) -> int:
+    """The red 'drone destroyed' X shows for only ~0.5 s, so a 2 fps scan can miss it. For
+    every drone view that ends between two samples, look at the frames in between (and the
+    last drone frame) at `step` s and set drone_lost=1 on the last drone row if the X shows.
+    Returns how many drone views were found destroyed."""
+    cap = cv2.VideoCapture(video_path)
+    found = 0
+    try:
+        for a, b in zip(rows, rows[1:]):
+            if not (a.get("drone_view") and not b.get("drone_view")):
+                continue
+            if a.get("drone_lost"):
+                found += 1
+                continue
+            t = a["video_s"]
+            while t < b["video_s"]:
+                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+                ok, frame = cap.read()
+                if ok and d.is_drone_lost(frame, layout):
+                    a["drone_lost"] = 1
+                    found += 1
+                    break
+                t += step
+    finally:
+        cap.release()
+    return found

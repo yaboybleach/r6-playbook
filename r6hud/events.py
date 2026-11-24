@@ -115,14 +115,22 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     prev_pop: set[str] = set()
-    rnd = None
+    rnd, drone_room = None, ""
     for r in rows:
+        if r["drone_view"] and r.get("callout"):
+            drone_room = r["callout"]          # where the drone is (last read)
+        elif not r["drone_view"]:
+            drone_room = ""
         if r.get("round") != rnd:   # gadget counts reset each round
             rnd = r.get("round")
             prev.update(unique=None, secondary=None, drones=None)
         if r["drone_view"] != prev_drone:
             ev(r, "drone_on" if r["drone_view"] else "drone_off", r.get("callout") or "")
             prev_drone = r["drone_view"]
+        # the drone being watched was destroyed: an enemy is near it (attack only; the
+        # defender camera switcher looks different)
+        if r.get("drone_lost") and r.get("side") == "attack":
+            ev(r, "drone_lost", drone_room)
         if r.get("death") and not prev_death:
             ev(r, "death", "killed by " + r["death"])
         prev_death = r.get("death") or ""

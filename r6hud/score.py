@@ -7,7 +7,13 @@ no drones left, no pre-fight utility in their loadout, or no loadout given.
 Checks (attack, gunfights only):
   info       walked into the fight: did they drone/camera the area or get a spot in the 15 s
              before? Same room counts fully, a different room on the same floor partly.
-             Shooting enemy cameras/drones on the way in counts as some info.
+             Shooting enemy cameras/drones on the way in counts as some info; so does having
+             the drone you were watching destroyed (an enemy was next to it), fully if that
+             was in the room of the fight.
+
+Utility on its own (attack):
+  wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
+             gadget destroyed, ...) and no fight within UTILITY_WINDOW s after.
   utility    did they use pre-fight utility (entry/clear) in the 10 s before, if they had some?
   initiative did they shoot first, or were they caught?
   outcome    won / traded / died; weighted low on purpose: decisions matter more than results.
@@ -21,7 +27,13 @@ WEIGHTS = {
     "utility_used": 2, "utility_missed": -1,
     "initiative_player": 1, "initiative_enemy": -1,
     "outcome_won": 1, "outcome_traded": 0, "outcome_died": -1,
+    "utility_wasted": -1,
 }
+# Grenades whose point is a fight or a pop-up. Smokes (plants, crossings), claymores and
+# breach charges do their job without either, so they're never called wasted.
+WASTE_CHECKED = {"Frag Grenade", "Stun Grenade", "Impact EMP Grenade"}
+PAYOFF_WINDOW = 10.0
+NO_PAYOFF_POPUPS = {"Reinforced", "Enemy Identified"}
 LOW_CLOCK = 20          # seconds left: no time to prepare, info/utility don't apply
 GUNFIGHT = {"won", "traded", "died", "survived"}
 
@@ -59,13 +71,18 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
         rooms = [r for r in (f.get("drone_rooms_before") or "").split("|") if r]
         spots = f.get("spots_before") or 0
         cleared = f.get("cleared_before") or 0
-        if f["room"] and f["room"] in rooms:
+        lost = [r for r in (f.get("drone_lost_before") or "").split("|") if r]
+        if f["room"] and f["room"] in lost:
+            checks.append(("info", WEIGHTS["info_same_area"],
+                           f"drone destroyed in {f['room']} in the 15 s before: knew an enemy was there"))
+        elif f["room"] and f["room"] in rooms:
             checks.append(("info", WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"))
         elif rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
             checks.append(("info", WEIGHTS["info_same_area"],
                            f"droned the same floor ({', '.join(rooms)}) in the 15 s before"))
-        elif rooms or spots or cleared:
+        elif rooms or spots or cleared or lost:
             what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
+                                           f"drone destroyed ({', '.join(lost)})" if lost else "",
                                            f"{spots} spot(s)" if spots else "",
                                            f"cleared {cleared} camera(s)/drone(s)" if cleared else ""]))
             checks.append(("info", WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"))
@@ -117,12 +134,42 @@ def score_fights(fights: list[dict], loadouts: dict[int, Loadout] | None = None)
         f["score"], f["reasons"] = res["score"], res["reasons"]
 
 
-def round_totals(fights: list[dict], rounds: list[tuple]) -> list[dict]:
-    """Point total per round (sum of its scored fights). rounds: [(round, side), ...].
+def score_utility(events: list[dict], fights: list[dict], sides: dict[int, str],
+                  loadouts: dict[int, Loadout] | None = None) -> list[dict]:
+    """One item per checked grenade thrown on attack; -1 if it was wasted (see top).
+    sides: round -> 'attack'/'defense'. Needs the loadout to know what was thrown."""
+    out = []
+    for e in events:
+        if e["event"] != "secondary_gadget_used" or e.get("phase") != "action":
+            continue
+        rnd, t = e["round"], e["video_s"]
+        lo = (loadouts or {}).get(rnd)
+        if sides.get(rnd) != "attack" or lo is None or lo.gadget not in WASTE_CHECKED:
+            continue
+        clock = e.get("clock_s")
+        when = f"{clock // 60}:{clock % 60:02d}" if clock is not None else "?"
+        pops = [x["detail"] for x in events if x["round"] == rnd and t <= x["video_s"] <= t + PAYOFF_WINDOW
+                and x["event"] == "popup" and x["detail"] not in NO_PAYOFF_POPUPS]
+        fight = next((f for f in fights if f["round"] == rnd and t <= f["start_s"] <= t + PAYOFF_WINDOW), None)
+        if pops:
+            pts, why = 0, f"{lo.gadget} at {when}: paid off ({', '.join(dict.fromkeys(pops))})"
+        elif fight:
+            pts, why = 0, f"{lo.gadget} at {when}: used before fight #{fight['fight']} (scored there)"
+        else:
+            pts, why = WEIGHTS["utility_wasted"], (f"{lo.gadget} at {when} wasted: no pop-up and no fight "
+                                                   f"within {PAYOFF_WINDOW:.0f} s")
+        out.append({"round": rnd, "video_s": t, "clock": clock, "gadget": lo.gadget,
+                    "score": pts, "reasons": why})
+    return out
+
+
+def round_totals(fights: list[dict], rounds: list[tuple], utility: list[dict] | None = None) -> list[dict]:
+    """Point total per round: its scored fights plus utility items. rounds: [(round, side), ...].
     A round with nothing scored has total None, not 0: no evidence either way."""
     out = []
     for rnd, side in rounds:
         scored = [f["score"] for f in fights if f["round"] == rnd and f.get("score") is not None]
+        scored += [u["score"] for u in (utility or []) if u["round"] == rnd]
         out.append({"round": rnd, "side": side, "fights": sum(f["round"] == rnd for f in fights),
                     "scored": len(scored), "total": sum(scored) if scored else None})
     return out

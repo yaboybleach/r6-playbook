@@ -108,3 +108,13 @@ def test_droning_splits_a_fight():
     assert len(fights) == 2
     real = fights[1]
     assert real["drone_rooms_before"] == "2F Blue Stairs" and real["room"] == "2F Blue Stairs"
+
+
+def test_drone_destroyed_while_watched_is_info_for_the_next_fight():
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office", drone=1 if t < 6 else 0,
+                drone_lost=1 if t == 5 else 0, ammo_1=30 if t < 20 else 25, death="", popups="")
+            for t in range(24)]
+    rows, events = build(rows, "attack")
+    assert [e["detail"] for e in events if e["event"] == "drone_lost"] == ["2F Office"]
+    f = find_fights(rows, events)[0]
+    assert f["drone_lost_before"] == "2F Office"

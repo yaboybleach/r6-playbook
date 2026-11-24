@@ -17,9 +17,9 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import round_totals, score_fights
+from .score import round_totals, score_fights, score_utility
 from .layout import available_layouts, load_layout
-from .reader import FrameReader
+from .reader import FrameReader, mark_drone_losses
 from .source import VideoSource
 
 
@@ -48,12 +48,13 @@ def cmd_scan(a):
     reader, rows, t0 = FrameReader(layout, use_ocr), [], time.time()
     for t, frame in src:
         rows.append({"video_s": t, **reader.read(frame)})
+    lost = mark_drone_losses(a.video, rows, layout)
     dt = time.time() - t0
-    print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls)")
+    print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls, {lost} drone(s) destroyed while watched)")
     analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a))
 
 
-RAW_INT = ("drone_view", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
+RAW_INT = ("drone_view", "drone_lost", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
 RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name")
 
 
@@ -68,6 +69,7 @@ def load_frames(path: Path) -> list[dict]:
             for k in RAW_STR:
                 row[k] = r.get(k) or ""
             row["drone_view"] = row["drone_view"] or 0
+            row["drone_lost"] = row.get("drone_lost") or 0
             rows.append(row)
     return rows
 
@@ -97,7 +99,9 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
-    totals = round_totals(fights, rounds)
+    utility = score_utility(events, fights, dict(rounds), loadouts)
+    write_csv(out.with_name(out.name + "_utility.csv"), utility)
+    totals = round_totals(fights, rounds, utility)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
@@ -109,6 +113,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
               f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
         if f["score"] is not None:
             print(f"        score {f['score']:+d}: {f['reasons']}")
+    for u in utility:
+        print(f"  utility R{u['round']} {u['score']:+d}: {u['reasons']}")
     print("round totals: " + ", ".join(
         f"R{t['round']} {t['side'] or '?'} " + (f"{t['total']:+d} ({t['scored']} scored)" if t["total"] is not None
                                                 else "n/a") for t in totals))
@@ -116,8 +122,11 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
 
 
 def cmd_analyze(a):
-    analyze_rows(load_frames(Path(a.prefix + "_frames.csv")), a.out or a.prefix, a.map, a.side,
-                 parse_loadouts(a))
+    rows = load_frames(Path(a.prefix + "_frames.csv"))
+    if a.video:   # fill in signals added since the scan, without a full rescan
+        layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
+        print(f"drone views destroyed while watched: {mark_drone_losses(a.video, rows, layout)}")
+    analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a))
 
 
 def cmd_overlay(a):
@@ -177,6 +186,8 @@ def main(argv=None):
     z.add_argument("prefix", help="the --out prefix of an earlier scan, e.g. out/kanal_full")
     z.add_argument("--out", help="output prefix (default: same as input)")
     z.add_argument("--map", choices=available_maps())
+    z.add_argument("--video", help="the scanned video: re-check drone views for the 'destroyed' X")
+    z.add_argument("--layout", help="HUD profile for --video (default: auto-detect)")
     z.add_argument("--side", choices=["attack", "defense"])
     z.add_argument("--operator", help="attacker operator for every round (single-round clips)")
     z.add_argument("--gadget", help="the secondary gadget picked with --operator")
