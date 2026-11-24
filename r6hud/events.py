@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 MAX_CLOCK = 180  # action phase is 3:00; prep is 0:45. Larger reads are OCR garbage.
+SCAN_GAP = 3.0   # a Lion scan icon gone this long means the next one is a new scan
 POPUP_GAP = 2.0  # a pop-up must be gone this long before the same text counts as a new one
 
 from .rounds import segment  # noqa: E402
@@ -130,7 +131,7 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     last_pop: dict[str, float] = {}
     kill_stack = 0
-    rnd, drone_room = None, ""
+    rnd, drone_room, last_scan = None, "", -1e9
     for r in rows:
         if r["drone_view"] and r.get("callout"):
             drone_room = r["callout"]          # where the drone is (last read)
@@ -142,6 +143,13 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         if r["drone_view"] != prev_drone:
             ev(r, "drone_on" if r["drone_view"] else "drone_off", r.get("callout") or "")
             prev_drone = r["drone_view"]
+        # Lion scan icon under the header: one event per scan (the icon dims on some frames
+        # as the pulse ring passes over it). Attack: a teammate's scan; defense: the enemy's.
+        if r.get("lion_scan"):
+            if r["video_s"] - last_scan > SCAN_GAP:
+                ev(r, "lion_scan", "teammate" if r.get("side") == "attack" else
+                   "enemy" if r.get("side") == "defense" else "")
+            last_scan = r["video_s"]
         # the drone being watched was destroyed: an enemy is near it (attack only; the
         # defender camera switcher looks different)
         if r.get("drone_lost") and r.get("side") == "attack":

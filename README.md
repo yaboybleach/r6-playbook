@@ -74,7 +74,12 @@ fights or scoring don't need a rescan.
   action phase (wire, cameras, shields, blockers, alarms, and nitro cells / impacts as rotation
   setup), +1 per unique gadget use at any time, and -2 per secondary gadget still unused at the
   end of the round (-4 each if the player dies with it).
-  All of these are in `<out>_items.csv`. Each round gets a point total
+  All of these are in `<out>_items.csv`.
+- **Lion scans** (team intel, recorded but not scored yet): the scan icon under the round header
+  is template-matched (`r6hud/templates/lion_scan.png`). One `lion_scan` event per scan,
+  "teammate" on attack, "enemy" on defense; each fight lists scans from 15 s before it to its end
+  (`lion_scans`, seconds relative to the fight's start). `analyze --video` fills the column into
+  older scans. Each round gets a point total
   (`<out>_rounds.csv`); rounds will later be split into plays.
 
 ### Room names

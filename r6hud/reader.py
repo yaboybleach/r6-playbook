@@ -61,7 +61,8 @@ class FrameReader:
         lay = self.layout
         r = {"enemies": d.read_roster(frame, lay, "enemy"),
              "drone_view": int(d.is_drone_view(frame, lay)),
-             "drone_lost": int(d.is_drone_lost(frame, lay))}
+             "drone_lost": int(d.is_drone_lost(frame, lay)),
+             "lion_scan": int(d.is_lion_scan(frame, lay))}
         if self.use_ocr or load_templates("clock"):  # with templates these need no OCR
             r.update(clock_s=d.read_clock(frame, lay),
                      unique=d.read_counter(frame, lay, "unique"),
@@ -137,3 +138,31 @@ def densify(video_path: str, rows: list[dict], layout: Layout, windows: list[tup
         cap.release()
     rows.sort(key=lambda r: r["video_s"])
     return added
+
+
+def fill_column(video_path: str, rows: list[dict], name: str, read) -> int:
+    """Fill a column added after a scan (read(frame) -> value) for rows that lack it, in one
+    sequential pass through the video (grab() without decoding between rows, much faster
+    than seeking for every row). Returns how many rows were filled."""
+    todo = sorted((r for r in rows if r.get(name) in (None, "")), key=lambda r: r["video_s"])
+    if not todo:
+        return 0
+    cap = cv2.VideoCapture(video_path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    pos, n = 0, 0
+    try:
+        for r in todo:
+            want = int(round(r["video_s"] * fps))
+            if want < pos:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, want)
+                pos = want
+            while pos < want and cap.grab():
+                pos += 1
+            ok, frame = cap.read()
+            pos += 1
+            if ok:
+                r[name] = read(frame)
+                n += 1
+    finally:
+        cap.release()
+    return n

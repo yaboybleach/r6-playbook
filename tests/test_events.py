@@ -75,3 +75,14 @@ def test_side_from_prep_phase():
     assert detect_side(prep_drone) == "attack"
     assert detect_side(prep_foot) == "defense"
     assert detect_side([row(i, row_upper=2, row_lower=1) for i in range(3)]) is None   # too little
+
+
+def test_lion_scan_is_one_event_per_scan():
+    from r6hud.events import build
+    # icon seen for ~4 s with a dip (pulse ring), then a second scan 10 s later
+    seen = [0, 1, 1, 0, 1, 1, 1, 0] + [0] * 20 + [1, 1, 1]
+    rows = [{"video_s": t * 0.5, "clock_s": 150 - int(t * 0.5), "enemies": "UUUUU", "drone_view": 0,
+             "callout": "", "lion_scan": s, "death": "", "popups": ""} for t, s in enumerate(seen)]
+    _, events = build(rows, "attack")
+    scans = [e for e in events if e["event"] == "lion_scan"]
+    assert [e["detail"] for e in scans] == ["teammate", "teammate"]

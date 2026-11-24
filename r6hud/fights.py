@@ -152,6 +152,10 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "unique_used_info_window": sum(e["event"] == "unique_gadget_used" for e in gadget_uses),
         "secondary_used_info_window": sum(e["event"] == "secondary_gadget_used" for e in gadget_uses),
         "drone_lost_before": "|".join(r or "?" for r in lost),
+        # team intel (recorded, not scored yet): a Lion scan in the 15 s before or during the fight
+        # seconds relative to the fight's start: "-6.0s" = 6 s before it
+        "lion_scans": "|".join(f"{e['video_s'] - start:+.1f}s" for e in round_events
+                               if e["event"] == "lion_scan" and start - INFO_WINDOW <= e["video_s"] <= end),
         "utility_before": "|".join(f"{e['event']}({e['detail']})" for e in utility),
         "drones_left": r0.get("drones_stable"),
         "secondary_left": r0.get("secondary_stable"),

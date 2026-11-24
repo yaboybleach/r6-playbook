@@ -7,7 +7,7 @@ import cv2
 import pytest
 
 from r6hud.calibrate import detect_layout
-from r6hud.detectors import is_drone_lost, is_drone_view, read_roster
+from r6hud.detectors import is_drone_lost, is_drone_view, is_lion_scan, read_roster
 from r6hud.layout import load_layout
 
 SAMPLES = Path(__file__).parent.parent / "samples"
@@ -91,3 +91,21 @@ def test_drone_lost(fname, layout, expected):
     if not p.exists():
         pytest.skip(f"{fname} not in samples/")
     assert is_drone_lost(cv2.imread(str(p)), load_layout(layout)) is expected
+
+
+# Lion scan icon under the round header (Kanal R5 21:30 attack; R1 3:39 defense, enemy Lion).
+LION_CASES = [
+    ("lion_scan_kanal_3x2_720p.png", "3x2_stretched", True),
+    ("lion_scan_defense_kanal_3x2_720p.png", "3x2_stretched", True),
+    ("drone_alive_kanal_3x2_720p.png", "3x2_stretched", False),
+    ("ingame_kanal_3x2_720p.png", "3x2_stretched", False),
+    ("yt_16x9_attack.png", "16x9_margin", False),
+]
+
+
+@pytest.mark.parametrize("fname,layout,expected", LION_CASES)
+def test_lion_scan(fname, layout, expected):
+    p = SAMPLES / fname
+    if not p.exists():
+        pytest.skip(f"{fname} not in samples/")
+    assert is_lion_scan(cv2.imread(str(p)), load_layout(layout)) is expected

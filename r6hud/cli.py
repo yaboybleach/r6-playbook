@@ -18,8 +18,9 @@ from .events import build
 from .fights import find_fights
 from .operators import loadout
 from .score import round_totals, score_defense, score_fights, score_roster, score_utility
+from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
-from .reader import FrameReader, densify, mark_drone_losses
+from .reader import FrameReader, densify, fill_column, mark_drone_losses
 from .source import VideoSource
 
 
@@ -78,7 +79,7 @@ def refine_fights(a, rows, layout, use_ocr):
           f"in {time.time() - t0:.1f}s")
 
 
-RAW_INT = ("drone_view", "drone_lost", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
+RAW_INT = ("drone_view", "drone_lost", "lion_scan", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
 RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name")
 
 
@@ -152,6 +153,9 @@ def cmd_analyze(a):
     if a.video:   # fill in signals added since the scan, without a full rescan
         layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
         print(f"drone views destroyed while watched: {mark_drone_losses(a.video, rows, layout)}")
+        n = fill_column(a.video, rows, "lion_scan", lambda f: int(is_lion_scan(f, layout)))
+        if n:
+            print(f"Lion scan icon read on {n} frames")
         refine_fights(a, rows, layout, ocr.AVAILABLE)
     analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a))
 

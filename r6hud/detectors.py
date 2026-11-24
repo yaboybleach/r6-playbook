@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from functools import lru_cache
 
 import cv2
@@ -214,6 +215,39 @@ def is_drone_view(frame, layout: Layout) -> bool:
     keys = min(part(0.05, 0.16).max(), part(0.85, 0.96).max())
     gaps = max(part(0.20, 0.33).mean(), part(0.70, 0.82).mean())
     return bool(keys > 0.4 and gaps < 0.1)
+
+
+_LION_TPL = Path(__file__).parent / "templates" / "lion_scan.png"
+LION_TPL_STRETCH, LION_TPL_HEIGHT = 1.185185, 720   # template cut from 3:2 stretched 720p
+LION_SCAN_THRESHOLD = 0.85   # icon 0.92-1.0 on Kanal; nothing else above 0.80 (the scan
+                             # pulse ring dims the icon to ~0.65 on some frames: those miss)
+
+
+@lru_cache(maxsize=1)
+def _lion_template():
+    return cv2.imread(str(_LION_TPL), cv2.IMREAD_GRAYSCALE)
+
+
+def lion_scan_score(frame, layout: Layout) -> float:
+    """How well the Lion scan icon matches under the round header (dark disc, white cross,
+    countdown ring). It shows for the ~4 s a scan runs, to both teams: on attack it's a
+    teammate's scan, on defense the enemy Lion's."""
+    tpl = _lion_template()
+    r = _roi(frame, layout, "lion_scan")
+    if tpl is None or r.size == 0:
+        return 0.0
+    h = frame.shape[0]
+    fy = h / LION_TPL_HEIGHT * layout.scale
+    fx = fy * layout.stretch / LION_TPL_STRETCH
+    t = cv2.resize(tpl, None, fx=fx, fy=fy, interpolation=cv2.INTER_AREA if fy < 1 else cv2.INTER_LINEAR)
+    g = cv2.cvtColor(r, cv2.COLOR_BGR2GRAY)
+    if g.shape[0] < t.shape[0] or g.shape[1] < t.shape[1]:
+        return 0.0
+    return float(cv2.matchTemplate(g, t, cv2.TM_CCOEFF_NORMED).max())
+
+
+def is_lion_scan(frame, layout: Layout) -> bool:
+    return lion_scan_score(frame, layout) > LION_SCAN_THRESHOLD
 
 
 def drone_lost_score(frame, layout: Layout) -> float:
