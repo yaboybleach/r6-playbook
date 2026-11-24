@@ -7,8 +7,5 @@
     "unique_category, gadgets (the full list of secondary options). Keys are slugs: 'goyo',",
     "'solid-snake', 'capitao'. Add a 'why' note so the next person knows where it came from."
   ],
-  "operators": {
-    "goyo": {"gadgets": ["Proximity Alarm", "Bulletproof Camera"],
-             "why": "team, 2026-11-24: Goyo has no Impact Grenade any more (r6data still lists it)"}
-  }
+  "operators": {}
 }
