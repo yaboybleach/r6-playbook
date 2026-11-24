@@ -12,9 +12,18 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-OCR (clock, counters, callouts, pop-ups, death card) needs the **Tesseract** program:
-`winget install UB-Mannheim.TesseractOCR`, or set `TESSERACT_CMD` to the tesseract executable.
-Without it the scanner still reads the enemy roster and drone/camera view.
+The clock and gadget counters are read by matching the game's own digits against templates
+(`r6hud/templates/clock.npz`), so they need no OCR. The text readers (room callout, pop-ups,
+death card) need the **Tesseract** program: `winget install UB-Mannheim.TesseractOCR`, or set
+`TESSERACT_CMD` to the tesseract executable. Without it those three are skipped.
+
+### Digit templates
+
+Built from footage with `python tools/build_digit_templates.py clipA.mp4 clipB.mp4`. Each clip
+must be one continuous phase. The tool reads a few clocks with tesseract, fits
+clock = floor(offset - t) and labels every frame from that. Use `--test other.mp4` to check
+templates on a clip they weren't built from. The current templates were built from two 720p
+Outplayed clips and also read 1080p footage from another player correctly.
 
 ## Usage
 
@@ -51,7 +60,9 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 | File | Role |
 |---|---|
 | `r6hud/layout.py` | layout model: element name -> pixel box for a frame size |
-| `r6hud/detectors.py` | per-frame readers (roster, drone view, OCR readers) |
+| `r6hud/detectors.py` | per-frame readers (roster, drone view, clock, counters, OCR readers) |
+| `r6hud/digits.py` | digit template matching for the clock and gadget counters |
+| `r6hud/reader.py` | reads a frame into a row; runs tesseract only when its region changed |
 | `r6hud/calibrate.py` | detects which layout profile fits the footage |
 | `r6hud/source.py` | frame sources (video file now; live capture later, same interface) |
 | `r6hud/events.py` | smoothing and the event list |

@@ -19,7 +19,7 @@ r6hud = "r6hud.cli:main"
 include = ["r6hud*"]
 
 [tool.setuptools.package-data]
-r6hud = ["layouts/*.json"]
+r6hud = ["layouts/*.json", "templates/*.npz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

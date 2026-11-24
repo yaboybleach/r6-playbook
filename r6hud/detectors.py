@@ -7,6 +7,7 @@ from functools import lru_cache
 import cv2
 import numpy as np
 
+from .digits import load_templates, read_clock_digits, read_counter_digits
 from .layout import Layout, crop
 from .ocr import ocr, prep
 
@@ -26,7 +27,14 @@ def _roi(frame, layout: Layout, name: str):
 
 # ---- OCR readers ---------------------------------------------------------------------
 def read_clock(frame, layout: Layout) -> int | None:
-    """Round clock in seconds, or None if it can't be read."""
+    """Round clock in seconds, or None if it can't be read. Uses digit templates when they
+    exist (fast, exact); tesseract only as a fallback for a setup without templates."""
+    if load_templates("clock"):
+        return read_clock_digits(_roi(frame, layout, "clock"), layout.stretch)[0]
+    return read_clock_ocr(frame, layout)
+
+
+def read_clock_ocr(frame, layout: Layout) -> int | None:
     t = ocr(prep(_roi(frame, layout, "clock")), 7, "0123456789:").replace(" ", "")
     m = re.fullmatch(r"(\d):?(\d{2})", t)
     if not m or int(m.group(2)) > 59:
@@ -42,8 +50,15 @@ def read_round_label(frame, layout: Layout) -> str:
 
 
 def read_counter(frame, layout: Layout, name: str) -> int | None:
-    """Gadget counters. Polarity comes from the crop border (background), so bright scenes
-    behind the bar don't invert the result. Votes over three tesseract page modes."""
+    """Gadget counter value. Uses digit templates when they exist, tesseract otherwise."""
+    if load_templates("clock"):
+        return read_counter_digits(_roi(frame, layout, name), layout.stretch)[0]
+    return read_counter_ocr(frame, layout, name)
+
+
+def read_counter_ocr(frame, layout: Layout, name: str) -> int | None:
+    """Polarity comes from the crop border (background), so bright scenes behind the bar
+    don't invert the result. Votes over three tesseract page modes."""
     g = cv2.cvtColor(_roi(frame, layout, name), cv2.COLOR_BGR2GRAY)
     if g.size == 0:
         return None

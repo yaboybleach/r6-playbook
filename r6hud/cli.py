@@ -14,19 +14,8 @@ from . import ocr
 from .calibrate import detect_layout
 from .events import build, detect_side
 from .layout import available_layouts, load_layout
+from .reader import FrameReader
 from .source import VideoSource
-
-
-def read_frame(frame, layout, use_ocr: bool) -> dict:
-    r = {"enemies": d.read_roster(frame, layout, "enemy"),
-         "drone_view": int(d.is_drone_view(frame, layout))}
-    if use_ocr:
-        r.update(clock_s=d.read_clock(frame, layout), callout=d.read_callout(frame, layout),
-                 unique=d.read_counter(frame, layout, "unique"),
-                 row_upper=d.read_counter(frame, layout, "row_upper"),
-                 row_lower=d.read_counter(frame, layout, "row_lower"),
-                 death=d.read_death(frame, layout), popups="|".join(d.read_popups(frame, layout)))
-    return r
 
 
 def write_csv(path: Path, rows: list[dict]):
@@ -48,12 +37,12 @@ def cmd_scan(a):
     use_ocr = ocr.AVAILABLE and not a.no_ocr
     if not use_ocr:
         print("OCR off (" + ("--no-ocr" if a.no_ocr else "tesseract not found") +
-              "): only roster and drone view are read.")
+              "): callout, pop-ups and death card are skipped.")
     print(f"layout: {layout.name}  video: {src.width}x{src.height} @ {src.video_fps:g} fps")
 
-    rows, t0 = [], time.time()
+    reader, rows, t0 = FrameReader(layout, use_ocr), [], time.time()
     for t, frame in src:
-        rows.append({"video_s": t, **read_frame(frame, layout, use_ocr)})
+        rows.append({"video_s": t, **reader.read(frame)})
     side = a.side or detect_side(rows)
     rows, events = build(rows, side)
     out = Path(a.out)
@@ -61,7 +50,7 @@ def cmd_scan(a):
     write_csv(out.with_name(out.name + "_events.csv"), events)
     dt = time.time() - t0
     print(f"side: {side or 'unknown'}  {len(rows)} frames in {dt:.1f}s "
-          f"({dt / max(1, len(rows)):.2f}s/frame), {len(events)} events -> {out}_frames.csv, {out}_events.csv")
+          f"({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls), {len(events)} events -> {out}_frames.csv, {out}_events.csv")
 
 
 def cmd_overlay(a):
