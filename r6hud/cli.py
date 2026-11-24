@@ -17,7 +17,7 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import score_fights
+from .score import round_totals, score_fights
 from .layout import available_layouts, load_layout
 from .reader import FrameReader
 from .source import VideoSource
@@ -97,6 +97,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
+    totals = round_totals(fights, rounds)
+    write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -107,6 +109,9 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
               f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
         if f["score"] is not None:
             print(f"        score {f['score']:+d}: {f['reasons']}")
+    print("round totals: " + ", ".join(
+        f"R{t['round']} {t['side'] or '?'} " + (f"{t['total']:+d} ({t['scored']} scored)" if t["total"] is not None
+                                                else "n/a") for t in totals))
     return rows, events, fights
 
 

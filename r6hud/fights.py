@@ -1,10 +1,11 @@
 """Group the event stream into fights and record what happened around each one.
 
 A fight is a burst of the player's own combat signals in the action phase: shots fired
-(magazine drops), damage taken, their death, their kills (Kill / Head Shot pop-ups), and
-things they destroyed (Drone / Camera / Gadget Destroyed pop-ups: the ammo counter is often
-unreadable while aiming, so the pop-up may be the only sign of shooting). Signals
-less than FIGHT_GAP seconds apart belong to the same fight. Enemy deaths seen on the roster
+(magazine drops), damage taken, their death, their kills (Kill / Head Shot pop-ups). Signals
+less than FIGHT_GAP seconds apart belong to the same fight, unless the player went on a drone
+or camera in between (nobody drones mid-gunfight: shots before the drone were something else).
+Shooting a camera or drone (Destroyed pop-ups) doesn't start a fight; it counts as info for
+the next one. Enemy deaths seen on the roster
 are attached to a fight when they happen during it, but don't start one (a teammate may have
 got the kill elsewhere).
 
@@ -35,7 +36,7 @@ def _drop(detail: str) -> int:
 
 
 def _is_anchor(e: dict) -> bool:
-    return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS | DESTROY_POPUPS)
+    return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS)
 
 
 def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
@@ -48,9 +49,12 @@ def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
         died_at = min((e["video_s"] for e in evs if e["event"] == "death"), default=None)
         anchors = [e for e in evs if _is_anchor(e) and e.get("phase") == "action"
                    and (died_at is None or e["video_s"] <= died_at)]
+        drone_ts = [r["video_s"] for r in rows if r.get("round") == rnd and r.get("drone_view")]
         groups: list[list[dict]] = []
         for e in anchors:
-            if groups and e["video_s"] - groups[-1][-1]["video_s"] <= FIGHT_GAP:
+            last = groups[-1][-1]["video_s"] if groups else None
+            if (last is not None and e["video_s"] - last <= FIGHT_GAP
+                    and not any(last < t < e["video_s"] for t in drone_ts)):
                 groups[-1].append(e)
             else:
                 groups.append([e])
@@ -73,8 +77,7 @@ def _row_at(rows, t):
 
 def _describe(rnd, group, round_events, rows) -> dict:
     start, end = group[0]["video_s"], group[-1]["video_s"]
-    kinds = [e["event"] if e["event"] != "popup" else
-             "kill" if e["detail"] in KILL_POPUPS else "destroy" for e in group]
+    kinds = [e["event"] if e["event"] != "popup" else "kill" for e in group]
     shots = sum(_drop(e["detail"]) for e in group if e["event"] == "shots")
     damage = sum(_drop(e["detail"]) for e in group if e["event"] == "damage")
     kills = sum(1 for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS)
@@ -86,9 +89,9 @@ def _describe(rnd, group, round_events, rows) -> dict:
                  and e["detail"] in DESTROY_POPUPS and start - 1 <= e["video_s"] <= end + 3]
     first_t = group[0]["video_s"]
     firsts = {k for e, k in zip(group, kinds) if e["video_s"] == first_t}
-    if firsts & {"shots", "kill", "destroy"} and not firsts & {"damage", "death"}:
+    if firsts & {"shots", "kill"} and not firsts & {"damage", "death"}:
         initiated = "player"
-    elif firsts & {"damage", "death"} and not firsts & {"shots", "kill", "destroy"}:
+    elif firsts & {"damage", "death"} and not firsts & {"shots", "kill"}:
         initiated = "enemy"
     else:
         initiated = "unclear"
@@ -120,6 +123,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
     last_drone = max((r["video_s"] for r in rows if r.get("drone_view") and r["video_s"] < start), default=None)
     spots = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
              and (e["event"] in SPOT_EVENTS or (e["event"] == "popup" and e["detail"] == "Enemy Identified"))]
+    cleared = [e["detail"] for e in round_events if start - INFO_WINDOW <= e["video_s"] < start - 1
+               and e["event"] == "popup" and e["detail"] in DESTROY_POPUPS]
     utility = [e for e in round_events if start - UTILITY_WINDOW <= e["video_s"] <= start
                and e["event"] in UTILITY_EVENTS]
 
@@ -135,6 +140,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "drone_rooms_before": "|".join(drone_rooms),
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
         "spots_before": len(spots),
+        "cleared_before": len(cleared),
         "utility_before": "|".join(f"{e['event']}({e['detail']})" for e in utility),
         "drones_left": r0.get("drones_stable"),
         "secondary_left": r0.get("secondary_stable"),

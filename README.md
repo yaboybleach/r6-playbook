@@ -48,15 +48,18 @@ fights or scoring don't need a rescan.
   a confirmed jump to 3:00 starts the action phase, and a drop to 0:45 after a clock-less gap
   (scoreboard, operator select) starts a new round. Attack/defense is decided per round.
 - **Fights** are bursts of the player's own signals in the action phase (shots = magazine
-  drops, damage = health drops, death, Kill/Head Shot pop-ups) less than 8 s apart. Each has a
+  drops, damage = health drops, death, Kill/Head Shot pop-ups) less than 8 s apart; going on a
+  drone in between splits them (shots before the drone were something else). Each has a
   room, whether the player walked in or was holding, who shot first, an outcome (won, traded,
   died, survived, destroyed drone/camera/gadget, no contact), and the context before it: drone
-  time and drone rooms in the 15 s before, spots, and utility used in the 10 s before.
+  time and drone rooms in the 15 s before, spots, cameras/drones destroyed (Destroyed pop-ups
+  count as info, not as a fight), and utility used in the 10 s before.
 - **Scores** (`r6hud/score.py`, attack only for now): info +2/+1/-2, utility +2/-1,
   initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
   check is met, missed or n/a with a reason. No penalty for tools the player didn't have
   (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
-  when holding a position, or with under 20 s left.
+  when holding a position, or with under 20 s left. Each round gets a point total
+  (`<out>_rounds.csv`); rounds will later be split into plays.
 
 ### Room names
 

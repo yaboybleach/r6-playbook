@@ -83,11 +83,28 @@ def test_health_is_not_compared_across_rounds():
     assert find_fights(rows, events) == []
 
 
-def test_destroyed_camera_is_a_fight_even_without_readable_ammo():
-    # ammo unreadable while aiming; only the pop-up shows the camera was shot
-    rows = [row(t * 0.5, 170 - int(t * 0.5), "EXT Construction Site", ammo_1=None,
-                popups=("Camera Destroyed" if 10 <= t < 20 else ""), death="") for t in range(30)]
+def test_destroyed_camera_is_info_not_a_fight():
+    # camera shot at ~5 s (ammo unreadable while aiming), then a push and a fight at ~15 s
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "EXT Construction Site" if t < 26 else "1F Lobby",
+                ammo_1=None if t < 20 else (30 if t < 30 else 25),
+                popups=("Camera Destroyed" if 10 <= t < 20 else ""), death="") for t in range(40)]
     rows, events = build(rows, "attack")
     fights = find_fights(rows, events)
     assert len(fights) == 1
-    assert fights[0]["outcome"] == "destroyed camera" and fights[0]["initiated"] == "player"
+    assert fights[0]["cleared_before"] == 1 and fights[0]["outcome"] == "no contact"
+
+
+def test_droning_splits_a_fight():
+    # a stray 2-round drop at 1 s, a quick drone at 3 s, the real fight at 7 s (< FIGHT_GAP apart)
+    ammo = [30, 30, 28, 28, 28, 28] + [None] * 2 + [28] * 6 + [18, 18, 18]
+    hp = [100] * 14 + [74, 74, 74]
+    rows = []
+    for t, (a, h) in enumerate(zip(ammo, hp)):
+        drone = 1 if t in (6, 7) else 0
+        rows.append(row(t * 0.5, 100 - int(t * 0.5), "2F Blue Stairs" if (drone or t >= 9) else "2F Upper Bridge",
+                        drone=drone, ammo_1=a, health=None if drone else h, death="", popups=""))
+    rows, events = build(rows, "attack")
+    fights = find_fights(rows, events)
+    assert len(fights) == 2
+    real = fights[1]
+    assert real["drone_rooms_before"] == "2F Blue Stairs" and real["room"] == "2F Blue Stairs"

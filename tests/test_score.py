@@ -1,5 +1,5 @@
 from r6hud.operators import loadout
-from r6hud.score import score_fight
+from r6hud.score import round_totals, score_fight
 
 
 def fight(**kw):
@@ -51,3 +51,16 @@ def test_context_exceptions():
     assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
     assert score_fight(fight(side="defense"))["score"] is None
     assert score_fight(fight(outcome="no contact"))["score"] is None
+
+
+def test_cleared_cameras_count_as_some_info():
+    r = score_fight(fight(cleared_before=1))
+    assert "info +1: some info: cleared 1 camera(s)/drone(s)" in r["reasons"]
+
+
+def test_round_totals():
+    fs = [{"round": 1, "score": None}, {"round": 2, "score": -2}, {"round": 2, "score": 3},
+          {"round": 2, "score": None}]
+    t = round_totals(fs, [(1, "defense"), (2, "attack")])
+    assert t[0]["total"] is None and t[0]["fights"] == 1
+    assert (t[1]["total"], t[1]["scored"], t[1]["fights"]) == (1, 2, 3)

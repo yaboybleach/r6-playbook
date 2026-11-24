@@ -7,6 +7,7 @@ no drones left, no pre-fight utility in their loadout, or no loadout given.
 Checks (attack, gunfights only):
   info       walked into the fight: did they drone/camera the area or get a spot in the 15 s
              before? Same room counts fully, a different room on the same floor partly.
+             Shooting enemy cameras/drones on the way in counts as some info.
   utility    did they use pre-fight utility (entry/clear) in the 10 s before, if they had some?
   initiative did they shoot first, or were they caught?
   outcome    won / traded / died; weighted low on purpose: decisions matter more than results.
@@ -57,13 +58,16 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
     else:
         rooms = [r for r in (f.get("drone_rooms_before") or "").split("|") if r]
         spots = f.get("spots_before") or 0
+        cleared = f.get("cleared_before") or 0
         if f["room"] and f["room"] in rooms:
             checks.append(("info", WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"))
         elif rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
             checks.append(("info", WEIGHTS["info_same_area"],
                            f"droned the same floor ({', '.join(rooms)}) in the 15 s before"))
-        elif rooms or spots:
-            what = f"droned {', '.join(rooms)}" if rooms else f"{spots} spot(s)"
+        elif rooms or spots or cleared:
+            what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
+                                           f"{spots} spot(s)" if spots else "",
+                                           f"cleared {cleared} camera(s)/drone(s)" if cleared else ""]))
             checks.append(("info", WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"))
         elif f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
             checks.append(("info", 0, "n/a: no drones left"))
@@ -111,3 +115,14 @@ def score_fights(fights: list[dict], loadouts: dict[int, Loadout] | None = None)
     for f in fights:
         res = score_fight(f, (loadouts or {}).get(f["round"]))
         f["score"], f["reasons"] = res["score"], res["reasons"]
+
+
+def round_totals(fights: list[dict], rounds: list[tuple]) -> list[dict]:
+    """Point total per round (sum of its scored fights). rounds: [(round, side), ...].
+    A round with nothing scored has total None, not 0: no evidence either way."""
+    out = []
+    for rnd, side in rounds:
+        scored = [f["score"] for f in fights if f["round"] == rnd and f.get("score") is not None]
+        out.append({"round": rnd, "side": side, "fights": sum(f["round"] == rnd for f in fights),
+                    "scored": len(scored), "total": sum(scored) if scored else None})
+    return out
