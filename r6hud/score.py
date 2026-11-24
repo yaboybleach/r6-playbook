@@ -1,0 +1,110 @@
+"""Score attack fights: was it a well-prepared play? (First pass; weights are a config.)
+
+Each check is met, missed, or doesn't apply (n/a), and every result carries a reason in plain
+words, so the report can say why. A player is never marked down for a tool they didn't have:
+no drones left, no pre-fight utility in their loadout, or no loadout given.
+
+Checks (attack, gunfights only):
+  info       walked into the fight: did they drone/camera the area or get a spot in the 15 s
+             before? Same room counts fully, a different room on the same floor partly.
+  utility    did they use pre-fight utility (entry/clear) in the 10 s before, if they had some?
+  initiative did they shoot first, or were they caught?
+  outcome    won / traded / died; weighted low on purpose: decisions matter more than results.
+"""
+from __future__ import annotations
+
+from .operators import Loadout, load as load_ops
+
+WEIGHTS = {
+    "info_same_area": 2, "info_elsewhere": 1, "info_none": -2,
+    "utility_used": 2, "utility_missed": -1,
+    "initiative_player": 1, "initiative_enemy": -1,
+    "outcome_won": 1, "outcome_traded": 0, "outcome_died": -1,
+}
+LOW_CLOCK = 20          # seconds left: no time to prepare, info/utility don't apply
+GUNFIGHT = {"won", "traded", "died", "survived"}
+
+
+def _floor(room: str) -> str:
+    return room.split()[0] if room else ""
+
+
+def _utility_available(f: dict, lo: Loadout | None) -> tuple[bool | None, str]:
+    """(available, what). None = unknown (no loadout given)."""
+    if lo is None:
+        return None, "no loadout given"
+    pre = set(load_ops()["pre_fight_categories"])
+    tools = []
+    if lo.gadget_category in pre and (f.get("secondary_left") or 0) > 0:
+        tools.append(lo.gadget)
+    if lo.unique_category in pre and (f.get("unique_left") or 0) > 0:
+        tools.append(lo.unique)
+    return bool(tools), ", ".join(tools) if tools else f"{lo.name} had no entry/clear utility left"
+
+
+def score_fight(f: dict, lo: Loadout | None = None) -> dict:
+    checks: list[tuple[str, int, str]] = []   # (check, points, reason)
+    if f.get("side") != "attack" or f.get("outcome") not in GUNFIGHT:
+        return {"score": None, "checks": [], "reasons": "not scored (" + (
+            "defense" if f.get("side") == "defense" else f.get("outcome", "?")) + ")"}
+    rushed = f.get("clock") is not None and f["clock"] < LOW_CLOCK
+
+    # info
+    if not f.get("moved_in"):
+        checks.append(("info", 0, "n/a: holding a position, not entering"))
+    elif rushed:
+        checks.append(("info", 0, f"n/a: {f['clock']} s left"))
+    else:
+        rooms = [r for r in (f.get("drone_rooms_before") or "").split("|") if r]
+        spots = f.get("spots_before") or 0
+        if f["room"] and f["room"] in rooms:
+            checks.append(("info", WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"))
+        elif rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
+            checks.append(("info", WEIGHTS["info_same_area"],
+                           f"droned the same floor ({', '.join(rooms)}) in the 15 s before"))
+        elif rooms or spots:
+            what = f"droned {', '.join(rooms)}" if rooms else f"{spots} spot(s)"
+            checks.append(("info", WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"))
+        elif f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
+            checks.append(("info", 0, "n/a: no drones left"))
+        else:
+            ago = f.get("last_drone_ago_s")
+            last = f"last drone {ago:.0f} s earlier" if ago is not None else "no drone this round"
+            checks.append(("info", WEIGHTS["info_none"], f"entered {f['room'] or 'the room'} with no info ({last})"))
+
+    # utility
+    used = f.get("utility_before") or ""
+    avail, what = _utility_available(f, lo)
+    if rushed:
+        checks.append(("utility", 0, f"n/a: {f['clock']} s left"))
+    elif "secondary_gadget_used" in used or "unique_gadget_used" in used:
+        checks.append(("utility", WEIGHTS["utility_used"], f"used utility first ({used})"))
+    elif avail is None:
+        checks.append(("utility", 0, "n/a: no loadout given"))
+    elif not avail:
+        checks.append(("utility", 0, f"n/a: {what}"))
+    else:
+        checks.append(("utility", WEIGHTS["utility_missed"], f"{what} available, not used"))
+
+    # initiative
+    if f.get("initiated") == "player":
+        checks.append(("initiative", WEIGHTS["initiative_player"], "shot first"))
+    elif f.get("initiated") == "enemy":
+        checks.append(("initiative", WEIGHTS["initiative_enemy"], "caught: took damage before firing"))
+    else:
+        checks.append(("initiative", 0, "unclear who shot first"))
+
+    # outcome
+    o = f["outcome"]
+    pts = WEIGHTS.get(f"outcome_{o}", 0)
+    checks.append(("outcome", pts, {"won": f"won ({f['kills']} kill(s))", "traded": "traded",
+                                    "died": "died", "survived": "survived"}[o]))
+    return {"score": sum(p for _, p, _ in checks), "checks": checks,
+            "reasons": "; ".join(f"{c} {p:+d}: {r}" for c, p, r in checks)}
+
+
+def score_fights(fights: list[dict], loadouts: dict[int, Loadout] | None = None) -> None:
+    """Adds 'score' and 'reasons' to each fight. loadouts: round -> Loadout (optional)."""
+    for f in fights:
+        res = score_fight(f, (loadouts or {}).get(f["round"]))
+        f["score"], f["reasons"] = res["score"], res["reasons"]

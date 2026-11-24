@@ -235,6 +235,11 @@ def resolve_rows(rows: list[dict], map_name: str | None = None) -> str | None:
     with a floor prefix, which drops most junk. Returns the map used."""
     all_reads = [x for r in rows for x in (r.get("callout_raw") or "").split("|") if x]
     if map_name is None:
+        # the operator-select screen names the map; trust it over room-name votes
+        seen = [r["map_name"] for r in rows if r.get("map_name")]
+        if seen:
+            map_name = max(set(seen), key=seen.count)
+    if map_name is None:
         map_name, _ = detect_map(all_reads)
     rooms = load_rooms(map_name) if map_name else ()
     for r in rows:

@@ -1,0 +1,46 @@
+from r6hud.operators import loadout
+from r6hud.score import score_fight
+
+
+def fight(**kw):
+    f = {"side": "attack", "outcome": "died", "room": "1F Kitchen", "moved_in": True, "clock": 120,
+         "initiated": "enemy", "kills": 0, "drone_rooms_before": "", "spots_before": 0,
+         "last_drone_ago_s": 40.0, "drones_left": 1, "utility_before": "", "secondary_left": 2,
+         "unique_left": 3}
+    f.update(kw)
+    return f
+
+
+def test_blind_push_without_utility_scores_low():
+    r = score_fight(fight(), loadout("Thermite", "Stun Grenade"))
+    assert r["score"] == -2 - 1 - 1 - 1
+    assert "no info (last drone 40 s earlier)" in r["reasons"]
+    assert "Stun Grenade available, not used" in r["reasons"]
+
+
+def test_prepared_push_scores_high_even_when_lost():
+    r = score_fight(fight(drone_rooms_before="1F Kitchen", spots_before=1, initiated="player",
+                          utility_before="secondary_gadget_used(2->1)"),
+                    loadout("Thermite", "Stun Grenade"))
+    assert r["score"] == 2 + 2 + 1 - 1      # good decisions outweigh the loss
+
+
+def test_no_penalty_for_tools_the_player_did_not_have():
+    # Thermite's unique is a breach charge and Smoke counts... here: no secondary left at all
+    r = score_fight(fight(secondary_left=0), loadout("Thermite", "Stun Grenade"))
+    assert "utility +0: n/a" in r["reasons"]
+    # a Claymore isn't pre-fight utility
+    r = score_fight(fight(), loadout("Ace", "Claymore"))
+    assert "utility +0: n/a" in r["reasons"]
+    # no loadout given: unknown, not a miss
+    assert "utility +0: n/a: no loadout given" in score_fight(fight())["reasons"]
+    # no drones left and none used this round
+    r = score_fight(fight(drones_left=0, last_drone_ago_s=None), loadout("Ash", "Breach Charge"))
+    assert "info +0: n/a: no drones left" in r["reasons"]
+
+
+def test_context_exceptions():
+    assert "n/a: holding" in score_fight(fight(moved_in=False))["reasons"]
+    assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
+    assert score_fight(fight(side="defense"))["score"] is None
+    assert score_fight(fight(outcome="no contact"))["score"] is None

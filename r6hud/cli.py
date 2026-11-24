@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 import time
 from pathlib import Path
@@ -15,6 +16,8 @@ from .calibrate import detect_layout
 from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
+from .operators import loadout
+from .score import score_fights
 from .layout import available_layouts, load_layout
 from .reader import FrameReader
 from .source import VideoSource
@@ -47,11 +50,11 @@ def cmd_scan(a):
         rows.append({"video_s": t, **reader.read(frame)})
     dt = time.time() - t0
     print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls)")
-    analyze_rows(rows, a.out, a.map, a.side)
+    analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a))
 
 
 RAW_INT = ("drone_view", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups")
+RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name")
 
 
 def load_frames(path: Path) -> list[dict]:
@@ -69,11 +72,26 @@ def load_frames(path: Path) -> list[dict]:
     return rows
 
 
-def analyze_rows(rows, out, map_name=None, side=None):
-    """Everything after reading frames: room names, rounds, events, fights; writes the CSVs."""
+def parse_loadouts(a) -> dict:
+    """Round -> Loadout from --loadouts file.json ({"1": {"operator": "ash", "gadget":
+    "Breach Charge"}, ...}) or --operator/--gadget for every round."""
+    out = {}
+    if getattr(a, "loadouts", None):
+        data = json.loads(Path(a.loadouts).read_text(encoding="utf-8"))
+        for k, v in data.items():
+            out[int(k)] = loadout(v["operator"], v.get("gadget"))
+    elif getattr(a, "operator", None):
+        lo = loadout(a.operator, a.gadget)
+        out = {n: lo for n in range(1, 30)}
+    return out
+
+
+def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
+    """Everything after reading frames: room names, rounds, events, fights, scores; writes CSVs."""
     map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
     fights = find_fights(rows, events)
+    score_fights(fights, loadouts)
     rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
     out = Path(out)
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
@@ -87,11 +105,14 @@ def analyze_rows(rows, out, map_name=None, side=None):
               f"{f['room'] or '?':24} {f['outcome']:10} first={f['initiated']:7} shots={f['shots']:<3} "
               f"dmg={f['damage_taken']:<3} kills={f['kills']} drone15={f['drone_s_before']}s "
               f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
+        if f["score"] is not None:
+            print(f"        score {f['score']:+d}: {f['reasons']}")
     return rows, events, fights
 
 
 def cmd_analyze(a):
-    analyze_rows(load_frames(Path(a.prefix + "_frames.csv")), a.out or a.prefix, a.map, a.side)
+    analyze_rows(load_frames(Path(a.prefix + "_frames.csv")), a.out or a.prefix, a.map, a.side,
+                 parse_loadouts(a))
 
 
 def cmd_overlay(a):
@@ -140,6 +161,9 @@ def main(argv=None):
     s.add_argument("--end", type=float, default=None, help="end time in seconds")
     s.add_argument("--layout", choices=available_layouts(), help="HUD profile (default: auto-detect)")
     s.add_argument("--side", choices=["attack", "defense"], help="override attack/defense detection")
+    s.add_argument("--operator", help="attacker operator for every round (single-round clips)")
+    s.add_argument("--gadget", help="the secondary gadget picked with --operator")
+    s.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
     s.add_argument("--map", choices=available_maps(), help="map for room names (default: auto-detect)")
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
     s.set_defaults(func=cmd_scan)
@@ -149,6 +173,9 @@ def main(argv=None):
     z.add_argument("--out", help="output prefix (default: same as input)")
     z.add_argument("--map", choices=available_maps())
     z.add_argument("--side", choices=["attack", "defense"])
+    z.add_argument("--operator", help="attacker operator for every round (single-round clips)")
+    z.add_argument("--gadget", help="the secondary gadget picked with --operator")
+    z.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
     z.set_defaults(func=cmd_analyze)
 
     o = sub.add_parser("overlay", help="draw a layout's regions on an image or video frame")

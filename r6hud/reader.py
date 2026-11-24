@@ -71,4 +71,6 @@ class FrameReader:
         if self.use_ocr:
             r.update(callout_raw=self.callout(frame), death=self.death(frame),
                      popups="|".join(self.popups(frame)))
+            # operator select has no round clock; it names the map
+            r["map_name"] = (d.read_map_name(frame, lay) or "") if r.get("clock_s") is None else ""
         return r
