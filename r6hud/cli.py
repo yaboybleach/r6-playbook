@@ -100,7 +100,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
     utility = score_utility(events, fights, dict(rounds), loadouts)
-    intel = score_roster(rows, dict(rounds)) + score_defense(events, dict(rounds), loadouts)
+    intel = score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)

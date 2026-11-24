@@ -109,12 +109,29 @@ def test_prep_intel_from_the_roster():
 
 def test_defense_intel_and_setup():
     from r6hud.score import score_defense
-    events = [_ev(1, "secondary_gadget_used", "2->1", clock=25) | {"phase": "prep"},
-              _ev(2, "secondary_gadget_used", "1->0", clock=176),                  # action: not setup
+    events = [_ev(1, "secondary_gadget_used", "3->2", clock=25) | {"phase": "prep"},
+              _ev(2, "secondary_gadget_used", "2->1", clock=168),                  # in the 15 s buffer
+              _ev(3, "secondary_gadget_used", "1->0", clock=150),                  # too late for setup
+              _ev(4, "unique_gadget_used", "4->3", clock=140),
               _ev(10, "enemy_known", "slot 4", clock=132),
               _ev(20, "enemy_known", "slot 4", clock=120),                          # same slot again
               _ev(30, "enemy_known", "slot 1", clock=None)]                         # round over screen
-    items = score_defense(events, {1: "defense"}, {1: loadout("Mira", "Nitro Cell")})
-    assert [(i["item"], i["score"]) for i in items] == [("setup", 1), ("intel", 1)]
-    assert items[0]["reasons"] == "Nitro Cell placed in prep (2->1 left)"
-    assert score_defense(events, {1: "attack"}) == []
+    items = score_defense([], events, {1: "defense"}, {1: loadout("Mira", "Nitro Cell")})
+    assert [(i["item"], i["score"]) for i in items] == [("setup", 1), ("setup", 1), ("unique", 1), ("intel", 1)]
+    assert items[0]["reasons"] == "Nitro Cell placed in prep (3->2 left)"
+    assert "Black Mirror used at 2:20" in items[2]["reasons"]
+    assert score_defense([], events, {1: "attack"}) == []
+
+
+def test_unused_secondaries_on_defense():
+    from r6hud.score import score_defense
+    rows = [{"round": 1, "phase": "action", "video_s": t, "clock_s": 150 - t, "secondary_stable": 2}
+            for t in range(10)]
+    end = score_defense(rows, [], {1: "defense"})
+    assert [(i["item"], i["score"]) for i in end] == [("unused", -4)]          # 2 left x -2
+    died = score_defense(rows, [_ev(5, "death", "killed by x", clock=145)], {1: "defense"})
+    assert [(i["item"], i["score"]) for i in died] == [("unused", -8)]         # 2 left x -4
+    assert "died with them" in died[0]["reasons"]
+    for r in rows:
+        r["secondary_stable"] = 0
+    assert score_defense(rows, [], {1: "defense"}) == []

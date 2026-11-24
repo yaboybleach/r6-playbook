@@ -64,8 +64,10 @@ fights or scoring don't need a rescan.
   no fight within 10 s is wasted (-1; needs the loadout). Prep intel: at the start of the
   action phase, +1 per enemy operator known on the roster and -1 per unknown one (-5..+5).
   Defense: +1 per attacker identified during the round (no penalty for unknowns: attackers
-  can't be seen in prep) and +1 per secondary gadget placed in prep (wire, cameras, shields,
-  blockers, alarms, and nitro cells / impacts as rotation setup).
+  can't be seen in prep), +1 per secondary gadget placed in prep or the first 15 s of the
+  action phase (wire, cameras, shields, blockers, alarms, and nitro cells / impacts as rotation
+  setup), +1 per unique gadget use at any time, and -2 per secondary gadget still unused at the
+  end of the round (-4 each if the player dies with it).
   All of these are in `<out>_items.csv`. Each round gets a point total
   (`<out>_rounds.csv`); rounds will later be split into plays.
 

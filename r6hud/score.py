@@ -16,9 +16,11 @@ the roster (icon shown, or already dead) and -1 per one still unknown ("?"): -5 
 Intel (defense): attackers can't be seen in prep, so +1 for each attacker identified during
 the action phase (a roster slot turning from "?" to an icon), no penalty for unknowns.
 
-Setup (defense): +1 for each secondary gadget placed in prep (barbed wire, bulletproof
-camera, deployable shield, observation blocker, proximity alarm, and nitro cells / impact
-grenades, which in prep are rotation setup).
+Setup (defense): +1 for each secondary gadget placed in prep or the first 15 s of the action
+phase (barbed wire, bulletproof camera, deployable shield, observation blocker, proximity
+alarm, and nitro cells / impact grenades, which then are rotation setup). +1 for each use of
+the unique gadget, at any time. -2 for each secondary gadget still unused when the round
+ends, -4 each if the player dies with it.
 
 Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
@@ -40,7 +42,10 @@ WEIGHTS = {
     "roster_known": 1, "roster_unknown": -1,
 }
 ROSTER_SIDES = {"attack"}   # start-of-round intel; defense is scored by identifications instead
-WEIGHTS.update({"defense_identified": 1, "defense_setup": 1})
+WEIGHTS.update({"defense_identified": 1, "defense_setup": 1, "defense_unique": 1,
+                "defense_unused_end": -2, "defense_unused_death": -4})
+ACTION_CLOCK = 180      # the action phase starts at 3:00
+SETUP_BUFFER = 15       # defense setup still counts this long into the action phase
 # Grenades whose point is a fight or a pop-up. Smokes (plants, crossings), claymores and
 # breach charges do their job without either, so they're never called wasted.
 WASTE_CHECKED = {"Frag Grenade", "Stun Grenade", "Impact EMP Grenade"}
@@ -194,27 +199,68 @@ def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
     return out
 
 
-def score_defense(events: list[dict], sides: dict[int, str],
+def score_defense(rows: list[dict], events: list[dict], sides: dict[int, str],
                   loadouts: dict[int, Loadout] | None = None) -> list[dict]:
-    """Defense items: attackers identified during the round, gadgets placed in prep."""
+    """Defense items (see top): attackers identified, gadgets placed in setup time, unique
+    gadget uses, and secondary gadgets left unused at the end of the round or at death."""
     out, seen = [], set()
     for e in events:
         rnd = e.get("round")
         if sides.get(rnd) != "defense":
             continue
         lo = (loadouts or {}).get(rnd)
-        if (e["event"] == "enemy_known" and e.get("phase") == "action" and e.get("clock_s") is not None
+        clock = e.get("clock_s")
+        if (e["event"] == "enemy_known" and e.get("phase") == "action" and clock is not None
                 and (rnd, e["detail"]) not in seen):
             # clock shown = round live (not the end-of-round/death screens, which reveal everyone)
             seen.add((rnd, e["detail"]))
-            out.append({"round": rnd, "video_s": e["video_s"], "clock": e["clock_s"], "item": "intel",
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": clock, "item": "intel",
                         "score": WEIGHTS["defense_identified"],
-                        "reasons": f"attacker identified ({e['detail']}) at {_mmss(e['clock_s'])}"})
-        elif e["event"] == "secondary_gadget_used" and e.get("phase") == "prep":
+                        "reasons": f"attacker identified ({e['detail']}) at {_mmss(clock)}"})
+        elif e["event"] == "secondary_gadget_used" and _setup_time(e):
             what = lo.gadget if lo and lo.gadget else "secondary gadget"
-            out.append({"round": rnd, "video_s": e["video_s"], "clock": e["clock_s"], "item": "setup",
+            when = "in prep" if e.get("phase") == "prep" else f"at {_mmss(clock)} (setup buffer)"
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": clock, "item": "setup",
                         "gadget": what, "score": WEIGHTS["defense_setup"],
-                        "reasons": f"{what} placed in prep ({e['detail']} left)"})
+                        "reasons": f"{what} placed {when} ({e['detail']} left)"})
+        elif e["event"] == "unique_gadget_used":
+            what = lo.unique if lo and lo.unique else "unique gadget"
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": clock, "item": "unique",
+                        "gadget": what, "score": WEIGHTS["defense_unique"],
+                        "reasons": f"{what} used " + (f"at {_mmss(clock)}" if e.get("phase") == "action"
+                                                      else "in prep") + f" ({e['detail']} left)"})
+    out += _unused_secondaries(rows, events, sides, loadouts)
+    return sorted(out, key=lambda u: u["video_s"])
+
+
+def _setup_time(e: dict) -> bool:
+    """Prep, or the first SETUP_BUFFER s of the action phase."""
+    return e.get("phase") == "prep" or (e.get("phase") == "action" and e.get("clock_s") is not None
+                                        and e["clock_s"] >= ACTION_CLOCK - SETUP_BUFFER)
+
+
+def _unused_secondaries(rows, events, sides, loadouts) -> list[dict]:
+    """Penalty for secondary gadgets still in hand when the round ended or the player died.
+    Uses the last readable counter before that moment; no reading = no judgement."""
+    out = []
+    for rnd in sorted({r.get("round") for r in rows if sides.get(r.get("round")) == "defense"}):
+        death = next((e for e in events if e["round"] == rnd and e["event"] == "death"), None)
+        last = None
+        for r in rows:
+            if r.get("round") != rnd or (death and r["video_s"] > death["video_s"]):
+                continue
+            if r.get("secondary_stable") is not None and r.get("phase") == "action":
+                last = r
+        if last is None or not last["secondary_stable"]:
+            continue
+        n = last["secondary_stable"]
+        lo = (loadouts or {}).get(rnd)
+        what = lo.gadget if lo and lo.gadget else "secondary gadget"
+        per = WEIGHTS["defense_unused_death"] if death else WEIGHTS["defense_unused_end"]
+        t = death or last
+        out.append({"round": rnd, "video_s": t["video_s"], "clock": t.get("clock_s"), "item": "unused",
+                    "gadget": what, "score": n * per,
+                    "reasons": f"{n} {what}(s) never used: " + ("died with them" if death else "round ended")})
     return out
 
 
