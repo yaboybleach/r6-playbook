@@ -202,9 +202,15 @@ def consensus(reads: dict[str, int] | list[str]) -> tuple[str, bool]:
 
 
 def match(raw: str, rooms) -> tuple[str | None, float]:
-    """Best room for a read, or (None, score) when nothing is close enough."""
+    """Best room for a read, or (None, score) when nothing is close enough. Cached: a match
+    repeats the same few reads thousands of times."""
     if not raw or not rooms:
         return None, 0.0
+    return _match(raw, tuple(rooms))
+
+
+@lru_cache(maxsize=50000)
+def _match(raw: str, rooms: tuple[str, ...]) -> tuple[str | None, float]:
     # rank by the junk-tolerant score (rounded so near-ties count as ties), then by how well
     # the whole read matches, so "1F Kitchen Entrance" beats "1F Kitchen" for that read
     ranked = sorted(((round(similarity(raw, n), 2), full_similarity(raw, n), n) for n in rooms),
