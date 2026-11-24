@@ -42,3 +42,14 @@ And Of
 Billiards Motel Farmlands Junkyard Hookah Renovations Shooting Aquarium Helipad Access
 Range Radio Low Bus Gaming CC
 Coast Guard Quay Containers Kayaks Diving Middle Road
+
+# --- learned from full matches of the team's recordings (2026-11-24): Outback
+Party Supplies Reptile Covered Terrace Camping Fuel Pumps Picnic Mini Golf Mezzanine Motel
+Loading Bay Restaurant Garage Lounge Showers Laundry Storage Yard Walkway Dorms Shark
+# Oregon, Coastline, Bank, Chalet
+Game Boiler Meeting Dining Hall Kids Dorms DJ Booth VIP Lounge Fame Sunrise Secure Stairway Gold
+Solarium Snowmobile Snowmobiles Campfire Wood West Wooden Trail Of
+# Clubhouse
+Logistic Secret Stash Eastern Western Subroof Arsenal Utility
+# Villa
+Art Tasting Hunting Memorial Arch Studio Astronomy Statuary Aviator Classical Veranda Pantry

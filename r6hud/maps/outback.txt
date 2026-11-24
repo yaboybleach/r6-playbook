@@ -6,3 +6,29 @@
 2F Dorms
 1F Back Stairs
 EXT Motel Balcony
+2F Office
+2F Party Room
+2F Office Supplies
+1F Reptile Hallway
+2F Mezzanine
+2F Party Hall
+EXT Storage Yard
+2F Covered Terrace
+1F Kitchen
+EXT Motel Walkway
+EXT Camping
+EXT Fuel Pumps
+EXT Loading Bay
+1F Kitchen Hallway
+2F Garage Lounge
+2F Restaurant Stairs
+EXT Restaurant Parking
+EXT Garage Roof
+2F Games Room
+2F Showers
+2F Laundry
+EXT Garage Balcony
+EXT Picnic Area
+EXT Restaurant Roof
+1F Restaurant Lobby
+EXT Motel Parking Lot

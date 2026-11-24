@@ -10,3 +10,24 @@ EXT Front Yard
 EXT Helipad
 1F Gaming Room Hallway
 EXT Library Balcony
+2F Master Bedroom
+2F Solarium
+B Basement Hallway
+B Snowmobile Garage
+B Blue Hallway
+B Wine Cellar
+2F Office
+1F Library Stairs
+2F Trophy Stairs
+1F Kitchen Hallway
+EXT Campfire Wood
+1F Trophy Stairs
+EXT Snowmobiles
+1F Trophy Room
+B Fireplace Stairs
+2F Office Balcony
+EXT Backyard
+EXT Wooden Trail
+2F Library Stairs
+2F Piano Room
+B Backyard Stairs

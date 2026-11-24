@@ -94,3 +94,13 @@ def test_a_recording_with_two_matches_is_split_on_the_map_name():
     parts = split_matches(rows)
     assert [len(p) for p in parts] == [50, 50]
     assert split_matches(rows[:40]) == [rows[:40]]
+
+
+def test_clock_estimated_where_the_death_card_covers_it():
+    from r6hud.events import estimate_clock
+    rows = [{"video_s": t, "round": 4, "phase": "action", "clock_s": c} for t, c in
+            ((912.0, 176), (912.5, 175), (912.75, None), (914.5, None), (916.0, 172))]
+    rows.insert(0, {"video_s": 905.0, "round": 4, "phase": "prep", "clock_s": None})
+    rows.append({"video_s": 940.0, "round": 4, "phase": "action", "clock_s": None})   # > 15 s from any reading
+    estimate_clock(rows)
+    assert [r["clock_est"] for r in rows] == [None, 176, 175, 175, 173, 172, None]

@@ -143,13 +143,14 @@ def read_callout(frame, layout: Layout) -> list[str]:
 
 def read_map_name(frame, layout: Layout) -> str | None:
     """Map slug ('clubhouse', 'kafedostoyevsky') from the operator-select screen, else None.
-    Cheap check first: the name is large white text on a dark bar."""
+    Cheap check first: the name is large white text on a dark bar. A short name covers
+    little of the box ('VILLA' is 4.6% bright pixels), so the floor is low."""
     from .callouts import match_map_name
     roi = _roi(frame, layout, "map_name")
     if roi.size == 0:
         return None
     g = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
-    if not (0.05 < (g > 200).mean() < 0.5 and np.median(g) < 90):
+    if not (0.02 < (g > 200).mean() < 0.5 and np.median(g) < 90):
         return None
     return match_map_name(ocr(prep(roi, 3), 7))
 

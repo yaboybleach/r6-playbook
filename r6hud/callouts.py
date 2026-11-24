@@ -240,7 +240,7 @@ def resolve_rows(rows: list[dict], map_name: str | None = None) -> str | None:
     With a room list (given map, or the auto-detected one) a read becomes the matching room
     name, or '' when nothing matches. Without one, a cleaned read is kept only if it starts
     with a floor prefix, which drops most junk. Returns the map used."""
-    all_reads = [x for r in rows for x in (r.get("callout_raw") or "").split("|") if x]
+    all_reads = [x for r in rows if not r.get("lineup") for x in (r.get("callout_raw") or "").split("|") if x]
     if map_name is None:
         # the operator-select screen names the map; trust it over room-name votes
         seen = [r["map_name"] for r in rows if r.get("map_name")]
@@ -250,7 +250,9 @@ def resolve_rows(rows: list[dict], map_name: str | None = None) -> str | None:
         map_name, _ = detect_map(all_reads)
     rooms = load_rooms(map_name) if map_name else ()
     for r in rows:
-        reads = [x for x in (r.get("callout_raw") or "").split("|") if x]
+        # the lineup screen prints the round's objective ("2F Party Room / 2F Office") where
+        # the callout reader looks; it's not where the player is
+        reads = [] if r.get("lineup") else [x for x in (r.get("callout_raw") or "").split("|") if x]
         if rooms:
             name, score = best_of(reads, rooms)
             r["callout"], r["callout_score"] = name or "", round(score, 2)

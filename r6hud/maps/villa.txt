@@ -1,0 +1,43 @@
+# villa: room callouts as printed in game, learned from footage
+2F Astronomy Room
+2F Master Bathroom
+2F Main Stairs
+B Old Office
+2F Statuary Room
+1F Main Entrance
+B Art Storage
+2F Games Room
+EXT Driveway
+2F Trophy Room
+1F Piano Room
+2F Landing
+2F Aviator Room
+1F Living Room
+EXT Terrace
+2F Trophy Entrance
+EXT Ruins
+2F Study
+2F Classical Hall
+1F Library
+1F Main Hallway
+EXT Side Road
+1F Back Hallway
+B Tasting Room
+1F Skylight Hallway
+2F Hunting Vault
+1F Red Stairs
+1F Memorial Room
+B Arch Hallway
+EXT Veranda
+B Pantry Stairs
+B Garage
+1F Art Studio
+B Red Stairs
+1F Main Stairs
+2F Back Stairs
+EXT Fountain
+1F Gallery
+1F Kitchen
+1F Pantry Stairs
+2F Master Bedroom
+1F Dining Room

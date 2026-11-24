@@ -6,3 +6,25 @@
 1F North Stairs
 2F North Stairs
 2F Aquarium
+EXT DJ Booth
+2F Penthouse
+1F Main Lobby
+EXT Balcony
+2F VIP Lounge
+2F South Hallway
+EXT Main Entrance
+1F Blue Bar
+1F Security Room
+2F Bathroom
+1F Reception
+2F Theater
+EXT Ruins
+EXT Terrace
+1F Sunrise Bar
+1F Service Entrance
+2F South Stairs
+1F Sun Room
+1F Office
+EXT Hookah Deck
+EXT Bakery
+EXT Rooftop

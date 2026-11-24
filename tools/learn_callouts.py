@@ -115,6 +115,8 @@ def main():
     for fpath in a.frames:
         with open(fpath, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
+                if r.get("lineup"):      # the lineup screen's objective line, not a callout
+                    continue
                 for raw in (r.get("callout_raw") or "").split("|"):
                     c = clean(raw)
                     if raw and PREFIX_RE.match(c) and len(c) > 5:

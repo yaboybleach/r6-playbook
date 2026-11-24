@@ -14,3 +14,29 @@ EXT Junkyard
 EXT Shooting Range
 EXT Dining Hall Roof
 EXT Bus Yard
+EXT Main Entrance
+2F Master Bedroom
+EXT Bunker
+2F Trophy Room
+EXT Construction Site
+B Back Stairs
+1F Main Stairs
+2F Game Room
+B Boiler Room
+1F Rear Stage
+B Freezer
+2F Armory Corridor
+EXT Balcony
+B Basement Corridor
+EXT Parking
+B Laundry Storage
+1F Kitchen Corridor
+1F Lobby
+B Supply Room
+EXT Street
+1F Meeting Hall
+2F Tower Stairs
+B Laundry Stairs
+B Blue Bunker
+B Supply Closet
+B Laundry Room

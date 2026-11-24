@@ -28,3 +28,19 @@ B Container
 1F Central Stairs
 1F Lobby
 1F Garage
+2F Eastern Stairs
+2F Logistic Office
+EXT Warehouse
+B Arsenal Room
+B Basement Hallway
+B Utility Room
+EXT Eastern Roof
+B Central Stairs
+2F Secret Stash
+B Blue Stairs
+1F Garage Storage
+1F Western Hallway
+B Church
+2F Gym
+1F Pool Table
+1F Toilets

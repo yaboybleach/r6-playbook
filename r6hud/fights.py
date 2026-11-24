@@ -137,7 +137,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
 
     return {
         "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
-        "clock": r0.get("clock_s"), "room": room, "moved_in": moved_in,
+        "clock": r0.get("clock_s") if r0.get("clock_s") is not None else r0.get("clock_est"),
+        "room": room, "moved_in": moved_in,
         "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
         "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
         "clean_kills": clean_kills, "died_unanswered": unanswered,

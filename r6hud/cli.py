@@ -222,6 +222,11 @@ def cmd_analyze(a):
         n = fill_column(a.video, rows, "lion_scan", lambda f: int(is_lion_scan(f, layout)))
         if n:
             print(f"Lion scan icon read on {n} frames")
+        if rows and not any(r.get("map_name") for r in rows):   # e.g. a short name the scan skipped
+            todo = [r for r in rows if r.get("clock_s") is None]
+            fill_column(a.video, todo, "map_name", lambda f: d.read_map_name(f, layout) or "")
+            n = sum(1 for r in todo if r.get("map_name"))
+            print(f"map name read on {n} operator-select frames")
         if rows and rows[0].get("lineup") is None:
             n = fill_column(a.video, rows, "lineup", LineupReader().read)
             print(f"lineup screen checked on {n} frames")

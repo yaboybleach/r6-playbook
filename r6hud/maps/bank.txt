@@ -9,3 +9,30 @@ EXT Side Alley
 2F Janitor Closet
 EXT Low Roof
 EXT Back Alley
+2F Conference Room
+1F Admin Office
+1F Open Area
+2F Stock Trading Room
+B Lockers
+B Vault Entrance
+1F Archives
+1F Office Hallway
+B Secure Hallway
+B Vault Lobby
+2F Square Stairs
+EXT Plaza
+B Main Stairway
+1F Main Stairway
+1F Staff Room
+2F Executive Lounge
+1F Printer Room
+EXT Jewelry Front
+1F Lobby
+B Gold Vault
+1F Square
+B CCTV Room
+2F Lobby
+1F Electrical Room
+1F Square Stairs
+EXT Boulevard
+3F Square

@@ -38,6 +38,44 @@ def detect_side(rows) -> str | None:
     return "attack" if upper / len(readable) > 0.5 else "defense"
 
 
+def _clock(r):
+    """The clock on screen, else the estimate (see estimate_clock)."""
+    return r["clock_s"] if r.get("clock_s") is not None else r.get("clock_est")
+
+
+EST_GAP = 15   # seconds: how far a missing clock may be worked out from the nearest reading
+
+
+def estimate_clock(rows) -> None:
+    """Adds 'clock_est': the round clock, also where it isn't on screen. The death card,
+    kill-cam and scoreboard cover it, often right at the moment that matters (a death, a
+    kill). Within a phase the clock falls one second per second, so a missing value is the
+    nearest reading in the same round and phase (within EST_GAP s, the one before preferred)
+    moved by the time in between. clock_s itself is left alone: elsewhere a missing clock
+    means the defuser timer has replaced it."""
+    prev: dict = {}
+    for r in rows:
+        key = (r.get("round"), r.get("phase"))
+        if r.get("clock_s") is not None:
+            prev[key] = r
+            r["clock_est"] = r["clock_s"]
+            continue
+        p = prev.get(key)
+        if p is not None and r["video_s"] - p["video_s"] <= EST_GAP:
+            r["clock_est"] = max(0, round(p["clock_s"] - (r["video_s"] - p["video_s"])))
+        else:
+            r["clock_est"] = None
+    nxt: dict = {}
+    for r in reversed(rows):
+        key = (r.get("round"), r.get("phase"))
+        if r.get("clock_s") is not None:
+            nxt[key] = r
+        elif r["clock_est"] is None:
+            n = nxt.get(key)
+            if n is not None and n["video_s"] - r["video_s"] <= EST_GAP:
+                r["clock_est"] = round(n["clock_s"] + (n["video_s"] - r["video_s"]))
+
+
 def build(rows, side: str | None = None, round_sides: dict | None = None) -> tuple[list[dict], list[dict]]:
     """Adds derived columns to rows (in place) and returns (rows, events sorted by time).
 
@@ -48,6 +86,7 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         if r.get("clock_s") is not None and r["clock_s"] > MAX_CLOCK:
             r["clock_s"] = None
     segment(rows)
+    estimate_clock(rows)
     sides = {}
     if side is None:
         by_round: dict = {}
@@ -102,7 +141,7 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
     events: list[dict] = []
 
     def ev(r, name, detail=""):
-        events.append({"video_s": r["video_s"], "clock_s": r.get("clock_s"), "round": r.get("round"),
+        events.append({"video_s": r["video_s"], "clock_s": _clock(r), "round": r.get("round"),
                        "phase": r.get("phase"), "event": name, "detail": detail})
 
     # Enemy roster: a state counts once it holds for 2 samples. Deaths are permanent within a
@@ -204,7 +243,7 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
                 if v < prev_v:
                     t = first_below or r
                     detail = f"{prev_v}->{v}" if k == "health" else f"weapon {k[-1]}: {prev_v}->{v}"
-                    events.append({"video_s": t["video_s"], "clock_s": t.get("clock_s"),
+                    events.append({"video_s": t["video_s"], "clock_s": _clock(t),
                                    "round": t.get("round"), "phase": t.get("phase"),
                                    "event": name, "detail": detail})
                 elif k != "health":
