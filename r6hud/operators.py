@@ -8,12 +8,34 @@ from functools import lru_cache
 from pathlib import Path
 
 DATA = Path(__file__).parent / "data" / "operators.json"
+OVERRIDES = Path(__file__).parent / "data" / "operator_overrides.json"
+FIELDS = ("name", "unique", "unique_category", "gadgets")
 
 
 @lru_cache(maxsize=1)
 def load() -> dict:
+    """operators.json with the team's corrections (operator_overrides.json) applied."""
     with open(DATA, encoding="utf-8") as f:
-        return json.load(f)
+        d = json.load(f)
+    if OVERRIDES.exists():
+        apply_overrides(d, json.loads(OVERRIDES.read_text(encoding="utf-8")).get("operators", {}))
+    return d
+
+
+def apply_overrides(d: dict, overrides: dict) -> None:
+    """Patch the table in place. An operator not in the table needs 'side' and 'name'."""
+    for key, o in overrides.items():
+        cur = d["attackers"].get(key) or d["defenders"].get(key)
+        if cur is None:
+            side = {"attack": "attackers", "defense": "defenders"}.get(o.get("side"))
+            if side is None or "name" not in o:
+                raise ValueError(f"operator_overrides.json: new operator {key!r} needs 'name' and 'side'")
+            cur = d[side][key] = {"name": o["name"], "unique": None, "unique_category": None, "gadgets": []}
+        known = set(d["gadgets"]) | set(d["defender_gadgets"])
+        bad = [g for g in o.get("gadgets", []) if g not in known]
+        if bad:
+            raise ValueError(f"operator_overrides.json: {key}: unknown gadget(s) {bad}; known: {sorted(known)}")
+        cur.update({k: v for k, v in o.items() if k in FIELDS})
 
 
 def slug(name: str) -> str:

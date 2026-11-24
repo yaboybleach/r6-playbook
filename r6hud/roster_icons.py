@@ -3,8 +3,12 @@
 The icons in the round header are the same artwork as the ones on the lineup cards (next to
 each operator's name), so templates are learned from lineup screens, labelled by the OCR'd
 name (tools/learn_operator_icons.py), and stored in r6hud/templates/operator_icons.npz at
-720p scale. The in-game roster is the ground truth for who played what: players can still
-switch operator after the lineup cards stop showing (the screen moves on to loadouts).
+720p scale. Operators not seen in footage yet use starter templates cut from Ubisoft's badge
+images (r6hud import-operators --icons). Note the footage templates carry the stretch of the
+footage they came from (3:2 stretched so far); starters are cut for the layout being read.
+
+The in-game roster is the ground truth for who played what: players can still switch
+operator after the lineup cards stop showing (the screen moves on to loadouts).
 
 Own-team slots only for now. The player's own slot is the last one (next to the score).
 """
@@ -52,8 +56,39 @@ def templates() -> dict[str, np.ndarray]:
         return {k: z[k] for k in z.files}
 
 
+STARTERS = Path(__file__).parent / "templates" / "operator_icons_starter.npz"
+# Where the footage crop sits on a square badge (fit on 20 operators, 2026-11-24): the badge is
+# BADGE_H px tall at 720p and the crop starts 6 px in, 26 x 20 px on 3:2-stretched footage.
+BADGE_H = 34
+CROP_X = (6 / (34 * 1.185185), 32 / (34 * 1.185185))   # fractions of the badge width
+CROP_Y = (6 / 34, 26 / 34)
+
+
+@lru_cache(maxsize=4)
+def starter_templates(stretch: float = 1.0) -> dict[str, np.ndarray]:
+    """Templates made from the imported badges (r6hud import-operators --icons), cut and
+    scaled like the footage ones for a layout with this horizontal stretch."""
+    if not STARTERS.exists():
+        return {}
+    out = {}
+    with np.load(STARTERS) as z:
+        for k in z.files:
+            b = z[k]
+            w = round(BADGE_H * stretch)
+            big = cv2.resize(b, (w, BADGE_H), interpolation=cv2.INTER_AREA)
+            out[k] = big[round(CROP_Y[0] * BADGE_H):round(CROP_Y[1] * BADGE_H),
+                         round(CROP_X[0] * w):round(CROP_X[1] * w)]
+    return out
+
+
+def all_templates(stretch: float = 1.0) -> dict[str, np.ndarray]:
+    """Footage-learned templates, plus starters for operators not seen in footage yet."""
+    return {**starter_templates(stretch), **templates()}
+
+
 def clear_cache():
     templates.cache_clear()
+    starter_templates.cache_clear()
 
 
 def match_slot(slot_img, tpl: dict[str, np.ndarray] | None = None) -> tuple[str | None, float]:
@@ -79,7 +114,7 @@ def match_slot(slot_img, tpl: dict[str, np.ndarray] | None = None) -> tuple[str 
 
 def read_team(frame, layout: Layout, side: str = "own") -> str:
     """'slug,slug,,slug,slug' for the roster slots ('' where no icon matched)."""
-    tpl = templates()
+    tpl = all_templates(layout.stretch)
     if not tpl:
         return ""
     h, w = frame.shape[:2]

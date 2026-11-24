@@ -1,0 +1,14 @@
+{
+  "_about": [
+    "The team's corrections to operators.json, applied every time the table loads, so",
+    "'r6hud import-operators' can't undo them. Use it when the game changes before r6data",
+    "catches up, or for an operator r6data doesn't have yet. Per operator, give only the fields",
+    "that differ: name, side ('attack'/'defense', needed for a new operator), unique,",
+    "unique_category, gadgets (the full list of secondary options). Keys are slugs: 'goyo',",
+    "'solid-snake', 'capitao'. Add a 'why' note so the next person knows where it came from."
+  ],
+  "operators": {
+    "goyo": {"gadgets": ["Proximity Alarm", "Bulletproof Camera"],
+             "why": "team, 2026-11-24: Goyo has no Impact Grenade any more (r6data still lists it)"}
+  }
+}

@@ -8,12 +8,14 @@ def test_table_is_consistent():
     cats = set(d["categories"])
     assert set(d["pre_fight_categories"]) <= cats
     assert set(d["gadgets"].values()) <= cats
-    assert len(d["attackers"]) == 38
-    for key, op in d["attackers"].items():
-        assert key == ops.slug(op["name"]), key
-        assert op["unique_category"] in cats | {None}, key
-        for g in op["gadgets"]:
-            assert g in d["gadgets"], (key, g)
+    # Ubisoft's operator index (2026-11-24): 78 operators, 39 a side (the ban grids show 39 too)
+    assert len(d["attackers"]) == 39 and len(d["defenders"]) == 39
+    for side, gadgets in (("attackers", d["gadgets"]), ("defenders", d["defender_gadgets"])):
+        for key, op in d[side].items():
+            assert key == ops.slug(op["name"]), key
+            assert op["unique_category"] in cats | {None}, key
+            for g in op["gadgets"]:
+                assert g in gadgets, (key, g)
 
 
 def test_loadout():

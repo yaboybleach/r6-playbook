@@ -272,6 +272,16 @@ def cmd_overlay(a):
     print(f"layout {layout.name}, enemy roster {roster} -> {a.out}")
 
 
+def cmd_import_operators(a):
+    from .importer import run
+    try:
+        run(write=a.write, icons=a.icons)
+    except OSError as e:
+        sys.exit(f"could not reach the source: {e}")
+    if not a.write:
+        print("(dry run: add --write to save operators.json)")
+
+
 def cmd_layouts(a):
     for n in available_layouts():
         lay = load_layout(n)
@@ -315,6 +325,13 @@ def main(argv=None):
     z.add_argument("--reread-icons", action="store_true",
                    help="with --video: read gadget and operator icons again (after the templates changed)")
     z.set_defaults(func=cmd_analyze)
+
+    im = sub.add_parser("import-operators",
+                        help="update operator loadouts (and starter icons) from Ubisoft's operator pages")
+    im.add_argument("--write", action="store_true", help="save the changes to operators.json")
+    im.add_argument("--icons", action="store_true",
+                    help="also fetch starter icon templates (operator badges, gadget glyphs)")
+    im.set_defaults(func=cmd_import_operators)
 
     o = sub.add_parser("overlay", help="draw a layout's regions on an image or video frame")
     o.add_argument("input")

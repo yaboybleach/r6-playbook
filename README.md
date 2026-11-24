@@ -38,6 +38,8 @@ r6hud analyze out/round4 --video clip.mp4         # ...re-check drone views for 
                                                   # re-read fights at 4 fps, and fill in readings
                                                   # added since the scan (lineup, icons)
 r6hud analyze out/round4 --video clip.mp4 --reread-icons   # after the icon templates changed
+r6hud import-operators                           # check operator loadouts against Ubisoft's pages
+r6hud import-operators --write --icons           # ...save them, plus starter icon templates
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
 r6hud layouts                                     # list HUD profiles
 ```
@@ -65,6 +67,20 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   player's operator also settles attack/defense where the drone-in-prep guess got it wrong.
 - **Secondary gadget**: the icon left of the G counter, template-matched and voted per round
   among the gadgets that operator can take.
+- **Loadout table without footage**: `r6hud import-operators` reads Ubisoft's official operator
+  pages (all 78 operators: name, side, secondary gadget options, unique) and shows what would
+  change in `r6hud/data/operators.json`; `--write` saves it. Our gadget/unique categories,
+  accented names and operators missing from the pages are kept; a new operator arrives with
+  `unique_category: null` for the team to set. Even the official pages can lag the game
+  (Goyo's still lists the Impact Grenade), so the team's corrections go in
+  `r6hud/data/operator_overrides.json`, which is applied on every load and survives re-imports.
+  (danielwerg/r6data was checked as a source and is behind the game: no Rauora/Skopós/Solid
+  Snake, pre-rework uniques.)
+- **Starter icons** (`--icons`): Ubisoft's badge images (the same artwork as the in-game
+  roster, cut to the footage crop: median match 0.92) and r6data's gadget glyphs (looser, so
+  they need a 0.4 match instead of 0.6, and only count when the operator can take that
+  gadget). They let detection work for operators and gadgets never recorded; templates
+  learned from footage always win.
 - **Templates** are learned from the recordings: `tools/learn_operator_icons.py` takes icons
   from lineup cards (labelled by the OCR'd names; 57 operators so far), and
   `tools/build_gadget_templates.py` groups the G icons across rounds and names each group from
@@ -179,6 +195,7 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 | `r6hud/operators.py`, `r6hud/data/operators.json` | attacker and defender loadouts, gadget categories |
 | `r6hud/lineup.py` | lineup screen reader, gadget icons, per-round loadouts from the footage |
 | `r6hud/roster_icons.py` | operator icons in the round header (own team) |
+| `r6hud/importer.py`, `r6hud/data/operator_overrides.json` | `import-operators`; the team's corrections |
 | `r6hud/callouts.py`, `r6hud/maps/` | room names per map, map detection |
 | `r6hud/cli.py` | `r6hud` command |
 | `docs/HANDOFF_hud_scanner.md` | notes from the original proof of concept |

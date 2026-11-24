@@ -153,14 +153,22 @@ def own_operators(lineups: dict[int, list[str | None]]) -> dict[int, str]:
 
 @lru_cache(maxsize=1)
 def gadget_templates() -> dict[str, np.ndarray]:
-    """Gadget name -> binary icon mask (r6hud/templates/gadgets.npz). A name can have
-    variants, keyed 'Name|1', 'Name|2'."""
+    """Gadget name -> binary icon mask: gadgets.npz (learned from footage) plus imported
+    starters (gadgets_starter.npz) for gadgets not seen yet. A name can have variants, keyed
+    'Name|1', 'Name|2'."""
     from pathlib import Path
-    p = Path(__file__).parent / "templates" / "gadgets.npz"
-    if not p.exists():
-        return {}
-    with np.load(p) as z:
-        return {k: z[k].astype(np.float32) for k in z.files}
+    out: dict[str, np.ndarray] = {}
+    # imported glyphs first (r6hud import-operators --icons), then footage-learned ones, which
+    # win: a gadget with a footage template drops its starter
+    for name in ("gadgets_starter.npz", "gadgets.npz"):
+        p = Path(__file__).parent / "templates" / name
+        if p.exists():
+            with np.load(p) as z:
+                got = {k: z[k].astype(np.float32) for k in z.files}
+            seen = {k.split("|")[0] for k in got}
+            out = {k: v for k, v in out.items() if k.split("|")[0] not in seen}
+            out.update(got)
+    return out
 
 
 ICON_SIZE = (24, 18)   # (w, h) every icon mask is resized to
@@ -208,11 +216,27 @@ def read_icons(frame, layout) -> dict[str, str]:
     out = {}
     for k in ("icon_upper", "icon_lower"):
         name, score = classify_icon(crop(frame, layout.box(k, w, h)))
-        out[k] = name if name and score >= ICON_MIN else ""
+        need = ICON_MIN if name in footage_gadgets() else STARTER_MIN
+        out[k] = name if name and score >= need else ""
     return out
 
 
 ICON_MIN = 0.6
+# An imported glyph (no footage template yet) is drawn differently from the HUD's icon and
+# scores lower against it (0.4-0.9 on the gadgets checked). The per-round vote only counts
+# gadgets the operator can take, which keeps a loose match from naming the wrong one.
+STARTER_MIN = 0.4
+
+
+@lru_cache(maxsize=1)
+def footage_gadgets() -> frozenset[str]:
+    """Gadgets with a template learned from footage (the rest rely on imported glyphs)."""
+    from pathlib import Path
+    p = Path(__file__).parent / "templates" / "gadgets.npz"
+    if not p.exists():
+        return frozenset()
+    with np.load(p) as z:
+        return frozenset(k.split("|")[0] for k in z.files)
 
 
 def round_gadgets(rows: list[dict], own: dict[int, str]) -> dict[int, str]:

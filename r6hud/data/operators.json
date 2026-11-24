@@ -9,7 +9,10 @@
     "Defender unique categories added 2026-11-24 (draft, same check). 'counter' is the defender",
     "side of 'clear': it disables or destroys attacker utility.",
     "Checked against footage 2026-11-24: every operator/gadget pair seen in 7 recordings (42 rounds)",
-    "is in this table."
+    "is in this table.",
+    "Kept up to date with 'r6hud import-operators' (Ubisoft's pages; names, sides, gadget options,",
+    "uniques). Categories are never imported: a new operator arrives with unique_category null.",
+    "The team's corrections live in operator_overrides.json and win over this file."
   ],
   "categories": {
     "info": "reveals enemy positions or gadgets; counts toward the 'had info' check, like a drone",
@@ -40,6 +43,7 @@
     "amaru": {"name": "Amaru", "unique": "Garra Hook", "unique_category": "mobility", "gadgets": ["Stun Grenade", "Hard Breach Charge"]},
     "ash": {"name": "Ash", "unique": "Breaching Round", "unique_category": "clear", "gadgets": ["Breach Charge", "Claymore"]},
     "blackbeard": {"name": "Blackbeard", "unique": "H.U.L.L. Adaptable Shield", "unique_category": "protection", "gadgets": ["Claymore", "Frag Grenade"]},
+    "blitz": {"name": "Blitz", "unique": "G52-Tactical Shield", "unique_category": "entry", "gadgets": ["Smoke Grenade", "Breach Charge"]},
     "brava": {"name": "Brava", "unique": "Kludge Drone", "unique_category": "clear", "gadgets": ["Smoke Grenade", "Claymore"]},
     "buck": {"name": "Buck", "unique": "Skeleton Key", "unique_category": "breach", "gadgets": ["Stun Grenade", "Claymore"]},
     "capitao": {"name": "Capitão", "unique": "Tactical Crossbow", "unique_category": "entry", "gadgets": ["Claymore", "Hard Breach Charge", "Impact EMP Grenade"]},
@@ -67,21 +71,7 @@
     "sens": {"name": "Sens", "unique": "R.O.U. Projector System", "unique_category": "entry", "gadgets": ["Claymore", "Frag Grenade", "Hard Breach Charge"]},
     "sledge": {"name": "Sledge", "unique": "Breaching Hammer", "unique_category": "breach", "gadgets": ["Frag Grenade", "Stun Grenade", "Impact EMP Grenade"]},
     "solid-snake": {"name": "Solid Snake", "unique": "Soliton Radar Mk III", "unique_category": "info", "gadgets": ["Frag Grenade", "Stun Grenade", "Impact EMP Grenade", "Smoke Grenade", "Breach Charge"]},
-    "striker": {
-      "name": "Striker",
-      "unique": null,
-      "unique_category": null,
-      "gadgets": [
-        "Breach Charge",
-        "Claymore",
-        "Frag Grenade",
-        "Hard Breach Charge",
-        "Smoke Grenade",
-        "Stun Grenade",
-        "Impact EMP Grenade"
-      ],
-      "_note": "no unique ability on Ubisoft's page (recruit-style operator)"
-    },
+    "striker": {"name": "Striker", "unique": null, "unique_category": null, "gadgets": ["Breach Charge", "Claymore", "Frag Grenade", "Hard Breach Charge", "Smoke Grenade", "Stun Grenade", "Impact EMP Grenade"], "_note": "no unique ability on Ubisoft's page (recruit-style operator)"},
     "thatcher": {"name": "Thatcher", "unique": "E.G.S. Disruptor", "unique_category": "clear", "gadgets": ["Breach Charge", "Claymore"]},
     "thermite": {"name": "Thermite", "unique": "Exothermic Charge", "unique_category": "breach", "gadgets": ["Smoke Grenade", "Stun Grenade"]},
     "twitch": {"name": "Twitch", "unique": "Shock Drone", "unique_category": "info", "gadgets": ["Smoke Grenade", "Claymore"]},
@@ -112,8 +102,8 @@
     "ela": {"name": "Ela", "unique": "Grzmot Mine", "unique_category": "denial", "gadgets": ["Barbed Wire", "Deployable Shield", "Impact Grenade"]},
     "fenrir": {"name": "Fenrir", "unique": "F-Natt Dread Mine", "unique_category": "denial", "gadgets": ["Bulletproof Camera", "Observation Blocker"]},
     "frost": {"name": "Frost", "unique": "Welcome Mat", "unique_category": "denial", "gadgets": ["Bulletproof Camera", "Deployable Shield"]},
-    "goyo": {"name": "Goyo", "unique": "Volcán Canister", "unique_category": "denial", "gadgets": ["Proximity Alarm", "Bulletproof Camera"]},
-    "jager": {"name": "Jäger", "unique": "Active Defense System", "unique_category": "counter", "gadgets": ["Bulletproof Camera", "Observation Blocker"]},
+    "goyo": {"name": "Goyo", "unique": "Volcán Canister", "unique_category": "denial", "gadgets": ["Proximity Alarm", "Bulletproof Camera", "Impact Grenade"]},
+    "jager": {"name": "Jäger", "unique": "Active Defense", "unique_category": "counter", "gadgets": ["Bulletproof Camera", "Observation Blocker"]},
     "kaid": {"name": "Kaid", "unique": "Rtila Electroclaw", "unique_category": "counter", "gadgets": ["Barbed Wire", "Nitro Cell", "Observation Blocker"]},
     "kapkan": {"name": "Kapkan", "unique": "Entry Denial Device", "unique_category": "denial", "gadgets": ["Barbed Wire", "Bulletproof Camera"]},
     "lesion": {"name": "Lesion", "unique": "GU", "unique_category": "denial", "gadgets": ["Observation Blocker", "Bulletproof Camera"]},
