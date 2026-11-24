@@ -19,7 +19,7 @@ from .fights import find_fights
 from .operators import loadout
 from .score import round_totals, score_defense, score_fights, score_roster, score_utility
 from .layout import available_layouts, load_layout
-from .reader import FrameReader, mark_drone_losses
+from .reader import FrameReader, densify, mark_drone_losses
 from .source import VideoSource
 
 
@@ -51,7 +51,31 @@ def cmd_scan(a):
     lost = mark_drone_losses(a.video, rows, layout)
     dt = time.time() - t0
     print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls, {lost} drone(s) destroyed while watched)")
+    refine_fights(a, rows, layout, use_ocr)
     analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a))
+
+
+FIGHT_PAD = 2.5   # seconds read densely either side of a fight (the 2 s windows fit inside)
+
+
+def refine_fights(a, rows, layout, use_ocr):
+    """Find fights on the scan, then re-read them at --fight-fps (see reader.densify)."""
+    if not a.fight_fps or a.fight_fps <= getattr(a, "fps", 2.0):
+        return     # off, or no denser than the scan itself
+    first = [dict(r) for r in rows]           # a throwaway pass; analyze_rows redoes it all
+    resolve_rows(first, a.map)
+    _, events = build(first, a.side)
+    windows = []
+    for f in find_fights(first, events):
+        lo, hi = f["start_s"] - FIGHT_PAD, f["end_s"] + FIGHT_PAD
+        if windows and lo <= windows[-1][1]:
+            windows[-1] = (windows[-1][0], max(windows[-1][1], hi))
+        else:
+            windows.append((lo, hi))
+    t0 = time.time()
+    n = densify(a.video, rows, layout, windows, a.fight_fps, use_ocr)
+    print(f"fights re-read at {a.fight_fps:g} fps: {len(windows)} windows, {n} extra frames "
+          f"in {time.time() - t0:.1f}s")
 
 
 RAW_INT = ("drone_view", "drone_lost", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
@@ -128,6 +152,7 @@ def cmd_analyze(a):
     if a.video:   # fill in signals added since the scan, without a full rescan
         layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
         print(f"drone views destroyed while watched: {mark_drone_losses(a.video, rows, layout)}")
+        refine_fights(a, rows, layout, ocr.AVAILABLE)
     analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a))
 
 
@@ -173,6 +198,8 @@ def main(argv=None):
     s.add_argument("video")
     s.add_argument("--out", default="out/hud", help="output prefix (default out/hud)")
     s.add_argument("--fps", type=float, default=2.0, help="samples per second (default 2)")
+    s.add_argument("--fight-fps", type=float, default=4.0,
+                   help="re-read fights at this rate (default 4; 0 = off)")
     s.add_argument("--start", type=float, default=0.0, help="start time in seconds")
     s.add_argument("--end", type=float, default=None, help="end time in seconds")
     s.add_argument("--layout", choices=available_layouts(), help="HUD profile (default: auto-detect)")
@@ -188,7 +215,9 @@ def main(argv=None):
     z.add_argument("prefix", help="the --out prefix of an earlier scan, e.g. out/kanal_full")
     z.add_argument("--out", help="output prefix (default: same as input)")
     z.add_argument("--map", choices=available_maps())
-    z.add_argument("--video", help="the scanned video: re-check drone views for the 'destroyed' X")
+    z.add_argument("--video", help="the scanned video: re-check drone views for the 'destroyed' X "
+                                   "and re-read fights at --fight-fps")
+    z.add_argument("--fight-fps", type=float, default=4.0, help="with --video (default 4; 0 = off)")
     z.add_argument("--layout", help="HUD profile for --video (default: auto-detect)")
     z.add_argument("--side", choices=["attack", "defense"])
     z.add_argument("--operator", help="attacker operator for every round (single-round clips)")

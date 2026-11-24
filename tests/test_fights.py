@@ -148,3 +148,10 @@ def test_death_without_returning_fire():
     # fired back at 1.5 s: answered
     rows = _fight_rows([30, 30, 30, 25, 25, 25] + [25] * 6, [100, 100, 60, 60, 60, 60] + [None] * 6, death_at=5)
     assert find_fights(*build(rows, "attack"))[0]["died_unanswered"] is False
+
+
+def test_drone_time_uses_real_sample_spacing():
+    from r6hud.fights import _duration
+    rows = [{"video_s": t} for t in (0, 0.5, 1.0, 1.25, 1.5, 1.75, 2.0)]
+    assert _duration(rows[:2], rows) == 1.0          # two 2-fps samples
+    assert _duration(rows[3:5], rows) == 0.5         # two 4-fps samples

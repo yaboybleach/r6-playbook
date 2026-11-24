@@ -34,7 +34,8 @@ r6hud scan clip.mp4 --layout 3x2_stretched --side attack
 r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, for utility scoring
 r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "mira", "gadget": "Nitro Cell"}, ...}
 r6hud analyze out/round4                          # redo events/fights/scores from the frames CSV
-r6hud analyze out/round4 --video clip.mp4         # ...and re-check drone views for the destroyed X
+r6hud analyze out/round4 --video clip.mp4         # ...re-check drone views for the destroyed X and
+                                                  # re-read fights at 4 fps (scan does both itself)
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
 r6hud layouts                                     # list HUD profiles
 ```
@@ -48,6 +49,10 @@ fights or scoring don't need a rescan.
 - **Rounds and phases** come from the clock: it falls one second per second within a phase,
   a confirmed jump to 3:00 starts the action phase, and a drop to 0:45 after a clock-less gap
   (scoreboard, operator select) starts a new round. Attack/defense is decided per round.
+- **Fight timing**: after the 2 fps scan, every fight (plus 2.5 s either side) is re-read at
+  4 fps (`--fight-fps`, 0 = off). Who shot first and the 2 s engagement windows need it: at
+  2 fps a short burst right before a death often doesn't hold for the two samples a reading
+  needs.
 - **Fights** are bursts of the player's own signals in the action phase (shots = magazine
   drops, damage = health drops, death, Kill/Head Shot pop-ups) less than 8 s apart; going on a
   drone in between splits them (shots before the drone were something else). Each has a

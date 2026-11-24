@@ -103,3 +103,37 @@ def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: f
     finally:
         cap.release()
     return found
+
+
+def densify(video_path: str, rows: list[dict], layout: Layout, windows: list[tuple[float, float]],
+            fps: float = 4.0, use_ocr: bool = True) -> int:
+    """Read extra frames inside each (start, end) window until it's sampled at `fps`: a new
+    frame goes halfway into every gap longer than 1/fps. Fights are where timing matters
+    (who shot first, a kill with no damage within 2 s), and 2 fps is too coarse for that.
+    Adds rows in place, keeps them sorted, returns how many were added. Running it again
+    adds nothing."""
+    gap = 1.0 / fps
+    times = sorted(r["video_s"] for r in rows)
+    targets = []
+    for a, b in windows:
+        inside = [t for t in times if a <= t <= b]
+        for t0, t1 in zip(inside, inside[1:]):
+            if t1 - t0 > gap * 1.5:
+                k = round((t1 - t0) / gap)
+                targets += [round(t0 + (t1 - t0) * i / k, 2) for i in range(1, k)]
+    if not targets:
+        return 0
+    reader = FrameReader(layout, use_ocr)   # its own OCR state: these frames are out of order
+    cap = cv2.VideoCapture(video_path)
+    added = 0
+    try:
+        for t in sorted(set(targets)):
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            ok, frame = cap.read()
+            if ok:
+                rows.append({"video_s": t, **reader.read(frame)})
+                added += 1
+    finally:
+        cap.release()
+    rows.sort(key=lambda r: r["video_s"])
+    return added

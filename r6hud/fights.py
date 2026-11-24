@@ -142,7 +142,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "killed_by": death["detail"].removeprefix("killed by ") if death else "",
         "destroyed": "|".join(destroyed),
         "enemies_alive": r0.get("enemies_alive"),
-        "drone_s_before": round(len(info_rows) * _sample_dt(rows), 1),
+        "drone_s_before": round(_duration(info_rows, rows), 1),
         "drone_rooms_before": "|".join(drone_rooms),
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
         "spots_before": len(spots),
@@ -173,6 +173,13 @@ def _engagement(group, round_events, rows, rnd, death) -> tuple[int, bool | None
     readable = [r for r in rows if r.get("round") == rnd and t - w <= r["video_s"] <= t
                 and (r.get("ammo_1") is not None or r.get("ammo_2") is not None)]
     return clean, (True if readable else None)
+
+
+def _duration(subset, rows) -> float:
+    """Seconds covered by `subset` (rows of `rows`), each row lasting until the next sample
+    (at most 1 s). Sampling is denser around fights, so a fixed sample interval would be wrong."""
+    nxt = {id(a): b["video_s"] - a["video_s"] for a, b in zip(rows, rows[1:])}
+    return sum(min(1.0, nxt.get(id(r), 0.5)) for r in subset)
 
 
 def _sample_dt(rows) -> float:
