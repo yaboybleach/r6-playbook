@@ -67,3 +67,27 @@ def test_drone_location_is_not_the_players_room():
     assert f["room"] == "1F Kitchen"            # from on-foot callouts
     on_drone = [r for r in rows if r["drone_view"]]
     assert all(r["room"] is None for r in on_drone)
+
+
+def test_health_is_not_compared_across_rounds():
+    # round 1 ends overhealed at 135; round 2 starts at 100: that's not damage
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office", health=135, ammo_1=8) for t in range(6)]
+    rows += [row(10 + t * 0.5, None, health=None, ammo_1=None, ammo_2=None) for t in range(20)]
+    rows += [row(20 + t * 0.5, 45 - int(t * 0.5), "EXT Spawn", drone=1, health=None, ammo_1=None)
+             for t in range(6)]
+    rows += [row(70 + t * 0.5, 180 - int(t * 0.5), "EXT Spawn", health=100, ammo_1=31) for t in range(10)]
+    for r in rows:
+        r.update(death="", popups="")
+    rows, events = build(rows, "attack")
+    assert not [e for e in events if e["event"] in ("damage", "reload") and e["round"] == 2]
+    assert find_fights(rows, events) == []
+
+
+def test_destroyed_camera_is_a_fight_even_without_readable_ammo():
+    # ammo unreadable while aiming; only the pop-up shows the camera was shot
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "EXT Construction Site", ammo_1=None,
+                popups=("Camera Destroyed" if 10 <= t < 20 else ""), death="") for t in range(30)]
+    rows, events = build(rows, "attack")
+    fights = find_fights(rows, events)
+    assert len(fights) == 1
+    assert fights[0]["outcome"] == "destroyed camera" and fights[0]["initiated"] == "player"

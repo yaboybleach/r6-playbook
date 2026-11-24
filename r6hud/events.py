@@ -78,8 +78,9 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
             r["room_stable"] = v
 
     for k in ("unique", "secondary", "drones", "callout", "health", "ammo_1", "ammo_2"):
-        for r, v in zip(rows, stable([r.get(k) for r in rows], 2)):
-            r[k + "_stable"] = v
+        for rr in by_round.values():   # each round starts fresh (health, ammo, gadgets reset)
+            for r, v in zip(rr, stable([r.get(k) for r in rr], 2)):
+                r[k + "_stable"] = v
 
     events: list[dict] = []
 
@@ -114,7 +115,11 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     prev_pop: set[str] = set()
+    rnd = None
     for r in rows:
+        if r.get("round") != rnd:   # gadget counts reset each round
+            rnd = r.get("round")
+            prev.update(unique=None, secondary=None, drones=None)
         if r["drone_view"] != prev_drone:
             ev(r, "drone_on" if r["drone_view"] else "drone_off", r.get("callout") or "")
             prev_drone = r["drone_view"]
@@ -139,9 +144,11 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
     # Health and ammo: a drop counts once the lower value holds for 2 samples, but the event
     # is dated to the first sample that showed it, which is when the shooting/damage started.
     for k, name in (("health", "damage"), ("ammo_1", "shots"), ("ammo_2", "shots")):
-        prev_v, first_below = None, None
+        prev_v, first_below, rnd = None, None, None
         for r in rows:
             raw, v = r.get(k), r.get(k + "_stable")
+            if r.get("round") != rnd:   # new round: never compare with the last one
+                prev_v, first_below, rnd = None, None, r.get("round")
             if prev_v is not None and raw is not None and raw < prev_v and first_below is None:
                 first_below = r
             if v is not None and prev_v is not None and v != prev_v:

@@ -1,7 +1,9 @@
 """Group the event stream into fights and record what happened around each one.
 
 A fight is a burst of the player's own combat signals in the action phase: shots fired
-(magazine drops), damage taken, their death, their kills (Kill / Head Shot pop-ups). Signals
+(magazine drops), damage taken, their death, their kills (Kill / Head Shot pop-ups), and
+things they destroyed (Drone / Camera / Gadget Destroyed pop-ups: the ammo counter is often
+unreadable while aiming, so the pop-up may be the only sign of shooting). Signals
 less than FIGHT_GAP seconds apart belong to the same fight. Enemy deaths seen on the roster
 are attached to a fight when they happen during it, but don't start one (a teammate may have
 got the kill elsewhere).
@@ -33,7 +35,7 @@ def _drop(detail: str) -> int:
 
 
 def _is_anchor(e: dict) -> bool:
-    return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS)
+    return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS | DESTROY_POPUPS)
 
 
 def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
@@ -71,7 +73,8 @@ def _row_at(rows, t):
 
 def _describe(rnd, group, round_events, rows) -> dict:
     start, end = group[0]["video_s"], group[-1]["video_s"]
-    kinds = [e["event"] if e["event"] != "popup" else "kill" for e in group]
+    kinds = [e["event"] if e["event"] != "popup" else
+             "kill" if e["detail"] in KILL_POPUPS else "destroy" for e in group]
     shots = sum(_drop(e["detail"]) for e in group if e["event"] == "shots")
     damage = sum(_drop(e["detail"]) for e in group if e["event"] == "damage")
     kills = sum(1 for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS)
@@ -83,9 +86,9 @@ def _describe(rnd, group, round_events, rows) -> dict:
                  and e["detail"] in DESTROY_POPUPS and start - 1 <= e["video_s"] <= end + 3]
     first_t = group[0]["video_s"]
     firsts = {k for e, k in zip(group, kinds) if e["video_s"] == first_t}
-    if "shots" in firsts and not firsts & {"damage", "death"}:
+    if firsts & {"shots", "kill", "destroy"} and not firsts & {"damage", "death"}:
         initiated = "player"
-    elif firsts & {"damage", "death"} and "shots" not in firsts:
+    elif firsts & {"damage", "death"} and not firsts & {"shots", "kill", "destroy"}:
         initiated = "enemy"
     else:
         initiated = "unclear"
