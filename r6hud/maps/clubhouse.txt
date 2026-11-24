@@ -34,7 +34,6 @@ EXT Warehouse
 B Arsenal Room
 B Basement Hallway
 B Utility Room
-EXT Eastern Roof
 B Central Stairs
 2F Secret Stash
 B Blue Stairs
