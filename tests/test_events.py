@@ -38,8 +38,8 @@ def test_clock_garbage_dropped():
 
 
 def test_side_from_counter_rows():
-    attack = [row(i, row_upper=2, row_lower=1) for i in range(4)]
-    defense = [row(i, row_upper=None, row_lower=1) for i in range(4)]
+    attack = [row(i, row_upper=2, row_lower=1) for i in range(12)]
+    defense = [row(i, row_upper=None, row_lower=1) for i in range(12)]
     assert detect_side(attack) == "attack"
     assert detect_side(defense) == "defense"
     rows, _ = build(defense, "defense")
@@ -67,3 +67,11 @@ def test_single_misread_is_not_damage():
     rows = [row(i, health=h) for i, h in enumerate([100, 100, 10, 100, 100])]
     _, events = build(rows, "attack")
     assert not [e for e in events if e["event"] == "damage"]
+
+
+def test_side_from_prep_phase():
+    prep_drone = [dict(row(i, drone=1), phase="prep") for i in range(20)]
+    prep_foot = [dict(row(i), phase="prep") for i in range(20)]
+    assert detect_side(prep_drone) == "attack"
+    assert detect_side(prep_foot) == "defense"
+    assert detect_side([row(i, row_upper=2, row_lower=1) for i in range(3)]) is None   # too little

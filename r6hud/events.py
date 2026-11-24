@@ -18,11 +18,19 @@ def stable(seq, n: int = 2):
 
 
 def detect_side(rows) -> str | None:
-    """Attack HUD shows two counter rows (G gadget above, drones below); defense only the lower
-    one. Decide from how often the upper row is readable while not on a drone/camera."""
+    """Attack or defense for one round's rows.
+
+    Best signal: the prep phase. Attackers spend it on a drone, defenders on foot setting up
+    (on the Kanal match: 90/90 prep frames on a drone in attack rounds, 0/90 in defense).
+    Fallback when there's no prep footage: the attack HUD shows two counter rows (G gadget
+    above, drones below), defense only the lower one. Needs enough frames to decide."""
+    prep = [r for r in rows if r.get("phase") == "prep"]
+    if len(prep) >= 10:
+        on_drone = sum(1 for r in prep if r.get("drone_view")) / len(prep)
+        return "attack" if on_drone > 0.5 else "defense"
     on_foot = [r for r in rows if not r["drone_view"]]
     readable = [r for r in on_foot if r.get("row_lower") is not None]
-    if not readable:
+    if len(readable) < 10:
         return None
     upper = sum(r.get("row_upper") is not None for r in readable)
     return "attack" if upper / len(readable) > 0.5 else "defense"
@@ -57,6 +65,17 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         if r["drone_view"]:  # counters are hidden/moved while on a drone or camera
             for k in ("unique", "secondary", "drones", "health", "ammo_1", "ammo_2"):
                 r[k] = None
+
+    # Where the player is: the callout names the drone's/camera's location while on one, so
+    # the player's own room only comes from on-foot frames (carried across drone time).
+    for r in rows:
+        r["room"] = None if r["drone_view"] else r.get("callout")
+    by_round: dict = {}
+    for r in rows:
+        by_round.setdefault(r.get("round"), []).append(r)
+    for rr in by_round.values():   # never carry a room over into the next round
+        for r, v in zip(rr, stable([r.get("room") for r in rr], 2)):
+            r["room_stable"] = v
 
     for k in ("unique", "secondary", "drones", "callout", "health", "ammo_1", "ammo_2"):
         for r, v in zip(rows, stable([r.get(k) for r in rows], 2)):

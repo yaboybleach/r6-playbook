@@ -59,3 +59,11 @@ def test_signals_far_apart_are_separate_fights():
             for t, a in enumerate(ammo)]
     rows, events = build(rows, "attack")
     assert len(find_fights(rows, events)) == 2
+
+
+def test_drone_location_is_not_the_players_room():
+    rows, events = build(attack_round())
+    f = find_fights(rows, events)[0]
+    assert f["room"] == "1F Kitchen"            # from on-foot callouts
+    on_drone = [r for r in rows if r["drone_view"]]
+    assert all(r["room"] is None for r in on_drone)

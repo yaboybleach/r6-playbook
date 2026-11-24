@@ -14,3 +14,25 @@
 2F Control Room
 2F Server Room Corridor
 1F Radio Room Hallway
+EXT Construction Site
+B1 Supply Room
+EXT Coast Guard Roof
+1F Lounge
+1F White Stairs
+1F Coast Guard Meeting Room
+EXT Quay Containers
+1F Construction Entrance
+1F Radio Room
+1F Archives
+B White Stairs
+EXT Middle Road
+1F Yellow Stairs
+B1 Kayaks
+1F Red Stairs
+EXT Bridge Roof
+B1 Diving Room
+EXT Control Center Roof
+1F Model Room
+EXT Balcony Renovations
+2F White Stairs
+B1 Supply Room Corridor

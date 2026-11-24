@@ -42,8 +42,9 @@ _PREFIX_FIXES = [
     (r"^(?:[2Z]F)\b", "2F"),
     (r"^(?:3F)\b", "3F"),
     (r"^(?:E\s?XT|[EFB]XT|EAT|EKT|XT)\b", "EXT"),
+    (r"^(?:B81|8[1lI]|B[lI|])\b", "B1"),
 ]
-PREFIX_RE = re.compile(r"^(?:B|1F|2F|3F|EXT|ROOF)\b")
+PREFIX_RE = re.compile(r"^(?:B\d?|1F|2F|3F|EXT|ROOF)\b")
 
 
 def clean(raw: str) -> str:

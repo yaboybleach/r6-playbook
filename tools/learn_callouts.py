@@ -16,6 +16,7 @@ file afterwards, since a read that's wrong in the same way twice can still slip 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 from collections import Counter
 from pathlib import Path
@@ -90,6 +91,8 @@ def main():
     ap.add_argument("map")
     ap.add_argument("videos", nargs="*")
     ap.add_argument("--index", help="recordings index from tools/survey_recordings.py")
+    ap.add_argument("--frames", nargs="*", default=[],
+                    help="frames CSVs from earlier scans: reuse their callout reads (no OCR)")
     ap.add_argument("--minutes", type=float, default=4.0, help="window per recording with --index")
     ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--layout")
@@ -106,9 +109,17 @@ def main():
             if e.get("map") == a.map:
                 t0 = e["map_seen_s"] or 0.0
                 jobs.append((e["path"], t0, t0 + a.minutes * 60))
-    if not jobs:
+    if not jobs and not a.frames:
         raise SystemExit(f"no recordings for {a.map}")
     reads = Counter()
+    for fpath in a.frames:
+        with open(fpath, encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                for raw in (r.get("callout_raw") or "").split("|"):
+                    c = clean(raw)
+                    if raw and PREFIX_RE.match(c) and len(c) > 5:
+                        reads[c] += 1
+        print(f"{fpath}: {sum(reads.values())} reads so far (from scan)")
     for v, t0, t1 in jobs:
         reads += collect(v, a.layout, a.fps, t0, t1)
     known = load_rooms(a.map)

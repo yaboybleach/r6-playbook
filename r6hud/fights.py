@@ -104,9 +104,12 @@ def _describe(rnd, group, round_events, rows) -> dict:
         outcome = "survived"
 
     r0 = _row_at(rows, start) or {}
-    room = r0.get("callout_stable") or ""
-    before = [r for r in rows if start - MOVE_WINDOW <= r["video_s"] <= start]
-    rooms_before = [r.get("callout_stable") for r in before if r.get("callout_stable")]
+    # the player's own room (on-foot callouts only; on a drone the callout is the drone's room)
+    rnd_rows = [r for r in rows if r.get("round") == rnd]
+    room = r0.get("room_stable") if r0.get("round") == rnd else None
+    room = room or ""
+    before = [r for r in rnd_rows if start - MOVE_WINDOW <= r["video_s"] <= start and not r.get("drone_view")]
+    rooms_before = [r.get("room_stable") for r in before if r.get("room_stable")]
     moved_in = len(set(rooms_before)) > 1
 
     info_rows = [r for r in rows if start - INFO_WINDOW <= r["video_s"] < start and r.get("drone_view")]

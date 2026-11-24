@@ -41,3 +41,4 @@ And Of
 # --- words confirmed in game footage (learn_callouts runs on the team's recordings, 2026-11-23)
 Billiards Motel Farmlands Junkyard Hookah Renovations Shooting Aquarium Helipad Access
 Range Radio Low Bus Gaming CC
+Coast Guard Quay Containers Kayaks Diving Middle Road
