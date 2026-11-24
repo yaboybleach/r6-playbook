@@ -213,8 +213,12 @@ def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
     for r in rows:
         rnd = r.get("round")
         e = r.get("enemies_stable") or ""
-        if (rnd in done or r.get("phase") != "action" or sides.get(rnd) not in ROSTER_SIDES
-                or len(e) != 5):
+        if rnd in done or r.get("phase") != "action" or sides.get(rnd) not in ROSTER_SIDES:
+            continue
+        if r.get("clock_s") is not None and r["clock_s"] < ACTION_CLOCK - 5:
+            done.add(rnd)      # footage starts mid-round: what was known after prep isn't shown
+            continue
+        if len(e) != 5:
             continue
         done.add(rnd)
         known, unknown = 5 - e.count("U"), e.count("U")

@@ -109,7 +109,10 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
             if last == "UUUUU":
                 dead.clear()
             dead |= {n for n, c in enumerate(last) if c == "D"}
-        e = "".join("D" if n in dead else c for n, c in enumerate(last or "UUUUU"))
+        if last is None:   # nothing confirmed yet (start of the footage): unknown, not "UUUUU"
+            r["enemies_stable"] = r["enemies_known"] = r["enemies_alive"] = r["enemies_known_alive"] = None
+            continue
+        e = "".join("D" if n in dead else c for n, c in enumerate(last))
         r["enemies_stable"] = e
         r["enemies_known"] = sum(c != "U" for c in e)
         r["enemies_alive"] = 5 - e.count("D")

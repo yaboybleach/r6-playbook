@@ -146,3 +146,9 @@ def test_engagement_is_the_heaviest_check():
     assert "engagement" not in score_fight(fight(died_unanswered=False))["reasons"]
     assert "unclear if fire was returned" in score_fight(fight(died_unanswered=None))["reasons"]
     assert "engagement -3" in score_fight(fight(side="defense", died_unanswered=True))["reasons"]
+
+
+def test_prep_intel_needs_the_start_of_the_action_phase():
+    from r6hud.score import score_roster
+    rows = [{"round": 1, "phase": "action", "video_s": 0, "clock_s": 142, "enemies_stable": "DUKKK"}]
+    assert score_roster(rows, {1: "attack"}) == []     # clip starts at 2:22
