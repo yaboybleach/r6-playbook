@@ -92,3 +92,16 @@ def test_wasted_grenades():
     assert score_utility(events, [], {1: "defense"}, lo) == []
     assert score_utility(events, [], {1: "attack"}, None) == []
     assert score_utility(events, [], {1: "attack"}, {1: loadout("Glaz", "Smoke Grenade")}) == []
+
+
+def test_prep_intel_from_the_roster():
+    from r6hud.score import score_roster
+    rows = [{"round": 1, "phase": "prep", "video_s": 0, "enemies_stable": "UUUUU"},
+            {"round": 1, "phase": "action", "video_s": 1, "enemies_stable": "KUUUK"},
+            {"round": 1, "phase": "action", "video_s": 2, "enemies_stable": "KKKKK"},   # later: ignored
+            {"round": 2, "phase": "action", "video_s": 9, "enemies_stable": None},      # roster hidden
+            {"round": 2, "phase": "action", "video_s": 10, "enemies_stable": "KKKKD"},
+            {"round": 3, "phase": "action", "video_s": 20, "enemies_stable": "UUUUU"}]
+    items = score_roster(rows, {1: "attack", 2: "attack", 3: "attack"})
+    assert [(i["round"], i["score"]) for i in items] == [(1, -1), (2, 5), (3, -5)]
+    assert score_roster(rows, {1: "defense", 2: "defense", 3: "defense"}) == []

@@ -61,7 +61,9 @@ fights or scoring don't need a rescan.
   check is met, missed or n/a with a reason. No penalty for tools the player didn't have
   (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
   when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up and
-  no fight within 10 s is wasted (-1; `<out>_utility.csv`; needs the loadout). Each round gets a point total
+  no fight within 10 s is wasted (-1; needs the loadout). Prep intel: at the start of the
+  action phase, +1 per enemy operator known on the roster and -1 per unknown one (-5..+5).
+  Both are in `<out>_items.csv`. Each round gets a point total
   (`<out>_rounds.csv`); rounds will later be split into plays.
 
 ### Room names

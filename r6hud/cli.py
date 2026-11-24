@@ -17,7 +17,7 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import round_totals, score_fights, score_utility
+from .score import round_totals, score_fights, score_roster, score_utility
 from .layout import available_layouts, load_layout
 from .reader import FrameReader, mark_drone_losses
 from .source import VideoSource
@@ -100,8 +100,10 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
     utility = score_utility(events, fights, dict(rounds), loadouts)
-    write_csv(out.with_name(out.name + "_utility.csv"), utility)
-    totals = round_totals(fights, rounds, utility)
+    intel = score_roster(rows, dict(rounds))
+    # scored things that aren't fights (prep intel, wasted utility), in time order
+    write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
+    totals = round_totals(fights, rounds, intel + utility)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
@@ -113,8 +115,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
               f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
         if f["score"] is not None:
             print(f"        score {f['score']:+d}: {f['reasons']}")
-    for u in utility:
-        print(f"  utility R{u['round']} {u['score']:+d}: {u['reasons']}")
+    for u in sorted(intel + utility, key=lambda u: u["video_s"]):
+        print(f"  R{u['round']} {u['score']:+d}: {u['reasons']}")
     print("round totals: " + ", ".join(
         f"R{t['round']} {t['side'] or '?'} " + (f"{t['total']:+d} ({t['scored']} scored)" if t["total"] is not None
                                                 else "n/a") for t in totals))

@@ -11,6 +11,9 @@ Checks (attack, gunfights only):
              the drone you were watching destroyed (an enemy was next to it), fully if that
              was in the room of the fight.
 
+Prep intel (attack): at the start of the action phase, +1 per enemy operator known from
+the roster (icon shown, or already dead) and -1 per one still unknown ("?"): -5 to +5.
+
 Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
              gadget destroyed, ...) and no fight within UTILITY_WINDOW s after.
@@ -28,7 +31,9 @@ WEIGHTS = {
     "initiative_player": 1, "initiative_enemy": -1,
     "outcome_won": 1, "outcome_traded": 0, "outcome_died": -1,
     "utility_wasted": -1,
+    "roster_known": 1, "roster_unknown": -1,
 }
+ROSTER_SIDES = {"attack"}   # defense: attackers are rarely identified in prep
 # Grenades whose point is a fight or a pop-up. Smokes (plants, crossings), claymores and
 # breach charges do their job without either, so they're never called wasted.
 WASTE_CHECKED = {"Frag Grenade", "Stun Grenade", "Impact EMP Grenade"}
@@ -158,18 +163,38 @@ def score_utility(events: list[dict], fights: list[dict], sides: dict[int, str],
         else:
             pts, why = WEIGHTS["utility_wasted"], (f"{lo.gadget} at {when} wasted: no pop-up and no fight "
                                                    f"within {PAYOFF_WINDOW:.0f} s")
-        out.append({"round": rnd, "video_s": t, "clock": clock, "gadget": lo.gadget,
+        out.append({"round": rnd, "video_s": t, "clock": clock, "item": "utility", "gadget": lo.gadget,
                     "score": pts, "reasons": why})
     return out
 
 
-def round_totals(fights: list[dict], rounds: list[tuple], utility: list[dict] | None = None) -> list[dict]:
-    """Point total per round: its scored fights plus utility items. rounds: [(round, side), ...].
+def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
+    """One item per round: how many enemy operators were identified by the end of prep,
+    read from the roster in the first action-phase frame that shows all five slots."""
+    out, done = [], set()
+    for r in rows:
+        rnd = r.get("round")
+        e = r.get("enemies_stable") or ""
+        if (rnd in done or r.get("phase") != "action" or sides.get(rnd) not in ROSTER_SIDES
+                or len(e) != 5):
+            continue
+        done.add(rnd)
+        known, unknown = 5 - e.count("U"), e.count("U")
+        pts = known * WEIGHTS["roster_known"] + unknown * WEIGHTS["roster_unknown"]
+        out.append({"round": rnd, "video_s": r["video_s"], "clock": r.get("clock_s"), "item": "prep intel",
+                    "score": pts, "reasons": f"prep intel: {known} of 5 enemy operators known, "
+                                             f"{unknown} unknown at the start of the round ({e})"})
+    return out
+
+
+def round_totals(fights: list[dict], rounds: list[tuple], extras: list[dict] | None = None) -> list[dict]:
+    """Point total per round: its scored fights plus other scored items (prep intel, utility).
+    rounds: [(round, side), ...].
     A round with nothing scored has total None, not 0: no evidence either way."""
     out = []
     for rnd, side in rounds:
         scored = [f["score"] for f in fights if f["round"] == rnd and f.get("score") is not None]
-        scored += [u["score"] for u in (utility or []) if u["round"] == rnd]
+        scored += [u["score"] for u in (extras or []) if u["round"] == rnd]
         out.append({"round": rnd, "side": side, "fights": sum(f["round"] == rnd for f in fights),
                     "scored": len(scored), "total": sum(scored) if scored else None})
     return out
