@@ -41,6 +41,13 @@ def test_no_penalty_for_tools_the_player_did_not_have():
 
 def test_context_exceptions():
     assert "n/a: holding" in score_fight(fight(moved_in=False))["reasons"]
+    # holding: no utility penalty either (shot at spawn in the first second, say)
+    r = score_fight(fight(moved_in=False), loadout("Maverick", "Frag Grenade"))
+    assert "utility +0: n/a: holding" in r["reasons"]
+    # but utility thrown while holding still counts
+    r = score_fight(fight(moved_in=False, utility_before="secondary_gadget_used(2->1)"),
+                    loadout("Maverick", "Frag Grenade"))
+    assert "utility +2" in r["reasons"]
     assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
     assert score_fight(fight(side="defense"))["score"] is None
     assert score_fight(fight(outcome="no contact"))["score"] is None

@@ -77,6 +77,9 @@ def score_fight(f: dict, lo: Loadout | None = None) -> dict:
     avail, what = _utility_available(f, lo)
     if rushed:
         checks.append(("utility", 0, f"n/a: {f['clock']} s left"))
+    elif not f.get("moved_in") and not used:
+        # utility is for taking a fight, not for one that comes to you while holding
+        checks.append(("utility", 0, "n/a: holding a position, not entering"))
     elif "secondary_gadget_used" in used or "unique_gadget_used" in used:
         checks.append(("utility", WEIGHTS["utility_used"], f"used utility first ({used})"))
     elif avail is None:
