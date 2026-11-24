@@ -31,11 +31,32 @@ Outplayed clips and also read 1080p footage from another player correctly.
 r6hud scan clip.mp4 --out out/round4              # auto-detects the HUD layout
 r6hud scan clip.mp4 --start 140 --end 204 --fps 4 # part of a video
 r6hud scan clip.mp4 --layout 3x2_stretched --side attack
+r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, for utility scoring
+r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "ash", "gadget": "..."}, ...}
+r6hud analyze out/round4                          # redo events/fights/scores from the frames CSV
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
 r6hud layouts                                     # list HUD profiles
 ```
 
-Writes `<out>_frames.csv` (one row per sampled frame) and `<out>_events.csv`.
+Writes `<out>_frames.csv` (one row per sampled frame), `<out>_events.csv` and `<out>_fights.csv`.
+`analyze` reruns everything after frame reading in seconds, so changes to rooms, events,
+fights or scoring don't need a rescan.
+
+### Rounds, fights and scores
+
+- **Rounds and phases** come from the clock: it falls one second per second within a phase,
+  a confirmed jump to 3:00 starts the action phase, and a drop to 0:45 after a clock-less gap
+  (scoreboard, operator select) starts a new round. Attack/defense is decided per round.
+- **Fights** are bursts of the player's own signals in the action phase (shots = magazine
+  drops, damage = health drops, death, Kill/Head Shot pop-ups) less than 8 s apart. Each has a
+  room, whether the player walked in or was holding, who shot first, an outcome (won, traded,
+  died, survived, destroyed drone/camera/gadget, no contact), and the context before it: drone
+  time and drone rooms in the 15 s before, spots, and utility used in the 10 s before.
+- **Scores** (`r6hud/score.py`, attack only for now): info +2/+1/-2, utility +2/-1,
+  initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
+  check is met, missed or n/a with a reason. No penalty for tools the player didn't have
+  (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
+  when holding a position, or with under 20 s left.
 
 ### Room names
 
@@ -94,6 +115,11 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 | `r6hud/calibrate.py` | detects which layout profile fits the footage |
 | `r6hud/source.py` | frame sources (video file now; live capture later, same interface) |
 | `r6hud/events.py` | smoothing and the event list |
+| `r6hud/rounds.py` | rounds and prep/action phases from the clock |
+| `r6hud/fights.py` | groups events into fights with their context |
+| `r6hud/score.py` | attack fight scoring rules |
+| `r6hud/operators.py`, `r6hud/data/operators.json` | attacker loadouts and gadget categories |
+| `r6hud/callouts.py`, `r6hud/maps/` | room names per map, map detection |
 | `r6hud/cli.py` | `r6hud` command |
 | `docs/HANDOFF_hud_scanner.md` | notes from the original proof of concept |
 
