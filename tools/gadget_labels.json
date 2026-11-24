@@ -4,7 +4,8 @@
     "operator could take). Keyed by '<recording> m<match> R<round>' as build_gadget_templates.py",
     "prints it; every round grouped with the keyed one gets the label. Judged from the icon's",
     "look plus elimination (e.g. Azami's dome can't be Barbed Wire: that's the two-ring coil).",
-    "checked: false = not yet confirmed by the team."
+    "checked: false = not yet confirmed by the team. Goyo's Y icon is the Proximity Alarm (the",
+    "user, 2026-11-24); the Bulletproof Camera is a small rectangular camera, not seen yet."
   ],
   "checked": false,
   "labels": {
@@ -16,8 +17,8 @@
     "Rainbow 6 Siege_11-21-2026_7-23-36-755 m2 R5": "Smoke Grenade",
     "Rainbow 6 Siege_11-21-2026_8-30-16-77 m1 R4": "Impact EMP Grenade",
     "Rainbow 6 Siege_11-21-2026_8-4-41-55 m1 R4": "Nitro Cell",
-    "Rainbow 6 Siege_11-21-2026_5-20-48-933 m1 R2": "Bulletproof Camera",
-    "Rainbow 6 Siege_11-21-2026_6-16-45-988 m1 R2": "Bulletproof Camera",
-    "Rainbow 6 Siege_11-21-2026_7-23-36-755 m1 R6": "Bulletproof Camera"
+    "Rainbow 6 Siege_11-21-2026_5-20-48-933 m1 R2": "Proximity Alarm",
+    "Rainbow 6 Siege_11-21-2026_6-16-45-988 m1 R2": "Proximity Alarm",
+    "Rainbow 6 Siege_11-21-2026_7-23-36-755 m1 R6": "Proximity Alarm"
   }
 }

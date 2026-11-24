@@ -112,7 +112,7 @@
     "ela": {"name": "Ela", "unique": "Grzmot Mine", "unique_category": "denial", "gadgets": ["Barbed Wire", "Deployable Shield", "Impact Grenade"]},
     "fenrir": {"name": "Fenrir", "unique": "F-Natt Dread Mine", "unique_category": "denial", "gadgets": ["Bulletproof Camera", "Observation Blocker"]},
     "frost": {"name": "Frost", "unique": "Welcome Mat", "unique_category": "denial", "gadgets": ["Bulletproof Camera", "Deployable Shield"]},
-    "goyo": {"name": "Goyo", "unique": "Volcán Canister", "unique_category": "denial", "gadgets": ["Proximity Alarm", "Bulletproof Camera", "Impact Grenade"]},
+    "goyo": {"name": "Goyo", "unique": "Volcán Canister", "unique_category": "denial", "gadgets": ["Proximity Alarm", "Bulletproof Camera"]},
     "jager": {"name": "Jäger", "unique": "Active Defense System", "unique_category": "counter", "gadgets": ["Bulletproof Camera", "Observation Blocker"]},
     "kaid": {"name": "Kaid", "unique": "Rtila Electroclaw", "unique_category": "counter", "gadgets": ["Barbed Wire", "Nitro Cell", "Observation Blocker"]},
     "kapkan": {"name": "Kapkan", "unique": "Entry Denial Device", "unique_category": "denial", "gadgets": ["Barbed Wire", "Bulletproof Camera"]},
