@@ -53,13 +53,23 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         sides = {k: detect_side(v) for k, v in by_round.items()}
     for r in rows:
         r["side"] = side or sides.get(r["round"])
+    # Defense has one gadget row (G), level with weapon 1 or weapon 2 depending on the
+    # operator's HUD, so per round use whichever row actually shows a counter more often.
+    def_row: dict = {}
+    for r in rows:
+        if r["side"] == "defense" and not r["drone_view"]:
+            c = def_row.setdefault(r["round"], {"row_upper": 0, "row_lower": 0})
+            for k in c:
+                c[k] += r.get(k) is not None
     for r in rows:
         side_r = r["side"]
-        # Counter rows depend on side: attack = G above, drones below; defense = G below.
+        # Counter rows depend on side: attack = G above, drones below; defense = see above.
         if side_r == "attack":
             r["secondary"], r["drones"] = r.get("row_upper"), r.get("row_lower")
         elif side_r == "defense":
-            r["secondary"], r["drones"] = r.get("row_lower"), None
+            c = def_row.get(r["round"], {})
+            row_k = max(c, key=c.get) if c else "row_lower"
+            r["secondary"], r["drones"] = r.get(row_k), None
         else:
             r["secondary"], r["drones"] = None, None
         if r["drone_view"]:  # counters are hidden/moved while on a drone or camera

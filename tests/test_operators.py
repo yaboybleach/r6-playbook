@@ -28,4 +28,14 @@ def test_loadout_rejects_what_the_operator_cannot_take():
     with pytest.raises(ValueError):
         ops.loadout("Ash", "Frag Grenade")
     with pytest.raises(ValueError):
-        ops.loadout("Mute")   # defender: not in the attack table yet
+        ops.loadout("Mute", "Barbed Wire")
+    with pytest.raises(ValueError):
+        ops.loadout("Nobody")
+
+
+def test_defender_loadouts():
+    lo = ops.loadout("Mira", "Nitro Cell")
+    assert (lo.side, lo.gadget, lo.gadget_category) == ("defense", "Nitro Cell", "setup")
+    assert ops.loadout("Tubarao").name == "Tubarão"
+    assert len(ops.loadout("Sentry").unique or "") == 0
+    assert len(ops.load()["defenders"]["sentry"]["gadgets"]) == 7

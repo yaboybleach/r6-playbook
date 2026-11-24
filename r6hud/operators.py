@@ -26,7 +26,7 @@ def slug(name: str) -> str:
 class Loadout:
     operator: str            # slug
     name: str
-    side: str                # 'attack'
+    side: str                # 'attack' or 'defense'
     gadget: str | None       # the secondary gadget the player picked
     gadget_category: str | None
     unique: str | None
@@ -39,18 +39,21 @@ class Loadout:
 
 
 def loadout(operator: str, gadget: str | None = None) -> Loadout:
-    """Loadout for an attacker and the secondary gadget they picked. Raises ValueError for an
-    unknown operator or a gadget the operator can't take."""
+    """Loadout for an operator (attacker or defender) and the secondary gadget they picked.
+    Raises ValueError for an unknown operator or a gadget the operator can't take."""
     d = load()
     key = slug(operator)
-    op = d["attackers"].get(key)
+    side = "attack" if key in d["attackers"] else "defense"
+    op = d["attackers"].get(key) or d["defenders"].get(key)
     if op is None:
-        raise ValueError(f"unknown attacker {operator!r}; known: {', '.join(sorted(d['attackers']))}")
+        known = sorted(d["attackers"]) + sorted(d["defenders"])
+        raise ValueError(f"unknown operator {operator!r}; known: {', '.join(known)}")
     if gadget is not None:
         match = [g for g in op["gadgets"] if g.lower() == gadget.lower()]
         if not match:
             raise ValueError(f"{op['name']} can't take {gadget!r}; options: {', '.join(op['gadgets'])}")
         gadget = match[0]
-    return Loadout(operator=key, name=op["name"], side="attack", gadget=gadget,
-                   gadget_category=d["gadgets"].get(gadget) if gadget else None,
-                   unique=op["unique"], unique_category=op["unique_category"])
+    cats = d["gadgets"] if side == "attack" else d["defender_gadgets"]
+    return Loadout(operator=key, name=op["name"], side=side, gadget=gadget,
+                   gadget_category=cats.get(gadget) if gadget else None,
+                   unique=op["unique"], unique_category=op.get("unique_category"))

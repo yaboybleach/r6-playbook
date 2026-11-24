@@ -17,7 +17,7 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import round_totals, score_fights, score_roster, score_utility
+from .score import round_totals, score_defense, score_fights, score_roster, score_utility
 from .layout import available_layouts, load_layout
 from .reader import FrameReader, mark_drone_losses
 from .source import VideoSource
@@ -100,7 +100,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
     utility = score_utility(events, fights, dict(rounds), loadouts)
-    intel = score_roster(rows, dict(rounds))
+    intel = score_roster(rows, dict(rounds)) + score_defense(events, dict(rounds), loadouts)
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)

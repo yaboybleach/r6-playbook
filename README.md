@@ -32,7 +32,7 @@ r6hud scan clip.mp4 --out out/round4              # auto-detects the HUD layout
 r6hud scan clip.mp4 --start 140 --end 204 --fps 4 # part of a video
 r6hud scan clip.mp4 --layout 3x2_stretched --side attack
 r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, for utility scoring
-r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "ash", "gadget": "..."}, ...}
+r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "mira", "gadget": "Nitro Cell"}, ...}
 r6hud analyze out/round4                          # redo events/fights/scores from the frames CSV
 r6hud analyze out/round4 --video clip.mp4         # ...and re-check drone views for the destroyed X
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
@@ -63,7 +63,10 @@ fights or scoring don't need a rescan.
   when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up and
   no fight within 10 s is wasted (-1; needs the loadout). Prep intel: at the start of the
   action phase, +1 per enemy operator known on the roster and -1 per unknown one (-5..+5).
-  Both are in `<out>_items.csv`. Each round gets a point total
+  Defense: +1 per attacker identified during the round (no penalty for unknowns: attackers
+  can't be seen in prep) and +1 per secondary gadget placed in prep (wire, cameras, shields,
+  blockers, alarms, and nitro cells / impacts as rotation setup).
+  All of these are in `<out>_items.csv`. Each round gets a point total
   (`<out>_rounds.csv`); rounds will later be split into plays.
 
 ### Room names
@@ -126,7 +129,7 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 | `r6hud/rounds.py` | rounds and prep/action phases from the clock |
 | `r6hud/fights.py` | groups events into fights with their context |
 | `r6hud/score.py` | attack fight scoring rules |
-| `r6hud/operators.py`, `r6hud/data/operators.json` | attacker loadouts and gadget categories |
+| `r6hud/operators.py`, `r6hud/data/operators.json` | attacker and defender loadouts, gadget categories |
 | `r6hud/callouts.py`, `r6hud/maps/` | room names per map, map detection |
 | `r6hud/cli.py` | `r6hud` command |
 | `docs/HANDOFF_hud_scanner.md` | notes from the original proof of concept |

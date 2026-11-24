@@ -105,3 +105,16 @@ def test_prep_intel_from_the_roster():
     items = score_roster(rows, {1: "attack", 2: "attack", 3: "attack"})
     assert [(i["round"], i["score"]) for i in items] == [(1, -1), (2, 5), (3, -5)]
     assert score_roster(rows, {1: "defense", 2: "defense", 3: "defense"}) == []
+
+
+def test_defense_intel_and_setup():
+    from r6hud.score import score_defense
+    events = [_ev(1, "secondary_gadget_used", "2->1", clock=25) | {"phase": "prep"},
+              _ev(2, "secondary_gadget_used", "1->0", clock=176),                  # action: not setup
+              _ev(10, "enemy_known", "slot 4", clock=132),
+              _ev(20, "enemy_known", "slot 4", clock=120),                          # same slot again
+              _ev(30, "enemy_known", "slot 1", clock=None)]                         # round over screen
+    items = score_defense(events, {1: "defense"}, {1: loadout("Mira", "Nitro Cell")})
+    assert [(i["item"], i["score"]) for i in items] == [("setup", 1), ("intel", 1)]
+    assert items[0]["reasons"] == "Nitro Cell placed in prep (2->1 left)"
+    assert score_defense(events, {1: "attack"}) == []

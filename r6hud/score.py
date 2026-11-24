@@ -13,6 +13,12 @@ Checks (attack, gunfights only):
 
 Prep intel (attack): at the start of the action phase, +1 per enemy operator known from
 the roster (icon shown, or already dead) and -1 per one still unknown ("?"): -5 to +5.
+Intel (defense): attackers can't be seen in prep, so +1 for each attacker identified during
+the action phase (a roster slot turning from "?" to an icon), no penalty for unknowns.
+
+Setup (defense): +1 for each secondary gadget placed in prep (barbed wire, bulletproof
+camera, deployable shield, observation blocker, proximity alarm, and nitro cells / impact
+grenades, which in prep are rotation setup).
 
 Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
@@ -33,7 +39,8 @@ WEIGHTS = {
     "utility_wasted": -1,
     "roster_known": 1, "roster_unknown": -1,
 }
-ROSTER_SIDES = {"attack"}   # defense: attackers are rarely identified in prep
+ROSTER_SIDES = {"attack"}   # start-of-round intel; defense is scored by identifications instead
+WEIGHTS.update({"defense_identified": 1, "defense_setup": 1})
 # Grenades whose point is a fight or a pop-up. Smokes (plants, crossings), claymores and
 # breach charges do their job without either, so they're never called wasted.
 WASTE_CHECKED = {"Frag Grenade", "Stun Grenade", "Impact EMP Grenade"}
@@ -185,6 +192,34 @@ def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
                     "score": pts, "reasons": f"prep intel: {known} of 5 enemy operators known, "
                                              f"{unknown} unknown at the start of the round ({e})"})
     return out
+
+
+def score_defense(events: list[dict], sides: dict[int, str],
+                  loadouts: dict[int, Loadout] | None = None) -> list[dict]:
+    """Defense items: attackers identified during the round, gadgets placed in prep."""
+    out, seen = [], set()
+    for e in events:
+        rnd = e.get("round")
+        if sides.get(rnd) != "defense":
+            continue
+        lo = (loadouts or {}).get(rnd)
+        if (e["event"] == "enemy_known" and e.get("phase") == "action" and e.get("clock_s") is not None
+                and (rnd, e["detail"]) not in seen):
+            # clock shown = round live (not the end-of-round/death screens, which reveal everyone)
+            seen.add((rnd, e["detail"]))
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": e["clock_s"], "item": "intel",
+                        "score": WEIGHTS["defense_identified"],
+                        "reasons": f"attacker identified ({e['detail']}) at {_mmss(e['clock_s'])}"})
+        elif e["event"] == "secondary_gadget_used" and e.get("phase") == "prep":
+            what = lo.gadget if lo and lo.gadget else "secondary gadget"
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": e["clock_s"], "item": "setup",
+                        "gadget": what, "score": WEIGHTS["defense_setup"],
+                        "reasons": f"{what} placed in prep ({e['detail']} left)"})
+    return out
+
+
+def _mmss(clock) -> str:
+    return f"{clock // 60}:{clock % 60:02d}" if clock is not None else "?"
 
 
 def round_totals(fights: list[dict], rounds: list[tuple], extras: list[dict] | None = None) -> list[dict]:
