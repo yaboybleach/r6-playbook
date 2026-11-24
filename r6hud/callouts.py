@@ -80,7 +80,87 @@ def load_rooms(map_name: str) -> tuple[str, ...]:
 
 
 def available_maps() -> list[str]:
-    return sorted(p.stem for p in MAP_DIR.glob("*.txt"))
+    return sorted(p.stem for p in MAP_DIR.glob("*.txt") if not p.stem.startswith("_"))
+
+
+# ---- word-level spelling (used when learning new room names) ------------------------------
+WORD_SCORE = 0.8
+
+
+@lru_cache(maxsize=1)
+def load_words() -> dict[str, str]:
+    """Known room-name words, lower-case -> written form. From maps/_words.txt plus every
+    word of every room list."""
+    words: dict[str, str] = {}
+    sources = [MAP_DIR / "_words.txt"] + [MAP_DIR / f"{m}.txt" for m in available_maps()]
+    for p in sources:
+        if not p.exists():
+            continue
+        for ln in p.read_text(encoding="utf-8").splitlines():
+            for w in re.findall(r"[A-Za-z0-9']+", ln.split("#", 1)[0]):
+                words.setdefault(w.lower(), w)
+    return words
+
+
+def correct_word(tok: str, words: dict[str, str] | None = None) -> tuple[str, bool]:
+    """(word, known). A known word comes back in its written form; an unknown one is
+    replaced by the closest known word if it's close enough ("Kennets" -> "Kennels"),
+    otherwise returned unchanged with known=False."""
+    words = load_words() if words is None else words
+    low = tok.lower()
+    if low in words:
+        return words[low], True
+    if len(low) < 3:
+        return tok, False
+    best, score = None, 0.0
+    for w in words:
+        if abs(len(w) - len(low)) <= 2:
+            s = SequenceMatcher(None, low, w).ratio()
+            if s > score:
+                best, score = w, s
+    return (words[best], True) if best and score >= WORD_SCORE else (tok, False)
+
+
+def consensus(reads: dict[str, int] | list[str]) -> tuple[str, bool]:
+    """Build one name from several reads of the same callout by voting word by word.
+
+    Each read is cleaned and split into words; reads with the most common word count vote,
+    position by position, after each word is spell-corrected against the dictionary. Returns
+    (name, confirmed): confirmed is False when any chosen word isn't a known word, i.e. the
+    name needs a human look before it goes into a room list."""
+    counts = reads if isinstance(reads, dict) else {r: 1 for r in reads}
+    toks = {}
+    words = load_words()
+    for raw, n in counts.items():
+        t = clean(raw).split()
+        # OCR often adds a short junk word at the end ("EXT Trash on", "EXT Trash A")
+        keep = 2 if PREFIX_RE.match(t[0] if t else "") else 1  # never strip down to a bare prefix
+        while len(t) > keep and len(t[-1]) <= 3 and t[-1].lower() not in words:
+            t.pop()
+        if t:
+            toks[tuple(t)] = toks.get(tuple(t), 0) + n
+    if not toks:
+        return "", False
+    lengths: dict[int, int] = {}
+    for t, n in toks.items():
+        lengths[len(t)] = lengths.get(len(t), 0) + n
+    size = max(lengths, key=lambda k: (lengths[k], k))
+    out, confirmed = [], True
+    for i in range(size):
+        votes: dict[tuple[str, bool], int] = {}
+        for t, n in toks.items():
+            if len(t) != size:
+                continue
+            tok = t[i]
+            cand = (tok, True) if (i == 0 and PREFIX_RE.match(tok)) else correct_word(tok)
+            votes[cand] = votes.get(cand, 0) + n
+        # a known word beats an unknown one; then more votes wins
+        (word, known), _ = max(votes.items(), key=lambda kv: (kv[0][1], kv[1]))
+        out.append(word)
+        confirmed &= known
+    if len(out) == 1 and PREFIX_RE.match(out[0]):
+        return out[0], False  # a floor prefix alone isn't a room
+    return " ".join(out), confirmed
 
 
 def match(raw: str, rooms) -> tuple[str | None, float]:

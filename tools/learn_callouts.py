@@ -15,9 +15,9 @@ import argparse
 from collections import Counter
 
 from r6hud import ocr
-from r6hud.callouts import MAP_DIR, PREFIX_RE, clean, full_similarity, load_rooms
+from r6hud.callouts import MAP_DIR, PREFIX_RE, clean, consensus, full_similarity, load_rooms
 from r6hud.calibrate import detect_layout
-from r6hud.detectors import is_drone_view, read_callout
+from r6hud.detectors import read_callout
 from r6hud.layout import load_layout
 from r6hud.source import VideoSource
 
@@ -37,19 +37,27 @@ def collect(video: str, layout_name: str | None, fps: float) -> Counter:
     return reads
 
 
-def group(reads: Counter) -> list[tuple[str, int, list[str]]]:
-    """Greedy grouping, most frequent spelling first; a read joins the first group whose
-    leading spelling it resembles. Returns (spelling, total count, variants)."""
+def group(reads: Counter) -> list[tuple[str, int, bool, Counter]]:
+    """Group near-identical reads (most frequent spelling first), then build each group's
+    name by word-level voting with spell correction. Groups that end up with the same name
+    are merged. Returns (name, total count, confirmed, variant counts), most seen first."""
     groups: list[list] = []
     for s, n in reads.most_common():
         for g in groups:
             if full_similarity(s, g[0]) >= GROUP_SCORE:
-                g[1] += n
-                g[2].append(s)
+                g[1][s] = n
                 break
         else:
-            groups.append([s, n, [s]])
-    return sorted(((g[0], g[1], g[2]) for g in groups), key=lambda g: -g[1])
+            groups.append([s, Counter({s: n})])
+    merged: dict[str, list] = {}
+    for _, variants in groups:
+        name, ok = consensus(dict(variants))
+        if not name:
+            continue
+        m = merged.setdefault(name, [name, 0, ok, Counter()])
+        m[1] += sum(variants.values())
+        m[3].update(variants)
+    return sorted((tuple(m) for m in merged.values()), key=lambda g: -g[1])
 
 
 def main():
@@ -58,8 +66,9 @@ def main():
     ap.add_argument("videos", nargs="+")
     ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--layout")
-    ap.add_argument("--min-count", type=int, default=2)
-    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--min-count", type=int, default=3)
+    ap.add_argument("--write", action="store_true",
+                    help="append NEW names (all words confirmed) to r6hud/maps/<map>.txt")
     a = ap.parse_args()
     if not ocr.AVAILABLE:
         raise SystemExit("tesseract is needed")
@@ -69,24 +78,30 @@ def main():
         reads += collect(v, a.layout, a.fps)
     known = load_rooms(a.map)
     new = []
-    print(f"\n{'count':>5}  name  (variants)")
-    for name, n, variants in group(reads):
-        tag = "known" if any(full_similarity(name, k) >= GROUP_SCORE for k in known) else (
-            "NEW" if n >= a.min_count else "rare")
-        others = [v for v in variants if v != name][:4]
-        print(f"{n:5}  {name}  [{tag}]" + (f"  ({', '.join(others)})" if others else ""))
+    print(f"\n{'count':>5}  name  [status]  (most common raw reads)")
+    for name, n, ok, variants in group(reads):
+        if any(full_similarity(name, k) >= 0.95 for k in known):
+            tag = "known"
+        elif n < a.min_count:
+            tag = "rare"
+        else:
+            tag = "NEW" if ok else "CHECK"
+        raw = [v for v, _ in variants.most_common(4) if v != name]
+        print(f"{n:5}  {name}  [{tag}]" + (f"  ({', '.join(raw)})" if raw else ""))
         if tag == "NEW":
             new.append(name)
+    print("\nNEW = every word is a known word; CHECK = has a word the dictionary doesn't know "
+          "(a misread, or a real name to add to r6hud/maps/_words.txt); rare = seen < --min-count times")
 
     if a.write and new:
-        MAP_DIR.mkdir(exist_ok=True)
         path = MAP_DIR / f"{a.map}.txt"
+        fresh = not path.exists() or path.stat().st_size == 0
         with open(path, "a", encoding="utf-8") as f:
-            if not path.exists() or path.stat().st_size == 0:
+            if fresh:
                 f.write(f"# {a.map}: room callouts as printed in game, learned from footage\n")
             for name in new:
                 f.write(name + "\n")
-        print(f"\nadded {len(new)} names to {path}")
+        print(f"added {len(new)} names to {path}")
 
 
 if __name__ == "__main__":

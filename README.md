@@ -50,8 +50,18 @@ python tools/learn_callouts.py clubhouse match1.mp4 match2.mp4   # review the su
 python tools/learn_callouts.py clubhouse match1.mp4 --write      # append new names
 ```
 
-Repeated OCR garbage can show up as a suggestion ("1F Mtehen"), so review the file after
-`--write`. Currently only `clubhouse.txt` exists, with the 11 rooms seen in the test clips.
+The tool groups similar reads, then builds each name by voting word by word, spell-correcting
+each word against `r6hud/maps/_words.txt` (room-name words from community callout lists plus
+general building words) and every word in the existing room lists. So "2F Garane" / "2F Garana"
+become "2F Garage" even if no single read was right. Each suggestion is tagged:
+
+- `NEW`: every word is a known word. `--write` adds these.
+- `CHECK`: contains a word the dictionary doesn't know. Usually a misread ("1F Mtehen"); if it's
+  a real word (a proper name, say), add it to `_words.txt` and rerun.
+- `rare`: seen fewer than `--min-count` (3) times.
+
+On the two test clips, a cold start (no room list) gives exactly the 11 hand-checked Clubhouse
+rooms as `NEW`, and all OCR garbage lands in `CHECK`. Currently only `clubhouse.txt` exists.
 
 ## How the HUD layout works
 

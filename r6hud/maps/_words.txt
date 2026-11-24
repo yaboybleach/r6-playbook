@@ -1,0 +1,39 @@
+# Spelling dictionary for room callouts. Not a room list: just words that room names are made of,
+# used by tools/learn_callouts.py to fix OCR misspellings word by word and to flag reads it
+# can't confirm. Words from every r6hud/maps/<map>.txt are added automatically.
+# Case here is the case used when a word is written out (CCTV, ATM stay upper-case).
+
+# --- community callout names (timesaver.gg pages for Bank, Clubhouse, Consulate, Kafe,
+# --- Oregon, Villa; Nov 2026). Nicknames, but built from the same words the game uses.
+Lockers CCTV Room Server Vault Blue Stairs Main Garage Elevators Tunnel Electric Box
+Tellers Office Archives Staff Open Area Lobby ATM ATMs Square Ramp Electrical Printer
+CEO Executive Lounge Stock Trading Conference Top Banana Janitor Closet Skylight
+Parking Roof High Bank Plaza Boulevard Jewelry Back Alley
+Church Arsenal Dirt Bunker Basement Hall CCTV Cash Rafters Construction Logistics
+Gym Bedroom Hallway Bar Stage Kitchen Strip
+Cafeteria Servers Yellow Spiral Window Pillar Piano Exposition Press Visa Door Side
+Meeting Consulate Admin Projector Balcony Dispatch
+Laundry White Service Cooking Register Entrance Freezer Hatch Reading Fireplace
+East West Staircase Mezzanine Mining Bar Cocktail Dining Red Christmas Market Park River Docks
+Supply Small Tower Showers Big Kids Dorms Bunks Games Attic Trophy Master
+Aviator Study Classical Statuary Astronomy Astro Bathroom Pantry Living Library Gallery
+Storage Old Interior Wine Cellar Crypt
+
+# --- general building and location words
+Antechamber Apartment Armory Arcade Atrium Backyard Bakery Ballroom Bathhouse Bay Beach Bedroom
+Bridge Building Bungalow Cabin Cafe Camp Canal Car Carport Casino Catwalk Ceiling Center Central
+Chamber Chapel Checkpoint Classroom Clinic Closet Club Coastline Cockpit Command Container
+Control Corridor Court Courtyard Crane Crawlspace Crossing Deck Den Depot Desk Dock Dorm Drain
+Driveway Dumpster Duct Elevator Emergency Engine Entry Exit Factory Farm Fence Field Fire Floor
+Fountain Foyer Front Garden Gate Generator Glass Graffiti Greenhouse Ground Guard Gun Hangar Hut
+Infirmary Inner Kennel Kennels Lab Laboratory Ladder Landing Lane Lawn Lift Lighthouse Loading
+Lobby Locker Loft Lookout Lower Machine Maintenance Mall Mansion Map Medical Middle Model Monitor
+Museum North Nursery Observation Outer Outdoor Outdoors Overlook Panic Passage Patio Pavilion
+Penthouse Pier Pipes Pit Platform Playground Pool Porch Power Rear Reception Restaurant Restroom
+Rooftop Rooms Ruins Safe Sauna Security Shed Shop Shower Shrine South Spa Stable Stairwell
+Station Store Storeroom Street Studio Subroof Suite Sun Surveillance Swimming Table Tank Teahouse
+Terrace Theater Theatre Toilet Toilets Trailer Train Trash Upper Utility Vent Veranda Village
+Walkway Wall Warehouse Water Workshop Yard Zone Eastern Western Northern Southern Hub Annex
+Communications Comms Radar Bridge Printer Model Construction Site Upstairs Downstairs Entrance
+Hall Halls Living Dining Lounge Office Offices Room Rooms Stairs Staircase Steps Kitchen
+And Of
