@@ -1,0 +1,8 @@
+# coastline: room callouts as printed in game, learned from footage
+2F Billiards Room
+2F Hallway
+2F Hookah Lounge
+1F Hallway
+1F North Stairs
+2F North Stairs
+2F Aquarium

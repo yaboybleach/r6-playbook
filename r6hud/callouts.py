@@ -34,6 +34,7 @@ def match_map_name(raw: str) -> str | None:
     score, slug = max((SequenceMatcher(None, r, map_slug(n)).ratio(), map_slug(n)) for n in MAP_NAMES)
     return slug if score >= 0.8 else None
 MIN_SCORE = 0.82
+AMBIGUOUS_MARGIN = 0.05
 
 # Floor prefixes as the game prints them, and how OCR tends to garble them.
 _PREFIX_FIXES = [
@@ -168,14 +169,29 @@ def consensus(reads: dict[str, int] | list[str]) -> tuple[str, bool]:
     size = max(lengths, key=lambda k: (lengths[k], k))
     out, confirmed = [], True
     for i in range(size):
+        raw_votes: dict[str, int] = {}
         votes: dict[tuple[str, bool], int] = {}
         for t, n in toks.items():
             if len(t) != size:
                 continue
             tok = t[i]
+            raw_votes[tok] = raw_votes.get(tok, 0) + n
             cand = (tok, True) if (i == 0 and PREFIX_RE.match(tok)) else correct_word(tok)
             votes[cand] = votes.get(cand, 0) + n
-        # a known word beats an unknown one; then more votes wins
+        # If most reads spell this word the same way, trust them even when the dictionary
+        # doesn't know the word: correcting it would turn a real but unlisted word into a
+        # different real one ("Billiards" -> "Pillar", "Motel" -> "Model"). Flag it instead.
+        # Only for a spelling that's capitalised (room names are Title Case; garbled reads
+        # usually aren't: "reunge", "vommand") and that at least 5 reads agree on.
+        top, top_n = max(raw_votes.items(), key=lambda kv: kv[1])
+        if (top_n >= 5 and top_n * 2 >= sum(raw_votes.values()) and len(top) >= 4
+                and top[0].isupper() and top.lower() not in words
+                and not (i == 0 and PREFIX_RE.match(top))):
+            out.append(top)
+            confirmed = False
+            continue
+        # otherwise vote on spell-corrected words: a known word beats an unknown one,
+        # then more votes wins
         (word, known), _ = max(votes.items(), key=lambda kv: (kv[0][1], kv[1]))
         out.append(word)
         confirmed &= known
@@ -190,8 +206,19 @@ def match(raw: str, rooms) -> tuple[str | None, float]:
         return None, 0.0
     # rank by the junk-tolerant score (rounded so near-ties count as ties), then by how well
     # the whole read matches, so "1F Kitchen Entrance" beats "1F Kitchen" for that read
-    score, _, name = max((round(similarity(raw, n), 2), full_similarity(raw, n), n) for n in rooms)
-    return (name, score) if score >= MIN_SCORE else (None, score)
+    ranked = sorted(((round(similarity(raw, n), 2), full_similarity(raw, n), n) for n in rooms),
+                    reverse=True)
+    score, full, name = ranked[0]
+    if score < MIN_SCORE:
+        return None, score
+    # Ambiguous: a second room is about as close on both scores ("EXT Easter Roof" is 0.89 to
+    # "EXT Western Roof" and 0.87 to "EXT Eastern Subroof"). Better no callout than a wrong one;
+    # neighbouring frames usually read it cleanly.
+    if len(ranked) > 1:
+        s2, f2, _ = ranked[1]
+        if s2 >= score - AMBIGUOUS_MARGIN and f2 >= full - AMBIGUOUS_MARGIN:
+            return None, score
+    return name, score
 
 
 def best_of(reads: list[str], rooms) -> tuple[str | None, float]:

@@ -1,0 +1,12 @@
+# chalet: room callouts as printed in game, learned from footage
+# Reviewed 2026-11-23: NEW names from learn_callouts, plus CHECK names judged real (added by hand).
+2F Library
+2F Mezzanine
+1F Fireplace
+EXT Front Yard
+2F Library Hallway
+2F Library Entrance
+1F Bar
+EXT Helipad
+1F Gaming Room Hallway
+EXT Library Balcony

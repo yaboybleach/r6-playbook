@@ -61,7 +61,9 @@ become "2F Garage" even if no single read was right. Each suggestion is tagged:
 - `rare`: seen fewer than `--min-count` (3) times.
 
 On the two test clips, a cold start (no room list) gives exactly the 11 hand-checked Clubhouse
-rooms as `NEW`, and all OCR garbage lands in `CHECK`. Currently only `clubhouse.txt` exists.
+rooms as `NEW`, and all OCR garbage lands in `CHECK`. Room lists exist for 8 maps (Bank, Chalet,
+Clubhouse, Coastline, Kanal, Nighthaven Labs, Oregon, Outback), learned from round 1 of the
+team's recordings; they grow as more footage is learned.
 
 ## How the HUD layout works
 

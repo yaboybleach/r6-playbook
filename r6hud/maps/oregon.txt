@@ -1,0 +1,16 @@
+# oregon: room callouts as printed in game, learned from footage
+# Reviewed 2026-11-23: NEW names from learn_callouts, plus CHECK names judged real (added by hand).
+EXT Meeting Hall Roof
+EXT Farmlands
+EXT Junkyard
+2F Kids Dorms
+1F Small Tower
+1F Shower Corridor
+1F Dining Hall
+2F Attic
+2F Dorm Main Hall
+1F White Stairs
+1F Security Corridor
+EXT Shooting Range
+EXT Dining Hall Roof
+EXT Bus Yard

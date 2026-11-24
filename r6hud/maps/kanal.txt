@@ -1,0 +1,16 @@
+# kanal: room callouts as printed in game, learned from footage
+# Reviewed 2026-11-23: NEW names from learn_callouts, plus CHECK names judged real (added by hand).
+2F Radar Room
+2F Blue Stairs
+2F Renovations
+2F Server Room
+1F Blue Stairs
+2F Printer Room
+2F Roof Entrance
+2F Red Stairs
+2F Control Room Hallway
+1F Map Room Corridor
+2F Upper Bridge
+2F Control Room
+2F Server Room Corridor
+1F Radio Room Hallway

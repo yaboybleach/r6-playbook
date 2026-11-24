@@ -1,0 +1,8 @@
+# outback: room callouts as printed in game, learned from footage
+2F Motel Hallway
+1F Back Entrance
+2F Back Stairs
+2F Piano Room
+2F Dorms
+1F Back Stairs
+EXT Motel Balcony

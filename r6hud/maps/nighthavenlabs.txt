@@ -1,0 +1,5 @@
+# nighthavenlabs: room callouts as printed in game, learned from footage
+# Reviewed 2026-11-23: NEW names from learn_callouts, plus CHECK names judged real (added by hand).
+2F Command Center
+2F Servers
+2F CC Hallway

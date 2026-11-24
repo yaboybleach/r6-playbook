@@ -21,7 +21,7 @@ def test_clean_prefix(raw, expected):
 @pytest.mark.parametrize("raw,expected", [
     ("EXT Kennels agi", "EXT Kennels"),          # junk after the name
     ("EXT Kennelggamammall", "EXT Kennels"),
-    ("EXT Easter Roof", "EXT Eastern Subroof"),
+    ("EXT Easter Roof", None),                    # ambiguous: Eastern Subroof or Western Roof
     ("EXT Eastern Subtroof", "EXT Eastern Subroof"),
     ("2F Constructign", "2F Construction"),
     ("EXT Canstruction Site", "EXT Construction Site"),

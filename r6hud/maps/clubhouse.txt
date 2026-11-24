@@ -1,6 +1,6 @@
 # Clubhouse: room callouts exactly as printed in game, one per line.
 # Learned from footage with tools/learn_callouts.py and reviewed by hand (2026-11-23).
-# Incomplete: only rooms seen in the two test clips so far. Add more with:
+# Grows as more footage is learned. Add more with:
 #   python tools/learn_callouts.py clubhouse <videos...>
 1F Central Hallway
 1F Kitchen
@@ -13,3 +13,18 @@ EXT Eastern Subroof
 EXT Graffiti Area
 EXT Kennels
 EXT Trash
+EXT Balcony
+2F Central Stairs
+EXT Central Subroof
+EXT Parking
+2F Cash Room
+2F Bedroom Hallway
+2F CCTV Room
+EXT Western Roof
+2F Bedroom
+B Container
+1F Bar
+1F Stage
+1F Central Stairs
+1F Lobby
+1F Garage

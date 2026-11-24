@@ -37,3 +37,7 @@ Walkway Wall Warehouse Water Workshop Yard Zone Eastern Western Northern Souther
 Communications Comms Radar Bridge Printer Model Construction Site Upstairs Downstairs Entrance
 Hall Halls Living Dining Lounge Office Offices Room Rooms Stairs Staircase Steps Kitchen
 And Of
+
+# --- words confirmed in game footage (learn_callouts runs on the team's recordings, 2026-11-23)
+Billiards Motel Farmlands Junkyard Hookah Renovations Shooting Aquarium Helipad Access
+Range Radio Low Bus Gaming CC
