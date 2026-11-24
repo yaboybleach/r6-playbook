@@ -1,18 +1,16 @@
-"""Player motion from two nearby frames (PROTOTYPE, not used in scoring yet).
+"""Player motion from two frames 0.1 s apart: still, turning, or moving (PROTOTYPE, not scored).
 
-Tracks ~200 corner points between two shrunken frames 0.1 s apart (HUD and weapon model
-masked: they're fixed to the screen) and measures how much the view changed.
+Tracks ~200 corner points between two shrunken frames (HUD and weapon model masked: they're
+fixed to the screen), then fits the pure rotation (a turn, vertical FOV ~90 deg, fitted from
+the player's footage) that best maps one set onto the other. What a rotation can't explain is
+the player moving: near objects slide further than far ones (parallax, 90th-percentile
+leftover) and walking forward makes the view expand from the centre (divergence).
 
-What works (checked by eye on Kanal): STILL vs ACTIVE. A median point displacement under
-STILL_FLOW px means the view didn't change: standing still, or holding an angle scoped in.
-Costs ~4.5 ms per frame pair.
-
-What doesn't yet: telling turning from moving. In theory a turn is a pure rotation (no
-parallax) and walking leaves parallax that a rotation can't explain, so fit_rotation's
-leftover should separate them. On Kanal it doesn't: over 0.1 s the parallax of walking is
-smaller than the tracking noise of a turn (blur), and samples at doorways (known walking)
-look like the rest. Residual and zoom are kept as data for when we have labelled moments.
-Field of view: a vertical FOV of ~90 deg fits the player's footage best (fit_rotation search).
+Checked against moments the player labelled (tools/motion_eval.py): 88% of samples right
+after smoothing, every window's majority right. The thresholds were tuned on those same
+moments, so they need new labels to confirm. Known weak spots: very fast flicks (blur looks
+like parallax), strafing past far walls (little parallax), smoke/dark (too few points).
+~4.5 ms per frame pair.
 """
 from __future__ import annotations
 
@@ -34,15 +32,15 @@ VIEWMODEL = [(0.45, 0.55, 1.0, 1.0), (0.30, 0.70, 0.60, 1.0)]
 
 @dataclass
 class Motion:
-    state: str          # 'still', 'active' or 'unclear' (too little texture to track)
-    flow: float
-    residual: float
-    scale: float
+    state: str          # 'still', 'turning', 'moving' or 'unclear' (too little texture)
+    flow: float         # median point displacement, px at WIDTH
+    parallax: float     # 90th-percentile leftover after the best pure rotation, px
+    divergence: float   # leftover pointing away from the centre (forward motion), px
     points: int
 
     def as_dict(self) -> dict:
-        return {"motion": self.state, "flow": round(self.flow, 2), "residual": round(self.residual, 2),
-                "zoom": round(self.scale, 3), "points": self.points}
+        return {"motion": self.state, "flow": round(self.flow, 2), "parallax": round(self.parallax, 2),
+                "divergence": round(self.divergence, 2), "points": self.points}
 
 
 def _mask(shape, layout: Layout, full_w: int, full_h: int) -> np.ndarray:
@@ -104,25 +102,46 @@ def fit_rotation(u0: np.ndarray, u1: np.ndarray, keep: float = 0.7, rounds: int 
     return R, err
 
 
+VFOV = 90.0             # vertical field of view (deg); fits the player's footage best
+MOVE_DIVERGENCE = 0.3   # px: the view expanding from the centre after removing the turn
+MOVE_PARALLAX = 4.8     # px: 90th-percentile leftover after the turn (near objects slide)
+
+
 def estimate(frame_a, frame_b, layout: Layout) -> Motion:
-    full_h, full_w = frame_a.shape[:2]
-    a, b = _small(frame_a), _small(frame_b)
-    mask = _mask(a.shape, layout, full_w, full_h)
-    p0 = cv2.goodFeaturesToTrack(a, maxCorners=150, qualityLevel=0.01, minDistance=6, mask=mask)
-    if p0 is None or len(p0) < MIN_POINTS:
-        return Motion("unclear", 0.0, 0.0, 0.0, 0 if p0 is None else len(p0))
-    p1, st, _ = cv2.calcOpticalFlowPyrLK(a, b, p0, None, winSize=(15, 15), maxLevel=3)
-    back, st2, _ = cv2.calcOpticalFlowPyrLK(b, a, p1, None, winSize=(15, 15), maxLevel=3)
-    ok = (st.ravel() == 1) & (st2.ravel() == 1) & (np.linalg.norm(back - p0, axis=2).ravel() < 1.0)
-    p0, p1 = p0[ok].reshape(-1, 2), p1[ok].reshape(-1, 2)
-    if len(p0) < MIN_POINTS:
-        return Motion("unclear", 0.0, 0.0, 0.0, len(p0))
+    """Still / turning / moving for two frames ~0.1 s apart.
+
+    Fit the pure rotation (a turn) that best maps the first frame's points onto the second's.
+    Moving shows up in what the rotation can't explain: near objects slide further than far
+    ones (the 90th-percentile leftover, 'parallax'), and walking forward makes the view expand
+    from the centre ('divergence'). Labelled Kanal moments: moving 6.6-8.2 px / +0.38..+0.85;
+    turning or holding 1.3-2.9 px / 0.00..0.06; still ~0."""
+    tp = tracked_points(frame_a, frame_b, layout)
+    if tp is None:
+        return Motion("unclear", 0.0, 0.0, 0.0, 0)
+    p0, p1, shape = tp
     flow = float(np.median(np.linalg.norm(p1 - p0, axis=1)))
-    H, _ = cv2.findHomography(p0, p1, cv2.RANSAC, 1.0)
-    if H is None:
-        return Motion("unclear", flow, 0.0, 0.0, len(p0))
-    proj = cv2.perspectiveTransform(p0.reshape(-1, 1, 2), H).reshape(-1, 2)
-    residual = float(np.median(np.linalg.norm(proj - p1, axis=1)))
-    scale = float(np.sqrt(abs(np.linalg.det(H[:2, :2] / H[2, 2]))) - 1.0)
-    state = "still" if flow < STILL_FLOW else "active"
-    return Motion(state, flow, residual, scale, len(p0))
+    if flow < STILL_FLOW:
+        return Motion("still", flow, 0.0, 0.0, len(p0))
+    focal = (shape[0] / 2) / np.tan(np.radians(VFOV) / 2)
+    u0, u1 = rays(p0, shape, focal, layout.stretch), rays(p1, shape, focal, layout.stretch)
+    R, err = fit_rotation(u0, u1)
+    ur = u0 @ R.T
+    pred = np.stack([ur[:, 0] / ur[:, 2] * focal * layout.stretch + shape[1] / 2,
+                     ur[:, 1] / ur[:, 2] * focal + shape[0] / 2], axis=1)
+    out = (p0 - [shape[1] / 2, shape[0] / 2])
+    out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-6
+    divergence = float(np.median(np.sum((p1 - pred) * out, axis=1)))
+    parallax = float(np.percentile(err, 90) * focal)
+    state = "moving" if divergence > MOVE_DIVERGENCE or parallax > MOVE_PARALLAX else "turning"
+    return Motion(state, flow, parallax, divergence, len(p0))
+
+
+def smooth(states: list[str]) -> list[str]:
+    """Majority of each sample and its neighbours (unclear samples don't vote): single-sample
+    blips (a scope swaying, a tracking slip) don't flip the call."""
+    from collections import Counter
+    out = []
+    for i in range(len(states)):
+        w = [x for x in states[max(0, i - 1):i + 2] if x != "unclear"]
+        out.append(Counter(w).most_common(1)[0][0] if w else "unclear")
+    return out
