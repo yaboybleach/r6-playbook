@@ -82,10 +82,10 @@ def _describe(rnd, group, round_events, rows) -> dict:
     kinds = [e["event"] if e["event"] != "popup" else "kill" for e in group]
     shots = sum(_drop(e["detail"]) for e in group if e["event"] == "shots")
     damage = sum(_drop(e["detail"]) for e in group if e["event"] == "damage")
-    kills = sum(1 for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS)
-    headshots = sum(1 for e in group if e["event"] == "popup" and e["detail"] == "Head Shot")
+    kill_ts, headshots = _kills(group, round_events)
+    kills = len(kill_ts)
     death = next((e for e in group if e["event"] == "death"), None)
-    clean_kills, unanswered = _engagement(group, round_events, rows, rnd, death)
+    clean_kills, unanswered = _engagement(kill_ts, round_events, rows, rnd, death)
     enemy_downs = [e for e in round_events if e["event"] == "enemy_down" and start - 1 <= e["video_s"] <= end + 2]
 
     destroyed = [e["detail"] for e in round_events if e["event"] == "popup"
@@ -155,7 +155,33 @@ def _describe(rnd, group, round_events, rows) -> dict:
     }
 
 
-def _engagement(group, round_events, rows, rnd, death) -> tuple[int, bool | None]:
+KILL_SHOWN = 4.0      # roughly how long the Kill pop-up stays up: roster deaths then are its kills
+
+
+def _kills(group, round_events) -> tuple[list[float], int]:
+    """(kill times, headshots) for a fight, from the points pop-up.
+
+    A headshot kill shows both "Kill" and "Head Shot": that's one kill. Each Kill pop-up is at
+    least one kill, more when the roster shows several enemies dying while it's up (a quick
+    multi-kill stays in one pop-up). A teammate's kill in that moment would also be counted;
+    a roster death with no pop-up of the player's at all is never counted."""
+    pops = [e for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS]
+    kill_pops = [e for e in pops if e["detail"] == "Kill"]
+    heads = [e for e in pops if e["detail"] == "Head Shot"]
+    # a Head Shot with no Kill read near it: the Kill line was missed, count it as the kill
+    kill_pops += [h for h in heads
+                  if not any(-1.5 <= h["video_s"] - k["video_s"] <= KILL_SHOWN for k in kill_pops)]
+    downs = sorted(e["video_s"] for e in round_events if e["event"] == "enemy_down")
+    used, times = set(), []
+    for k in sorted(kill_pops, key=lambda e: e["video_s"]):
+        t = k["video_s"]
+        mine = [d for d in downs if t - 1.5 <= d <= t + KILL_SHOWN and d not in used]
+        used.update(mine)
+        times += mine or [t]
+    return times, len(heads)
+
+
+def _engagement(kill_ts, round_events, rows, rnd, death) -> tuple[int, bool | None]:
     """(clean kills, died without returning fire).
 
     A clean kill is a Kill/Head Shot with no damage taken (and no death) within TRADE_WINDOW s
@@ -163,8 +189,7 @@ def _engagement(group, round_events, rows, rnd, death) -> tuple[int, bool | None
     None when the ammo counter couldn't be read then (shots would be invisible)."""
     w = TRADE_WINDOW
     hurt = [e["video_s"] for e in round_events if e["event"] in ("damage", "death")]
-    kills = [e["video_s"] for e in group if e["event"] == "popup" and e["detail"] in KILL_POPUPS]
-    clean = sum(1 for k in kills if not any(k - w <= t <= k + w for t in hurt))
+    clean = sum(1 for k in kill_ts if not any(k - w <= t <= k + w for t in hurt))
     if death is None:
         return clean, False
     t = death["video_s"]

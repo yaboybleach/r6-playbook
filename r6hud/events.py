@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 MAX_CLOCK = 180  # action phase is 3:00; prep is 0:45. Larger reads are OCR garbage.
+POPUP_GAP = 2.0  # a pop-up must be gone this long before the same text counts as a new one
 
 from .rounds import segment  # noqa: E402
 
@@ -124,7 +125,7 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
 
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
-    prev_pop: set[str] = set()
+    last_pop: dict[str, float] = {}
     rnd, drone_room = None, ""
     for r in rows:
         if r["drone_view"] and r.get("callout"):
@@ -154,10 +155,13 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         if v and v != prev["callout"]:
             ev(r, "location", v)
             prev["callout"] = v
+        # OCR misses a pop-up line on some frames, so one pop-up flickers in and out; it's
+        # only new once it's been gone for POPUP_GAP s.
         now = set(filter(None, (r.get("popups") or "").split("|")))
-        for p in sorted(now - prev_pop):
-            ev(r, "popup", p)
-        prev_pop = now
+        for p in sorted(now):
+            if r["video_s"] - last_pop.get(p, -1e9) > POPUP_GAP:
+                ev(r, "popup", p)
+            last_pop[p] = r["video_s"]
 
     # Health and ammo: a drop counts once the lower value holds for 2 samples, but the event
     # is dated to the first sample that showed it, which is when the shooting/damage started.

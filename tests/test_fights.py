@@ -155,3 +155,20 @@ def test_drone_time_uses_real_sample_spacing():
     rows = [{"video_s": t} for t in (0, 0.5, 1.0, 1.25, 1.5, 1.75, 2.0)]
     assert _duration(rows[:2], rows) == 1.0          # two 2-fps samples
     assert _duration(rows[3:5], rows) == 0.5         # two 4-fps samples
+
+
+def test_flickering_kill_popup_is_one_kill():
+    # OCR reads "Kill" on some frames and misses it on others: one kill, not three
+    pops = {4: "Kill", 5: "", 6: "Kill", 7: "", 8: "Kill|Head Shot", 9: "Kill"}
+    rows = _fight_rows([30, 30, 25, 25, 20, 20] + [20] * 10, [100] * 16, pops)
+    f = find_fights(*build(rows, "attack"))[0]
+    assert (f["kills"], f["headshots"]) == (1, 1)
+
+
+def test_multi_kill_in_one_popup_uses_the_roster():
+    pops = {t: "Kill" for t in range(4, 12)}
+    rows = _fight_rows([30, 30, 25, 25, 20, 20] + [15] * 10, [100] * 16, pops)
+    for r in rows:   # two enemies die while the pop-up is up
+        r["enemies"] = "UUUUU" if r["video_s"] < 2 else ("DUUUU" if r["video_s"] < 3.5 else "DDUUU")
+    f = find_fights(*build(rows, "attack"))[0]
+    assert f["kills"] == 2
