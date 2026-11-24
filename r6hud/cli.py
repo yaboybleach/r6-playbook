@@ -21,6 +21,7 @@ from .score import round_totals, score_defense, score_fights, score_holds, score
 from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
+from .report import write_report
 from .reader import FrameReader, densify, fill_column, mark_drone_losses
 from .source import VideoSource
 
@@ -57,7 +58,7 @@ def cmd_scan(a):
     t0 = time.time()
     n = fill_motion(a.video, rows, layout)
     print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a))
+    analyze_rows(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video)
 
 
 FIGHT_PAD = 2.5   # seconds read densely either side of a fight (the 2 s windows fit inside)
@@ -117,7 +118,7 @@ def parse_loadouts(a) -> dict:
     return out
 
 
-def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
+def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None):
     """Everything after reading frames: room names, rounds, events, fights, scores; writes CSVs."""
     map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
@@ -135,6 +136,14 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
+    meta_path = out.with_name(out.name + "_meta.json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    if video:
+        meta["video"] = str(video)
+        meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
+                          items=sorted(intel + utility, key=lambda u: u["video_s"]), totals=totals, rows=rows,
+                          events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -150,6 +159,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None):
     print("round totals: " + ", ".join(
         f"R{t['round']} {t['side'] or '?'} " + (f"{t['total']:+d} ({t['scored']} scored)" if t["total"] is not None
                                                 else "n/a") for t in totals))
+    print(f"report -> {report}")
     return rows, events, fights
 
 
@@ -166,7 +176,7 @@ def cmd_analyze(a):
         n = fill_motion(a.video, rows, layout)
         if n:
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a))
+    analyze_rows(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video)
 
 
 def cmd_overlay(a):

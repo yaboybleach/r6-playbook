@@ -40,7 +40,10 @@ r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a 
 r6hud layouts                                     # list HUD profiles
 ```
 
-Writes `<out>_frames.csv` (one row per sampled frame), `<out>_events.csv` and `<out>_fights.csv`.
+Writes `<out>_frames.csv` (one row per sampled frame), `<out>_events.csv`, `<out>_fights.csv`,
+`<out>_items.csv`, `<out>_rounds.csv` and the end-of-match report `<out>_report.html`: one
+self-contained page (match score, kills, best/worst plays, points by check, and per round a
+timeline of fights, drone time, gadgets and Lion scans with every scored item and its reasons).
 `analyze` reruns everything after frame reading in seconds, so changes to rooms, events,
 fights or scoring don't need a rescan.
 

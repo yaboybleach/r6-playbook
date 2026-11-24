@@ -211,3 +211,17 @@ def test_no_hold_penalty_after_the_plant_or_when_unseen():
         if 20 <= r["video_s"] < 26:
             r["motion"] = "unclear"      # 6 s we can't see: the hold ends
     assert score_holds(smoke, []) == []
+
+
+def test_report_builds():
+    from r6hud.report import build_report
+    fights = [{"fight": 1, "round": 1, "side": "attack", "start_s": 60.0, "clock": 150, "room": "1F Kitchen",
+               "outcome": "won", "kills": 1, "clean_kills": 1, "moved_in": False, "score": 5,
+               "reasons": "engagement +3: 1 clean kill(s); initiative +1: shot first; outcome +1: won (1 kill(s))"}]
+    items = [{"round": 1, "video_s": 50.0, "clock": 160, "item": "utility", "gadget": "Frag Grenade",
+              "score": -1, "reasons": "Frag Grenade at 2:40 wasted"}]
+    rows = [{"round": 1, "phase": "prep" if t < 30 else "action", "video_s": float(t),
+             "clock_s": 45 - t if t < 30 else 210 - t, "drone_view": int(t < 20)} for t in range(0, 120)]
+    page = build_report(fights, items, [{"round": 1, "side": "attack", "total": 4}], rows, [], map_name="kanal")
+    assert "<svg" in page and "Kanal" in page and "Fight #1" in page and "+4" in page
+    assert "Frag Grenade at 2:40 wasted" in page
