@@ -31,11 +31,13 @@ Outplayed clips and also read 1080p footage from another player correctly.
 r6hud scan clip.mp4 --out out/round4              # auto-detects the HUD layout
 r6hud scan clip.mp4 --start 140 --end 204 --fps 4 # part of a video
 r6hud scan clip.mp4 --layout 3x2_stretched --side attack
-r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, for utility scoring
+r6hud scan clip.mp4 --operator Ash --gadget "Breach Charge"   # loadout, overriding the footage
 r6hud scan match.mp4 --loadouts rounds.json       # {"1": {"operator": "mira", "gadget": "Nitro Cell"}, ...}
 r6hud analyze out/round4                          # redo events/fights/scores from the frames CSV
-r6hud analyze out/round4 --video clip.mp4         # ...re-check drone views for the destroyed X and
-                                                  # re-read fights at 4 fps (scan does both itself)
+r6hud analyze out/round4 --video clip.mp4         # ...re-check drone views for the destroyed X,
+                                                  # re-read fights at 4 fps, and fill in readings
+                                                  # added since the scan (lineup, icons)
+r6hud analyze out/round4 --video clip.mp4 --reread-icons   # after the icon templates changed
 r6hud overlay clip.mp4 --at 12 --out check.png   # draw a layout's regions on a frame
 r6hud layouts                                     # list HUD profiles
 ```
@@ -46,6 +48,31 @@ self-contained page (match score, kills, best/worst plays, points by check, and 
 timeline of fights, drone time, gadgets and Lion scans with every scored item and its reasons).
 `analyze` reruns everything after frame reading in seconds, so changes to rooms, events,
 fights or scoring don't need a rescan.
+
+### Operators and loadouts (read from the footage)
+
+Each round's operator and secondary gadget come from the footage, so `--operator` /
+`--loadouts` are only needed to override them:
+
+- **Lineup screen** (`r6hud/lineup.py`): before each round the game shows five cards with every
+  teammate's operator name. The names are OCR'd and matched to `operators.json`; the player's
+  own card is the last one. A card shows whatever its player has selected so far, so the final
+  pick counts. The screen shows between rounds, so it belongs to the next round.
+- **Roster icons** (`r6hud/roster_icons.py`): the icons in the round header are the same
+  artwork as the lineup cards'. They are template-matched every frame, and they win over the
+  lineup, because players can still switch after the cards stop showing (the screen moves on to
+  loadouts; on one recording the cards said Maverick and the round was played on Grim). The
+  player's operator also settles attack/defense where the drone-in-prep guess got it wrong.
+- **Secondary gadget**: the icon left of the G counter, template-matched and voted per round
+  among the gadgets that operator can take.
+- **Templates** are learned from the recordings: `tools/learn_operator_icons.py` takes icons
+  from lineup cards (labelled by the OCR'd names; 57 operators so far), and
+  `tools/build_gadget_templates.py` groups the G icons across rounds and names each group from
+  the operators who carried it (`tools/gadget_labels.json` settles the ones the table can't;
+  10 of the 14 secondary gadgets so far). Rerun both as new operators and gadgets show up.
+- Not covered yet: enemy operator icons, the lineup screen on native 16:9 (measured on
+  3:2-stretched footage), and gadgets not seen yet (Breach Charge, Hard Breach Charge,
+  Deployable Shield, Observation Blocker, Proximity Alarm).
 
 ### Rounds, fights and scores
 
@@ -150,6 +177,8 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 | `r6hud/fights.py` | groups events into fights with their context |
 | `r6hud/score.py` | attack fight scoring rules |
 | `r6hud/operators.py`, `r6hud/data/operators.json` | attacker and defender loadouts, gadget categories |
+| `r6hud/lineup.py` | lineup screen reader, gadget icons, per-round loadouts from the footage |
+| `r6hud/roster_icons.py` | operator icons in the round header (own team) |
 | `r6hud/callouts.py`, `r6hud/maps/` | room names per map, map detection |
 | `r6hud/cli.py` | `r6hud` command |
 | `docs/HANDOFF_hud_scanner.md` | notes from the original proof of concept |

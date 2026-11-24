@@ -211,7 +211,21 @@ th{font-size:12px;color:var(--mut);font-weight:600;border-top:0}td.num{text-alig
 """
 
 
-def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None) -> str:
+def _lo_txt(lo) -> str:
+    return f"{lo.name} ({lo.gadget})" if lo.gadget else lo.name
+
+
+def _team_txt(team) -> str:
+    """Lineup slugs -> 'Thunderbird, Vigil, ?, Caveira, Goyo (you)'."""
+    from .operators import load
+    d = load()
+    names = [(d["attackers"].get(s) or d["defenders"].get(s) or {}).get("name", s) if s else "?" for s in team]
+    names[-1] += " (you)"
+    return ", ".join(names)
+
+
+def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None,
+                 lineups=None) -> str:
     action_start = {}
     for r in rows:
         if r.get("phase") == "action":
@@ -229,13 +243,12 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
     util_first = sum(any(c == "utility" and p > 0 for c, p, _ in _fight_checks(f.get("reasons", ""))) for f in fights)
     title = (map_name or "Match").replace("nighthavenlabs", "Nighthaven Labs").title()
     when = _video_date(video)
-    lo_txt = ", ".join(f"R{r}: {lo.name} ({lo.gadget or '?'})" for r, lo in sorted((loadouts or {}).items()))
 
     h = ['<!doctype html><html lang="en"><head><meta charset="utf-8">'
          '<meta name="viewport" content="width=device-width,initial-scale=1">'
          f'<title>{_e(title)} · match report</title><style>{CSS}</style></head><body><main>']
     h.append(f'<h1>{_e(title)}</h1><div class="sub">{_e(when)}{" · " if when else ""}{len(totals)} rounds'
-             f'{" · " + _e(lo_txt) if lo_txt else ""}</div>')
+             f'</div>')
 
     tiles = [(_pts(match_total), "match score"), (f"{kills}", f"kills · {clean} clean"),
              (f"{deaths}", f"deaths · {unanswered} without returning fire"),
@@ -283,7 +296,10 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
         rnd = t["round"]
         lo = (loadouts or {}).get(rnd)
         h.append(f'<div class="card" id="r{rnd}" style="margin-bottom:14px"><div class="rhead"><h3>Round {rnd}</h3>'
-                 f'<span class="dim">{_e(t["side"] or "?")}{" · " + _e(lo.name) if lo else ""}</span>{_pts(t["total"])}</div>')
+                 f'<span class="dim">{_e(t["side"] or "?")}{" · " + _e(_lo_txt(lo)) if lo else ""}</span>{_pts(t["total"])}</div>')
+        team = (lineups or {}).get(rnd)
+        if team:
+            h.append(f'<div class="dim" style="font-size:13px;margin:-4px 0 8px">Team: {_e(_team_txt(team))}</div>')
         h.append(_timeline(rnd, rows, events, fights))
         h.append('<table><tr><th>Clock</th><th>What</th><th class="num">Points</th></tr>')
         for e in (e for e in entries if e["round"] == rnd):

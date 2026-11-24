@@ -23,6 +23,8 @@ from .layout import available_layouts, load_layout
 from .motion import fill_motion
 from .report import write_report
 from .reader import FrameReader, densify, fill_column, mark_drone_losses
+from .lineup import LineupReader, auto_loadouts, footage_sides, gadget_templates, read_icons
+from .roster_icons import read_team, templates as operator_templates
 from .source import VideoSource
 
 
@@ -85,7 +87,8 @@ def refine_fights(a, rows, layout, use_ocr):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion")
+RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup",
+           "icon_upper", "icon_lower", "team")
 
 
 def load_frames(path: Path) -> list[dict]:
@@ -96,8 +99,8 @@ def load_frames(path: Path) -> list[dict]:
             row = {"video_s": float(r["video_s"])}
             for k in RAW_INT:
                 row[k] = int(r[k]) if r.get(k) not in (None, "") else None
-            for k in RAW_STR:
-                row[k] = r.get(k) or ""
+            for k in RAW_STR:   # None = column not in this CSV (scanned before it existed)
+                row[k] = (r.get(k) or "") if k in r else None
             row["drone_view"] = row["drone_view"] or 0
             row["drone_lost"] = row.get("drone_lost") or 0
             rows.append(row)
@@ -140,14 +143,32 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
         return [analyze_rows(rows, out, map_name, side, loadouts, video)]
     print(f"{len(parts)} matches in this recording (the map changes on operator select)")
     out = Path(out)
-    return [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video)
-            for i, part in enumerate(parts, 1)]
+    res = [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video)
+           for i, part in enumerate(parts, 1)]
+    # the whole recording's frames too: `analyze <out>` starts from this file, so readings
+    # filled in by `analyze --video` (lineup, icons...) must land here, not only in the parts
+    write_csv(out.with_name(out.name + "_frames.csv"), rows)
+    return res
 
 
 def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None):
     """Everything after reading frames: room names, rounds, events, fights, scores; writes CSVs."""
     map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
+    if side is None:   # the operator played settles the side where the HUD guess disagrees
+        fix = {rnd: s for rnd, s in footage_sides(rows).items()
+               if s != next((r["side"] for r in rows if r["round"] == rnd), None)}
+        if fix:
+            print("side from the operator played: " + ", ".join(f"R{k} {v}" for k, v in sorted(fix.items())))
+            rows, events = build(rows, side, fix)
+    auto, lineups = auto_loadouts(rows)
+    loadouts = {**auto, **(loadouts or {})}      # --operator / --loadouts override the footage
+    for rnd in sorted(set(lineups) | set(loadouts)):
+        lo = loadouts.get(rnd)
+        src = "given" if lo and lo is not auto.get(rnd) else "footage"
+        team = ", ".join(s or "?" for s in lineups.get(rnd, [])) or "not seen"
+        print(f"R{rnd} loadout: " + (f"{lo.name} ({lo.gadget or 'gadget ?'}, {src})" if lo else "unknown")
+              + f"; team: {team}")
     fights = find_fights(rows, events)
     score_fights(fights, loadouts)
     rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
@@ -172,7 +193,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
     meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
                           items=sorted(intel + utility, key=lambda u: u["video_s"]), totals=totals, rows=rows,
-                          events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts)
+                          events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
+                          lineups=lineups)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -200,6 +222,21 @@ def cmd_analyze(a):
         n = fill_column(a.video, rows, "lion_scan", lambda f: int(is_lion_scan(f, layout)))
         if n:
             print(f"Lion scan icon read on {n} frames")
+        if rows and rows[0].get("lineup") is None:
+            n = fill_column(a.video, rows, "lineup", LineupReader().read)
+            print(f"lineup screen checked on {n} frames")
+        if rows and gadget_templates() and (rows[0].get("icon_upper") is None or a.reread_icons):
+            for r in rows:
+                r["_icons"] = None
+            n = fill_column(a.video, rows, "_icons", lambda f: read_icons(f, layout))
+            for r in rows:
+                r.update(r.pop("_icons") or {"icon_upper": "", "icon_lower": ""})
+            print(f"gadget icons read on {n} frames")
+        if rows and operator_templates() and (rows[0].get("team") is None or a.reread_icons):
+            for r in rows:
+                r["team"] = None
+            n = fill_column(a.video, rows, "team", lambda f: read_team(f, layout))
+            print(f"own-team roster icons read on {n} frames")
         refine_fights(a, rows, layout, ocr.AVAILABLE)
         t0 = time.time()
         n = fill_motion(a.video, rows, layout)
@@ -275,6 +312,8 @@ def main(argv=None):
     z.add_argument("--operator", help="attacker operator for every round (single-round clips)")
     z.add_argument("--gadget", help="the secondary gadget picked with --operator")
     z.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
+    z.add_argument("--reread-icons", action="store_true",
+                   help="with --video: read gadget and operator icons again (after the templates changed)")
     z.set_defaults(func=cmd_analyze)
 
     o = sub.add_parser("overlay", help="draw a layout's regions on an image or video frame")

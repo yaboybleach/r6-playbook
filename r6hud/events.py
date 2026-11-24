@@ -38,11 +38,12 @@ def detect_side(rows) -> str | None:
     return "attack" if upper / len(readable) > 0.5 else "defense"
 
 
-def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
+def build(rows, side: str | None = None, round_sides: dict | None = None) -> tuple[list[dict], list[dict]]:
     """Adds derived columns to rows (in place) and returns (rows, events sorted by time).
 
     Rows get 'round', 'phase' and 'side'. With side=None the side is decided per round (a
-    match switches sides); a given side applies to every row (e.g. a short clip)."""
+    match switches sides); a given side applies to every row (e.g. a short clip).
+    round_sides overrides the detected side of single rounds (known from the operator played)."""
     for r in rows:
         if r.get("clock_s") is not None and r["clock_s"] > MAX_CLOCK:
             r["clock_s"] = None
@@ -53,6 +54,7 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         for r in rows:
             by_round.setdefault(r["round"], []).append(r)
         sides = {k: detect_side(v) for k, v in by_round.items()}
+        sides.update(round_sides or {})
     for r in rows:
         r["side"] = side or sides.get(r["round"])
     # Defense has one gadget row (G), level with weapon 1 or weapon 2 depending on the
@@ -67,13 +69,16 @@ def build(rows, side: str | None = None) -> tuple[list[dict], list[dict]]:
         side_r = r["side"]
         # Counter rows depend on side: attack = G above, drones below; defense = see above.
         if side_r == "attack":
+            row_k = "row_upper"
             r["secondary"], r["drones"] = r.get("row_upper"), r.get("row_lower")
         elif side_r == "defense":
             c = def_row.get(r["round"], {})
             row_k = max(c, key=c.get) if c else "row_lower"
             r["secondary"], r["drones"] = r.get(row_k), None
         else:
+            row_k = None
             r["secondary"], r["drones"] = None, None
+        r["secondary_row"] = row_k   # which counter row holds the G gadget (its icon is left of it)
         if r["drone_view"]:  # counters are hidden/moved while on a drone or camera
             for k in ("unique", "secondary", "drones", "health", "ammo_1", "ammo_2"):
                 r[k] = None

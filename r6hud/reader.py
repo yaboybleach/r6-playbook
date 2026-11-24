@@ -9,6 +9,8 @@ import numpy as np
 from . import detectors as d
 from .digits import load_templates
 from .layout import Layout, crop
+from .lineup import LineupReader, read_icons
+from .roster_icons import read_team
 
 
 def _white(img, thresh=200):
@@ -20,6 +22,7 @@ class FrameReader:
     def __init__(self, layout: Layout, use_ocr: bool = True):
         self.layout, self.use_ocr = layout, use_ocr
         self._callout_mask, self._callout_text = None, ""
+        self._lineup = LineupReader()
         self.ocr_calls = 0
 
     def _roi(self, frame, name):
@@ -75,6 +78,12 @@ class FrameReader:
                      popups="|".join(self.popups(frame)))
             # operator select has no round clock; it names the map
             r["map_name"] = (d.read_map_name(frame, lay) or "") if r.get("clock_s") is None else ""
+            # the team lineup screen (before each round) names every teammate's operator
+            r["lineup"] = self._lineup.read(frame)
+            self.ocr_calls += self._lineup.ocr_calls
+            self._lineup.ocr_calls = 0
+        r.update(read_icons(frame, lay))   # secondary-gadget icons (template match, no OCR)
+        r["team"] = read_team(frame, lay) if r.get("clock_s") is not None else ""   # own roster icons
         return r
 
 
