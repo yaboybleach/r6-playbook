@@ -74,7 +74,8 @@ def main(argv=None):
 
 
 def glob_escape(s: str) -> str:
-    return re.sub(r"([\[\]*?])", r"[]", s)
+    """Escape glob wildcards in a file name."""
+    return glob.escape(s)
 
 
 if __name__ == "__main__":
