@@ -49,6 +49,7 @@ WEIGHTS = {
     "utility_wasted": -1,
     "engagement_clean_kill": 3, "engagement_unanswered_death": -3,
     "roster_known": 1, "roster_unknown": -1,
+    "site_found_own": 1,
 }
 # Offensive plays while hurt: (health at or above, points), checked top down. Full health
 # costs nothing; the lower the health, the bigger the penalty for taking a fight on purpose.
@@ -178,6 +179,22 @@ def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
         out.append({"round": rnd, "video_s": r["video_s"], "clock": r.get("clock_s"), "item": "prep intel",
                     "score": pts, "reasons": f"prep intel: {known} of 5 enemy operators known, "
                                              f"{unknown} unknown at the start of the round ({e})"})
+    return out
+
+
+def score_site_found(events: list[dict], sides: dict[int, str]) -> list[dict]:
+    """Attack: +1 when the announcer says the player's own drone located the bomb (once a
+    round). From the audio (r6hud listen); a teammate's drone finding it scores nothing."""
+    out, done = [], set()
+    for e in events:
+        rnd = e.get("round")
+        if (e["event"] == "callout" and e.get("value") == "site_found_own" and sides.get(rnd) == "attack"
+                and rnd not in done):
+            done.add(rnd)
+            out.append({"round": rnd, "video_s": e["video_s"], "clock": e.get("clock_s"), "item": "site found",
+                        "score": WEIGHTS["site_found_own"],
+                        "reasons": "your drone located the bomb (announcer)"
+                                   + (" in prep" if e.get("phase") == "prep" else f" at {_mmss(e.get('clock_s'))}")})
     return out
 
 

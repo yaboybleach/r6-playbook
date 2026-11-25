@@ -154,6 +154,9 @@ def _describe(rnd, group, round_events, rows) -> dict:
             and e["event"] == "drone_lost"]
     utility = [e for e in round_events if start - UTILITY_WINDOW <= e["video_s"] <= start
                and e["event"] in UTILITY_EVENTS]
+    # teammates' voice callouts of enemies (r6hud.audio): a room or an enemy operator
+    heard = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
+             and e["event"] == "callout" and e.get("source") == "team" and e.get("enemy")]
 
     return {
         "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
@@ -177,6 +180,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "unique_used_info_window": sum(e["event"] == "unique_gadget_used" for e in gadget_uses),
         "secondary_used_info_window": sum(e["event"] == "secondary_gadget_used" for e in gadget_uses),
         "drone_lost_before": "|".join(r or "?" for r in lost),
+        "team_callouts_before": "|".join(e["value"] for e in heard),
+        "team_callout_rooms_before": "|".join(dict.fromkeys(x for e in heard for x in (e.get("rooms") or "").split("|") if x)),
         # team intel (recorded, not scored yet): a Lion scan in the 15 s before or during the fight
         # seconds relative to the fight's start: "-6.0s" = 6 s before it
         "lion_scans": "|".join(f"{e['video_s'] - start:+.1f}s" for e in round_events

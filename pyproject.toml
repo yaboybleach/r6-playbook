@@ -11,6 +11,9 @@ dependencies = ["opencv-python", "numpy", "pytesseract"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
+# r6hud listen: speech from the recording's audio. gpu adds the CUDA libraries faster-whisper needs.
+audio = ["av", "faster-whisper"]
+gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
 
 [project.scripts]
 r6hud = "r6hud.cli:main"

@@ -15,10 +15,11 @@ from . import ocr
 from .calibrate import detect_layout
 from .callouts import available_maps, resolve_rows, round_sites
 from .events import build
+from .audio import callout_events, load_callouts
 from .fights import find_fights
 from .operators import loadout
 from .plays import STAGES, build_plays
-from .score import round_totals, score_defense, score_holds, score_roster, score_utility
+from .score import round_totals, score_defense, score_holds, score_roster, score_site_found, score_utility
 from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
@@ -137,14 +138,15 @@ def split_matches(rows: list[dict]) -> list[list[dict]]:
     return [rows[a:b] for a, b in zip(bounds, bounds[1:]) if b > a]
 
 
-def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=None):
-    """analyze_rows for each match in the recording; with several, outputs get _m1, _m2..."""
+def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None):
+    """analyze_rows for each match in the recording; with several, outputs get _m1, _m2...
+    callouts: from the recording's audio (r6hud listen), whole recording."""
     parts = split_matches(rows) if map_name is None else [rows]
     if len(parts) == 1:
-        return [analyze_rows(rows, out, map_name, side, loadouts, video)]
+        return [analyze_rows(rows, out, map_name, side, loadouts, video, callouts)]
     print(f"{len(parts)} matches in this recording (the map changes on operator select)")
     out = Path(out)
-    res = [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video)
+    res = [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video, callouts)
            for i, part in enumerate(parts, 1)]
     # the whole recording's frames too: `analyze <out>` starts from this file, so readings
     # filled in by `analyze --video` (lineup, icons...) must land here, not only in the parts
@@ -152,7 +154,7 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
     return res
 
 
-def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None):
+def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None):
     """Everything after reading frames: room names, rounds, events, fights, scores; writes CSVs."""
     map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
@@ -162,6 +164,11 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
         if fix:
             print("side from the operator played: " + ", ".join(f"R{k} {v}" for k, v in sorted(fix.items())))
             rows, events = build(rows, side, fix)
+    if callouts:
+        heard = callout_events(callouts, rows)
+        events = sorted(events + heard, key=lambda e: e["video_s"])
+        print(f"{len(heard)} callouts heard ({sum(e['source'] == 'mic' for e in heard)} yours, "
+              f"{sum(e['source'] == 'team' for e in heard)} team, {sum(e['source'] == 'game' for e in heard)} announcer)")
     auto, lineups = auto_loadouts(rows)
     loadouts = {**auto, **(loadouts or {})}      # --operator / --loadouts override the footage
     for rnd in sorted(set(lineups) | set(loadouts)):
@@ -185,7 +192,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
     utility = score_utility(events, fights, dict(rounds), loadouts)
     intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
-             + score_holds(rows, events))
+             + score_holds(rows, events) + score_site_found(events, dict(rounds)))
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)
@@ -263,7 +270,35 @@ def cmd_analyze(a):
         n = fill_motion(a.video, rows, layout)
         if n:
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video)
+    callouts = load_callouts(Path(a.prefix + "_callouts.csv"))
+    analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts)
+
+
+def cmd_listen(a):
+    """Callouts from the recording's audio -> <prefix>_callouts.csv (see r6hud.audio)."""
+    from .audio import listen
+    prefix = Path(a.prefix)
+    video = a.video
+    meta = prefix.with_name(prefix.name + "_meta.json")
+    if not video and meta.exists():
+        video = json.loads(meta.read_text(encoding="utf-8")).get("video")
+    if not video:
+        raise SystemExit("no video: pass --video (the scan's meta file doesn't name one)")
+    rows = load_frames(Path(a.prefix + "_frames.csv"))
+    parts = []
+    for part in split_matches(rows):
+        copy = [dict(r) for r in part]
+        parts.append((part[0]["video_s"], part[-1]["video_s"] + 1, resolve_rows(copy, a.map)))
+    print("matches: " + ", ".join(f"{m or '?'} {s:.0f}-{e:.0f} s" for s, e, m in parts))
+    t0 = time.time()
+    calls = listen(video, parts, a.model, "cpu" if a.cpu else "auto")
+    write_csv(prefix.with_name(prefix.name + "_callouts.csv"), calls)
+    by = {}
+    for c in calls:
+        by[(c["source"], c["kind"])] = by.get((c["source"], c["kind"]), 0) + 1
+    print(f"{len(calls)} callouts in {time.time() - t0:.0f} s: "
+          + ", ".join(f"{s} {k} {n}" for (s, k), n in sorted(by.items()))
+          + f" -> {prefix.name}_callouts.csv (run analyze to score them)")
 
 
 def cmd_overlay(a):
@@ -362,6 +397,14 @@ def main(argv=None):
     o.set_defaults(func=cmd_overlay)
 
     sub.add_parser("layouts", help="list HUD profiles").set_defaults(func=cmd_layouts)
+
+    li = sub.add_parser("listen", help="callouts from the recording's audio (your mic, team voice, announcer)")
+    li.add_argument("prefix", help="the --out prefix of an earlier scan")
+    li.add_argument("--video", help="the recording (default: the one named in the scan's meta file)")
+    li.add_argument("--map", choices=available_maps())
+    li.add_argument("--model", default="small.en", help="Whisper model (default small.en)")
+    li.add_argument("--cpu", action="store_true", help="don't use the GPU")
+    li.set_defaults(func=cmd_listen)
     a = ap.parse_args(argv)
     if getattr(a, "out", None) and a.cmd == "scan":
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)

@@ -24,8 +24,9 @@ Stages:
                 and health: an offensive play (walked into another room, still moving, and shot
                 first) costs more the lower the player's health was (score.HEALTH_TIERS). Not for
                 defenders stepping out of the bomb site into the next room before 1:30
-  intel_after   info gathered in the AFTER_WINDOW s after the fight, before the next one:
-                droning or using cameras, spots, info gadgets. A bonus only, never a penalty.
+  intel_after   info gathered or shared in the AFTER_WINDOW s after the fight, before the next
+                one: droning or using cameras, spots, info gadgets, calling out an enemy room or
+                operator on the mic (r6hud.audio; counts even after dying). A bonus only.
 """
 from __future__ import annotations
 
@@ -148,12 +149,16 @@ def after_context(f: dict, end: float, rows: list[dict], events: list[dict]) -> 
     lost = [e for e in win_ev if e["event"] == "drone_lost"]
     cleared = [e for e in win_ev if e["event"] == "popup" and e["detail"] in DESTROY_POPUPS]
     drone_s = _duration(drone, rows)
+    # the player's own voice callouts of enemies (r6hud.audio): sharing what they saw
+    said = list(dict.fromkeys(e["value"] for e in win_ev if e["event"] == "callout"
+                              and e.get("source") == "mic" and e.get("enemy")))
     parts = [f"droned {', '.join(rooms) or 'somewhere'} ({drone_s:.0f} s)" if drone_s >= MIN_DRONE_S else "",
              f"{len(spots)} spot(s)" if spots else "",
              f"drone destroyed ({', '.join(e.get('detail') or '?' for e in lost)})" if lost else "",
-             f"cleared {len(cleared)} camera(s)/drone(s)" if cleared else ""]
+             f"cleared {len(cleared)} camera(s)/drone(s)" if cleared else "",
+             f"called out {', '.join(said)}" if said else ""]
     return {"window_s": round(end - t0, 1), "drone_s": round(drone_s, 1), "drone_rooms": rooms,
-            "spots": len(spots), "gadgets": gadgets, "drone_lost": len(lost), "cleared": len(cleared),
+            "spots": len(spots), "said": said, "gadgets": gadgets, "drone_lost": len(lost), "cleared": len(cleared),
             "summary": ", ".join(p for p in parts if p)}
 
 
@@ -217,18 +222,23 @@ def intel_before(p: Play) -> Check:
     spots = f.get("spots_before") or 0
     cleared = f.get("cleared_before") or 0
     lost = [r for r in (f.get("drone_lost_before") or "").split("|") if r]
+    called = [x for x in (f.get("team_callouts_before") or "").split("|") if x]
+    called_rooms = [r for r in (f.get("team_callout_rooms_before") or "").split("|") if r]
+    if f["room"] and f["room"] in called_rooms:
+        return c, WEIGHTS["info_same_area"], f"a teammate called out {f['room']} in the 15 s before"
     if f["room"] and f["room"] in lost:
         return c, WEIGHTS["info_same_area"], f"drone destroyed in {f['room']} in the 15 s before: knew an enemy was there"
     if f["room"] and f["room"] in rooms:
         return c, WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"
     if rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
         return c, WEIGHTS["info_same_area"], f"droned the same floor ({', '.join(rooms)}) in the 15 s before"
-    if rooms or spots or cleared or lost or gadget_info:
+    if rooms or spots or cleared or lost or gadget_info or called:
         what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
                                        f"used {gadget_info}" if gadget_info else "",
                                        f"drone destroyed ({', '.join(lost)})" if lost else "",
                                        f"{spots} spot(s)" if spots else "",
-                                       f"cleared {cleared} camera(s)/drone(s)" if cleared else ""]))
+                                       f"cleared {cleared} camera(s)/drone(s)" if cleared else "",
+                                       f"teammate called out {', '.join(dict.fromkeys(called))}" if called else ""]))
         return c, WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"
     if f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
         return c, 0, "n/a: no drones left"
@@ -339,7 +349,11 @@ def intel_after(p: Play) -> Check | None:
     if not a:                           # scored without a follow-up window (score_fight)
         return None
     if p.fight.get("outcome") in ("died", "traded"):
-        # dead attackers spectate: teammates' drones and spots aren't the player's intel
+        # dead attackers spectate: teammates' drones and spots aren't the player's intel. But
+        # calling out what killed them and where is the most useful thing a dead player can do
+        if a.get("said"):
+            return ("intel_after", WEIGHTS["intel_after_gained"],
+                    f"called out {', '.join(a['said'])} after dying, in the {a['window_s']:.0f} s after")
         return "intel_after", 0, "n/a: died in the fight"
     lo = p.loadout
     info_gadgets = [e for e in a.get("gadgets", [])
@@ -350,6 +364,7 @@ def intel_after(p: Play) -> Check | None:
         names = ", ".join(dict.fromkeys(lo.unique if e["event"] == "unique_gadget_used" else lo.gadget
                                         for e in info_gadgets))
         summary = ", ".join(filter(None, [summary, f"used {names}"]))
-    if a.get("drone_s", 0) >= MIN_DRONE_S or a.get("spots") or a.get("drone_lost") or a.get("cleared") or info_gadgets:
+    if (a.get("drone_s", 0) >= MIN_DRONE_S or a.get("spots") or a.get("drone_lost") or a.get("cleared")
+            or info_gadgets or a.get("said")):
         return "intel_after", WEIGHTS["intel_after_gained"], f"{summary} in the {a['window_s']:.0f} s after"
     return "intel_after", 0, f"none in the {a['window_s']:.0f} s after"
