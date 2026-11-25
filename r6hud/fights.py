@@ -234,6 +234,11 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "drone_s_before": round(_duration(info_rows, rows), 1),
         "drone_rooms_before": "|".join(drone_rooms),
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,
+        # the footage shows this round from its start (prep, or the action phase's first
+        # seconds): otherwise "no drone this round" can't be known (a clip, a late start)
+        "round_from_start": any(r.get("phase") == "prep" or (r.get("clock_s") or 0) >= 170 for r in rnd_rows),
+        # how much of the round before the fight the footage shows
+        "seen_before_s": round(start - rnd_rows[0]["video_s"], 1) if rnd_rows else None,
         "spots_before": len(spots),
         "cleared_before": len(cleared),
         "unique_used_info_window": sum(e["event"] == "unique_gadget_used" for e in gadget_uses),

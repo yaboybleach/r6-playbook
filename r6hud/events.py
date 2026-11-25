@@ -43,6 +43,26 @@ def _clock(r):
     return r["clock_s"] if r.get("clock_s") is not None else r.get("clock_est")
 
 
+def apply_versus(rows: list[dict]) -> None:
+    """The "N VS M" banner shown after each death has the exact counts (your team first).
+    Deaths only go one way in a round, so a banner reading caps the roster-based counts from
+    then on (the enemy roster's dead marks can lag: 3 of 18 times on the Bank match)."""
+    import re
+    rnd, cap = None, None
+    for i, r in enumerate(rows):
+        if r.get("round") != rnd:
+            rnd, cap = r.get("round"), None
+        m = re.fullmatch(r"([0-5])v([0-5])", r.get("versus") or "")
+        if m and i + 1 < len(rows) and rows[i + 1].get("versus") == r["versus"]:   # read twice: trusted
+            n, k = int(m.group(1)), int(m.group(2))
+            cap = (min(n, cap[0]), min(k, cap[1])) if cap else (n, k)
+        if cap:
+            if r.get("team_alive") is not None or r.get("team_roster"):
+                r["team_alive"] = min(cap[0], r.get("team_alive") if r.get("team_alive") is not None else 5)
+            if r.get("enemies_alive") is not None:
+                r["enemies_alive"] = min(cap[1], r["enemies_alive"])
+
+
 HEALTH_CONFIRM_S = 2.0   # a lower health reading is confirmed by the next reading within this
 
 
@@ -245,6 +265,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         r["team_alive"] = None if last is None else 5 - len(dead)
         if last is not None:
             prev_alive = r["team_alive"]
+
+    apply_versus(rows)
 
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}

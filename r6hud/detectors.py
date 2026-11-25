@@ -43,6 +43,36 @@ def read_clock_ocr(frame, layout: Layout) -> int | None:
     return int(m.group(1)) * 60 + int(m.group(2))
 
 
+VERSUS_BOX = (0.40, 0.20, 0.60, 0.33)     # x0, y0, x1, y1: the "4 VS 3" banner after a death
+
+
+def versus_present(frame) -> bool:
+    """The big white "N VS M" banner is on screen (cheap: a share of bright pixels)."""
+    h, w = frame.shape[:2]
+    x0, y0, x1, y1 = VERSUS_BOX
+    g = cv2.cvtColor(frame[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)], cv2.COLOR_BGR2GRAY)
+    if not g.size:
+        return False
+    # bright strokes with a dark edge (text, not sky or a lamp), centred like the banner
+    edge = g.astype(int) - cv2.erode(g, np.ones((3, 3), np.uint8)).astype(int) > 60
+    txt = (g > 225) & edge
+    share = txt.mean()
+    if not 0.004 < share < 0.08:
+        return False
+    ys, xs = np.nonzero(txt)
+    return bool(0.35 < xs.mean() / g.shape[1] < 0.65 and (ys.max() - ys.min()) < 0.8 * g.shape[0])
+
+
+def read_versus(frame) -> str:
+    """'4v3' from the banner shown after each death (your team first), or ''. Exact counts,
+    unlike the rosters, whose dead marks can lag."""
+    h, w = frame.shape[:2]
+    x0, y0, x1, y1 = VERSUS_BOX
+    t = ocr(prep(frame[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)], 2, 200), 7).upper()
+    m = re.search(r"(?<!\d)([0-5])\s*V\s*[S5]\s*([0-5])(?!\d)", t)
+    return f"{m.group(1)}v{m.group(2)}" if m else ""
+
+
 def read_round_label(frame, layout: Layout) -> str:
     """'ROUND 7', 'MATCH POINT', ... (upper-cased), or ''."""
     t = ocr(prep(_roi(frame, layout, "round_label"), 3), 7)
@@ -199,7 +229,7 @@ def read_popups(frame, layout: Layout) -> list[str]:
             continue
         if "assist" in line:
             label = "Assist"
-        elif KILL_LINE.fullmatch(line) or re.search(r"kill", line):
+        elif KILL_LINE.fullmatch(line) or re.search(r"kill", line):
             label = "Kill"
         else:
             label = next((lab for lab, toks in POPUP_TOKENS if lab not in ("Kill", "Assist")

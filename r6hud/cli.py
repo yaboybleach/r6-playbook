@@ -93,7 +93,7 @@ def refine_fights(a, rows, layout, use_ocr, hud_model=None):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "team_roster", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
+RAW_STR = ("enemies", "team_roster", "versus", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
            "killfeed",
            "icon_upper", "icon_lower", "team")
 
@@ -258,6 +258,11 @@ def cmd_analyze(a):
             print(f"health re-read on {n} in-game frames without it: {got} read (red after damage)")
             meta["health_red_read"] = True
             meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        if rows and rows[0].get("versus") is None:          # scans from before the "N VS M" banner
+            todo = [r for r in rows if r.get("clock_s") is not None]
+            n = fill_column(a.video, todo, "versus",
+                            lambda f: d.read_versus(f) if d.versus_present(f) else "")
+            print(f'"N VS M" banner checked on {n} frames: {sum(bool(r.get("versus")) for r in todo)} read')
         if rows and rows[0].get("team_roster") is None:     # scans from before the team roster
             n = fill_column(a.video, rows, "team_roster", lambda f: d.read_roster(f, layout, "own"))
             print(f"own team roster read on {n} frames")

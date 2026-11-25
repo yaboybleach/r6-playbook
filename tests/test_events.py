@@ -191,3 +191,12 @@ def test_quick_damage_with_single_readings_counts():
     rr = [{"video_s": t, "health": h, "health_stable": 100} for t, h in [(0.0, 100), (0.25, 12), (0.5, 100), (0.75, 100)]]
     confirm_health_drops(rr)
     assert [r["health_stable"] for r in rr] == [100, 100, 100, 100]
+
+
+def test_the_versus_banner_caps_the_counts():
+    from r6hud.events import apply_versus
+    rows = [{"video_s": i, "round": 1, "enemies_alive": 5, "team_alive": 5, "team_roster": "KKKKK", "versus": v}
+            for i, v in enumerate(["", "4v3", "4v3", "", "", "4v3x", ""])]
+    apply_versus(rows)
+    assert [r["enemies_alive"] for r in rows] == [5, 3, 3, 3, 3, 3, 3]
+    assert [r["team_alive"] for r in rows] == [5, 4, 4, 4, 4, 4, 4]

@@ -61,6 +61,23 @@ class FrameReader:
         self._label_text = d.read_round_label(frame, self.layout) if m.mean() > 0.01 else ""
         return self._label_text
 
+    def versus(self, frame) -> str:
+        """The "N VS M" banner: OCR'd only while it's on screen and its pixels changed."""
+        if not d.versus_present(frame):
+            self._versus_mask = None
+            return ""
+        m = _white(frame[int(d.VERSUS_BOX[1] * frame.shape[0]):int(d.VERSUS_BOX[3] * frame.shape[0]),
+                         int(d.VERSUS_BOX[0] * frame.shape[1]):int(d.VERSUS_BOX[2] * frame.shape[1])])
+        prev = getattr(self, "_versus_mask", None)
+        if prev is not None and prev.shape == m.shape:
+            union = (m | prev).sum()
+            if union and (m & prev).sum() / union >= 0.85:
+                return self._versus_text
+        self._versus_mask = m
+        self.ocr_calls += 1
+        self._versus_text = d.read_versus(frame)
+        return self._versus_text
+
     def death(self, frame) -> str:
         if _white(self._roi(frame, "death")).mean() < 0.03:
             return ""
@@ -95,6 +112,7 @@ class FrameReader:
                      **self.ammo(frame))
         if self.use_ocr:
             r["round_label"] = self.round_label(frame) if r.get("clock_s") is not None else ""
+            r["versus"] = self.versus(frame) if r.get("clock_s") is not None else ""
             r.update(callout_raw=self.callout(frame), death=self.death(frame))
             if self.hud_model is None:
                 r["popups"] = "|".join(self.popups(frame))

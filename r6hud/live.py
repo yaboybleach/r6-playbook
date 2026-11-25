@@ -342,6 +342,8 @@ def view_state(m: dict) -> dict:
            "operator": f"{lo.name}" + (f" ({lo.gadget})" if lo and lo.gadget else "") if lo else None,
            "health": last.get("health_stable"), "ammo": last.get("ammo_1_stable"),
            "room": last.get("room_stable") or None, "on_drone": bool(last.get("drone_view")),
+           "numbers": (f"{last['team_alive']}v{last['enemies_alive']}"
+                       if last.get("team_alive") is not None and last.get("enemies_alive") is not None else None),
            "enemies": last.get("enemies_stable")}
     recent = [{"round": e.get("round"), "clock": _mmss(e.get("clock_s")), "text": _event_text(e)}
               for e in events if e["event"] in SHOWN_EVENTS][-RECENT:][::-1]
@@ -400,7 +402,7 @@ document.getElementById("st").innerHTML=`<span class="dot ${st.phase=="live"?"li
  (st.report?` · <a href="/report" target="_blank">report</a>`:"");
 const t=(v,k)=>`<div class="card tile"><div class="v">${v??"–"}</div><div class="k">${k}</div></div>`;
 document.getElementById("now").innerHTML=t(P(s.match_total),"match score")+t(n.round?`R${n.round}`:"–",E(n.side||"round"))+
- t(E(n.clock),E(n.phase||"clock"))+t(n.health,"health")+t(n.ammo,"ammo")+t(E(n.on_drone?"on drone":n.room),"room")+
+ t(E(n.clock),E(n.phase||"clock"))+t(E(n.numbers),"you v them")+t(n.health,"health")+t(n.ammo,"ammo")+t(E(n.on_drone?"on drone":n.room),"room")+
  t(E(n.operator),E(n.map||"operator"));
 document.getElementById("err").textContent=s.error||"";
 document.getElementById("plays").innerHTML=(s.plays||[]).map(p=>`<div class="row"><span class="c">${E(p.clock)}</span><div>

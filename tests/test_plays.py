@@ -174,3 +174,12 @@ def test_reload_discipline():
     assert checks_of(initiated="player", ammo_before=5, mag_size=31, reloaded_before=False)["reload"] == \
         (-1, "started the fight with 5 of 31 rounds")
     assert "reload" not in checks_of(initiated="enemy", ammo_before=5, mag_size=31)
+
+
+def test_no_drone_isnt_judged_when_the_round_start_isnt_in_the_footage():
+    c = checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=False, seen_before_s=6.0)
+    assert c["info"] == (0, "n/a: the footage starts 6 s before the fight (droning before it can't be seen)")
+    # clip 4: the whole 15 s before the fight is in the clip, and no drone in it
+    c = checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=False, seen_before_s=17.0)
+    assert c["info"] == (-2, "entered 1F Kitchen with no info (no drone in the footage before it)")
+    assert checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=True)["info"][0] == -2

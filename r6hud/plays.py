@@ -261,7 +261,13 @@ def intel_before(p: Play) -> Check:
     if f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
         return c, 0, "n/a: no drones left"
     ago = f.get("last_drone_ago_s")
-    last = f"last drone {ago:.0f} s earlier" if ago is not None else "no drone this round"
+    seen = f.get("seen_before_s")
+    if f.get("round_from_start") is False and seen is not None and seen < 15:
+        return c, 0, f"n/a: the footage starts {seen:.0f} s before the fight (droning before it can't be seen)"
+    if ago is not None:
+        last = f"last drone {ago:.0f} s earlier"
+    else:
+        last = "no drone this round" if f.get("round_from_start") is not False else "no drone in the footage before it"
     return c, WEIGHTS["info_none"], f"entered {f['room'] or 'the room'} with no info ({last})"
 
 
