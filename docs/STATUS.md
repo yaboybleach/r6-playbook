@@ -69,8 +69,11 @@ All 11 review clips score in the same direction as your verdicts
 
 ## Not done or known limits
 
-- **Kill feed:** read, but not used. Its counts didn't match the game. v3 (sides taken from
-  the rosters) is training.
+- **Kill feed:** read, but not used. Exactly right about 55% of the time a few seconds after
+  a death. When it has the right number of entries, the sides are right 97% of the time, so the
+  problem is entries being missed or detected twice, not wrong sides. v3 (sides from the
+  rosters) wasn't better and lost the planted-defuser detection, so v2 stays in use. Counts
+  come from the rosters instead.
 - **Enemy roster:** its dead marks sometimes lag. The banner corrects them when it's read
   (3 of 16 deaths).
 - **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
