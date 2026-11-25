@@ -22,6 +22,9 @@ enforced in code by `r6hud/guard.py`.
   round), gadget counters, room name, drone or camera view, pop-ups, death card, the planted
   defuser.
 - **Both rosters:** enemies known or dead; your team's dead teammates; the "N VS M" banner.
+- **Enemy operators:** from the enemy roster icons, voted per round. Reads that are an
+  operator of your own side are dropped. Shown in the report ("Enemies seen") and on the live
+  page.
 - **Lineup screen:** your operator and gadget, your team, the bomb site on defense.
 - **Round labels:** "ROUND N" and MATCH POINT.
 - **Motion:** still, turning or moving, from optical flow.
@@ -65,7 +68,9 @@ All 11 review clips score in the same direction as your verdicts
   and where they differ on pop-ups the model is usually the one that's right.
 - **Health:** reading red digits recovered 412 readings, and damage events went from 23 to 56.
 - **Map guess:** right on every recording from its last third alone (as a mid-match live start).
-- **Tests:** 231 passing.
+- **Enemy operators:** on the Bank match every round's picks are on the right side. One misread
+  was seen in a single frame (Smoke as Mute), and the vote outweighs it.
+- **Tests:** 233 passing.
 
 ## Not done or known limits
 
@@ -80,6 +85,9 @@ All 11 review clips score in the same direction as your verdicts
   ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
 - **Player detection** (recordings only): not started. Needs labelled data too.
 - **Live:** motion (holding too long) and voice callouts aren't live yet.
+- **Depth baseline 2 (93 fights):** "died after looking at nearer things" held up on new
+  fights, though it's weak. "Caught with fewer angles in view" faded
+  (docs/scene_baseline_results.md).
 - **Rules that need the scene model:** pre-aim and crosshair placement, cover, and
   "known enemy location ignored".
 - **Data:** only the 7 Nov 21 recordings, 1 export, the Nov 25 Bank match and 11 clips.
