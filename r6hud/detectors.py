@@ -199,6 +199,18 @@ def read_popups(frame, layout: Layout) -> list[str]:
 
 
 # ---- image-only readers (no OCR) -------------------------------------------------------
+PLANT_RED = 0.55     # share of the clock box that's saturated red once the defuser is down
+
+
+def is_planted(frame, layout: Layout) -> bool:
+    """The defuser is planted: the round clock box turns solid red with the site letter in a
+    diamond (checked on the team's footage, 2026-11-25)."""
+    hsv = cv2.cvtColor(_roi(frame, layout, "clock"), cv2.COLOR_BGR2HSV)
+    if hsv.size == 0:
+        return False
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    red = ((h < 8) | (h > 172)) & (s > 70) & (v > 90)
+    return bool(red.mean() > PLANT_RED)
 def is_drone_view(frame, layout: Layout) -> bool:
     """Drone/camera view: the selector bar with a Q keycap (white outline) at 7-15% of its
     width and an E keycap at 87-95%, separated by dark bar on both sides of the centre dots.

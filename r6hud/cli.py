@@ -20,7 +20,7 @@ from .audio import load_callouts
 from .fights import find_fights
 from .operators import loadout
 from .plays import STAGES
-from .detectors import is_lion_scan
+from .detectors import is_lion_scan, is_planted
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
 from .report import write_report
@@ -88,7 +88,7 @@ def refine_fights(a, rows, layout, use_ocr):
           f"in {time.time() - t0:.1f}s")
 
 
-RAW_INT = ("drone_view", "drone_lost", "lion_scan", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
+RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
 RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective",
            "icon_upper", "icon_lower", "team")
 
@@ -207,6 +207,12 @@ def cmd_analyze(a):
         layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
         print(f"drone views destroyed while watched: {mark_drone_losses(a.video, rows, layout)}")
         n = fill_column(a.video, rows, "lion_scan", lambda f: int(is_lion_scan(f, layout)))
+        if rows and rows[0].get("planted") is None:     # scans from before the plant reader
+            todo = [r for r in rows if r.get("clock_s") is None and r.get("phase") != "prep"]
+            for r in rows:
+                r["planted"] = 0 if r.get("clock_s") is not None else None
+            fill_column(a.video, todo, "planted", lambda f: int(is_planted(f, layout)))
+            print(f"defuser checked on {len(todo)} frames without a clock")
         if n:
             print(f"Lion scan icon read on {n} frames")
         if rows and not any(r.get("map_name") for r in rows):   # e.g. a short name the scan skipped

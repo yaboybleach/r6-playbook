@@ -133,3 +133,16 @@ def test_reloading_early_shows_the_chambered_round():
     # down to 1 with no reload after: left alone
     rr = [{"video_s": t, "ammo_1": v} for t, v in [(0.0, 20), (0.25, 1), (9.0, 1)]]
     assert chambered_reloads(rr, "ammo_1") == 0
+
+
+def test_the_plant_is_an_event_and_times_later_fights():
+    from r6hud.fights import _after_plant
+    rows = [{"video_s": t * 0.5, "clock_s": 60 - int(t * 0.5), "enemies": "KKKKK", "drone_view": 0, "callout": "",
+             "health": 100, "row_upper": 2, "row_lower": 1, "death": "", "popups": "", "planted": 0} for t in range(20)]
+    rows += [{"video_s": 10 + t * 0.5, "clock_s": None, "enemies": "KKKKK", "drone_view": 0, "callout": "",
+              "health": 100, "row_upper": 2, "row_lower": 1, "death": "", "popups": "", "planted": 1} for t in range(20)]
+    rows, events = build(rows, "attack")
+    plants = [e for e in events if e["event"] == "plant"]
+    assert len(plants) == 1 and plants[0]["video_s"] == 10.0
+    rr = [r for r in rows if r["round"] == rows[-1]["round"]]
+    assert _after_plant(rr, 16.0, {"clock_s": None}) == 6

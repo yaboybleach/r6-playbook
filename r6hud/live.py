@@ -32,7 +32,7 @@ CALIB_FRAMES = 12        # frames looked at to recognise the HUD layout (a slidi
 LAST_LAYOUT = Path("out/live/layout.txt")   # the layout found last time: tried first next time
 SAVE_S = 60.0            # write the frames so far this often (a crash loses at most this much)
 RECENT = 14              # events shown on the page
-SHOWN_EVENTS = {"damage", "death", "popup", "enemy_down", "enemy_known", "secondary_gadget_used",
+SHOWN_EVENTS = {"damage", "death", "popup", "enemy_down", "enemy_known", "secondary_gadget_used", "plant",
                 "unique_gadget_used", "drone_thrown", "drone_lost", "lion_scan", "callout"}
 
 
@@ -294,7 +294,7 @@ def _event_text(e: dict) -> str:
             "popup": d, "enemy_down": "enemy down", "enemy_known": f"enemy identified ({d})",
             "secondary_gadget_used": f"secondary gadget used ({d})", "unique_gadget_used": f"unique gadget used ({d})",
             "drone_thrown": "drone out", "drone_lost": "your drone was destroyed", "lion_scan": "Lion scan",
-            "callout": f"callout: {e.get('text') or e.get('value') or d}"}.get(k, f"{k} {d}".strip())
+            "callout": f"callout: {e.get('text') or e.get('value') or d}", "plant": "defuser planted"}.get(k, f"{k} {d}".strip())
 
 
 def view_state(m: dict) -> dict:

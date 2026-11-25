@@ -204,6 +204,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     last_pop: dict[str, float] = {}
     kill_stack = 0
+    planted_rounds: set = set()
+    prev_planted = None
     rnd, drone_room, last_scan = None, "", -1e9
     for r in rows:
         if r["drone_view"] and r.get("callout"):
@@ -223,6 +225,12 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
                 ev(r, "lion_scan", "teammate" if r.get("side") == "attack" else
                    "enemy" if r.get("side") == "defense" else "")
             last_scan = r["video_s"]
+        # the defuser went down: the clock box turned red (once a round; needs two frames so a
+        # red flash can't fake it)
+        if r.get("planted") and prev_planted and r.get("round") not in planted_rounds:
+            planted_rounds.add(r.get("round"))
+            ev(prev_planted, "plant", "")
+        prev_planted = r if r.get("planted") else None
         # the drone being watched was destroyed: an enemy is near it (attack only; the
         # defender camera switcher looks different)
         if r.get("drone_lost") and r.get("side") == "attack":

@@ -25,10 +25,12 @@ def main(argv=None):
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--name", default="hud")
+    ap.add_argument("--workers", type=int, default=2,
+                    help="data loading processes (each loads PyTorch: on Windows 4 can exhaust committed memory)")
     a = ap.parse_args(argv)
     from ultralytics import YOLO
     model = YOLO(a.model)
-    model.train(data=a.data, epochs=a.epochs, imgsz=a.imgsz, batch=a.batch, device=0, workers=4,
+    model.train(data=a.data, epochs=a.epochs, imgsz=a.imgsz, batch=a.batch, device=0, workers=a.workers,
                 project=str(ROOT / "runs"), name=a.name, exist_ok=True, patience=15,
                 fliplr=0.0, flipud=0.0, mosaic=0.5, scale=0.25, translate=0.05, degrees=0.0, plots=True)
     best = ROOT / "runs" / a.name / "weights" / "best.pt"

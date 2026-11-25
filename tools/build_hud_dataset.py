@@ -11,7 +11,11 @@ sample of frames is saved with YOLO labels:
   death_card   the "KILLED BY" card
   drone_bar    the drone/camera selector bar (Q ... E) at the bottom
   enemy_unknown / enemy_known / enemy_dead   the five enemy roster slots
-Frames with nothing are kept too (negatives), so the model learns what isn't there.
+  defuser_planted   the clock box turned red with the site letter (after a plant)
+  kf_enemy_died / kf_ally_died   kill feed entries, by the colour of the victim's name plate
+Frames with nothing are kept too (negatives), so the model learns what isn't there. A frame
+with something that can't be labelled cleanly (pop-ups that don't pair up, an unreadable kill
+feed row) is left out.
 The recording of the last folder given (default: the demo export) goes to 'val' only: the
 model is checked on a video it never saw.
 """
@@ -28,11 +32,15 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hud_labels import defuser_box, killfeed_entries  # noqa: E402
 from r6hud.layout import crop, load_layout  # noqa: E402
 
 CLASSES = ["popup_kill", "popup_headshot", "popup_assist", "popup_enemy_identified", "popup_reinforced",
            "popup_camera_destroyed", "popup_drone_destroyed", "popup_gadget_destroyed", "popup_other",
-           "death_card", "drone_bar", "enemy_unknown", "enemy_known", "enemy_dead"]
+           "death_card", "drone_bar", "enemy_unknown", "enemy_known", "enemy_dead",
+           # v2 (2026-11-25): the planted defuser and kill feed entries (tools/hud_labels.py)
+           "defuser_planted", "kf_enemy_died", "kf_ally_died"]
 POPUP_CLASS = {"Kill": "popup_kill", "Head Shot": "popup_headshot", "Assist": "popup_assist",
                "Enemy Identified": "popup_enemy_identified", "Reinforced": "popup_reinforced",
                "Camera Destroyed": "popup_camera_destroyed", "Drone Destroyed": "popup_drone_destroyed",
@@ -115,8 +123,17 @@ def frame_labels(frame, layout, row) -> list[tuple] | None:
         out.append(("death_card", *layout.box("death", w, h)))
     if row.get("drone_view") == "1":
         out.append(("drone_bar", *layout.box("drone_keys", w, h)))
+    planted = defuser_box(frame, layout)
+    if planted:
+        out.append(("defuser_planted", *planted))
+    in_game = bool(row.get("clock_s") or planted or row.get("health"))
+    if in_game:                         # menus and loading screens have no kill feed
+        feed = killfeed_entries(frame)
+        if feed is None:
+            return None                 # a kill feed row that couldn't be read cleanly
+        out += feed
     enemies = row.get("enemies") or ""
-    if len(enemies) == 5 and row.get("clock_s"):
+    if len(enemies) == 5 and (row.get("clock_s") or planted):
         for s, b in zip(enemies, layout.slots("enemy", w, h)):
             if s in SLOT_CLASS:
                 out.append((SLOT_CLASS[s], *b))
@@ -127,6 +144,29 @@ def yolo_line(c, x0, y0, x1, y1, w, h) -> str:
     x0, x1 = max(0, x0), min(w, x1)
     y0, y1 = max(0, y0), min(h, y1)
     return f"{CLASSES.index(c)} {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f}"
+
+
+def event_rows(rows, events_csv, rng, n):
+    """Frames just after deaths (kill feed entries show for ~6 s) and while the clock is gone in
+    the action phase (a planted defuser), up to n."""
+    import bisect
+    if not Path(events_csv).exists():
+        return []
+    deaths = [float(e["video_s"]) for e in csv.DictReader(open(events_csv, encoding="utf-8"))
+              if e["event"] in ("enemy_down", "death")]
+    want = sorted({round(t + d, 1) for t in deaths for d in (0.7, 2.0, 3.5)})
+    by_t = sorted(rows, key=lambda r: float(r["video_s"]))
+    ts = [float(r["video_s"]) for r in by_t]
+    out = []
+    for t in want:
+        i = bisect.bisect_left(ts, t)
+        if i < len(by_t) and abs(ts[i] - t) < 0.6:
+            out.append(by_t[i])
+    no_clock = [r for r in rows if r.get("phase") == "action" and not r.get("clock_s") and r.get("health")]
+    rng.shuffle(no_clock)
+    out += no_clock[:n // 3]
+    rng.shuffle(out)
+    return out[:n]
 
 
 def pick(rows, n, rng):
@@ -182,6 +222,9 @@ def main(argv=None):
         split = "val" if folder == a.folders[-1] else "train"
         rows = list(csv.DictReader(open(frames_csv, encoding="utf-8")))
         sample = pick(rows, a.per_video, rng)
+        extra = event_rows(rows, str(frames_csv)[:-len("_frames.csv")] + "_events.csv", rng, a.per_video // 2)
+        seen = {r["video_s"] for r in sample}
+        sample = sorted(sample + [r for r in extra if r["video_s"] not in seen], key=lambda r: float(r["video_s"]))
         cap = cv2.VideoCapture(video)
         fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         pos = 0
@@ -214,7 +257,7 @@ def main(argv=None):
     (out / "hud.yaml").write_text(
         f"path: {out.resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames:\n"
         + "".join(f"  {i}: {c}\n" for i, c in enumerate(CLASSES)), encoding="utf-8")
-    print(f"images: {totals}; skipped (pop-up lines didn't pair up): {skipped}")
+    print(f"images: {totals}; skipped (unclean pop-ups or kill feed): {skipped}")
     print("labels: " + ", ".join(f"{c} {n}" for c, n in counts.items()))
 
 

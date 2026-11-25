@@ -49,6 +49,9 @@ def _after_plant(rnd_rows: list[dict], start: float, r0: dict) -> int | None:
     mid-action and doesn't come back. None when the clock is there or comes back later."""
     if r0.get("clock_s") is not None or r0.get("clock_est") is not None:
         return None
+    seen = [r["video_s"] for r in rnd_rows if r.get("planted") and r["video_s"] <= start]
+    if seen:                    # the defuser icon itself (scans since 2026-11-25)
+        return round(start - seen[0])
     action = [r for r in rnd_rows if r.get("phase") == "action" and r.get("clock_s") is not None]
     before = [r for r in action if r["video_s"] < start]
     if not before or any(r["video_s"] > start for r in action):

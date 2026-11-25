@@ -66,7 +66,8 @@ class FrameReader:
         r = {"enemies": d.read_roster(frame, lay, "enemy"),
              "drone_view": int(d.is_drone_view(frame, lay)),
              "drone_lost": int(d.is_drone_lost(frame, lay)),
-             "lion_scan": int(d.is_lion_scan(frame, lay))}
+             "lion_scan": int(d.is_lion_scan(frame, lay)),
+             "planted": int(d.is_planted(frame, lay))}
         if self.use_ocr or load_templates("clock"):  # with templates these need no OCR
             r.update(clock_s=d.read_clock(frame, lay),
                      unique=d.read_counter(frame, lay, "unique"),
