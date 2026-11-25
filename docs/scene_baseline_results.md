@@ -52,10 +52,30 @@ The same pattern holds on both sides:
   That needs the player detector. Nor can it say what an edge *is* (doorway, hole, shield);
   that needs the labelled model (steps 3–5).
 
+## Re-run with more data (baseline 2)
+
+93 fights: the same recordings re-analysed with the newer readers (red health digits, the
+roster team counts), plus the Nov 25 Bank match. Per-fight numbers are in
+`out/scene/baseline2_fights.csv`, and the tables are in `out/scene/baseline2_report.md`.
+
+| Signal | First run (74) | Baseline 2, same fights (66) | Baseline 2, new fights only (27) | All 93 |
+|---|---|---|---|---|
+| Caught: angles in view | **0.32** | 0.42 | 0.48 | 0.44 |
+| Caught: angles near the crosshair | **0.33** | 0.42 | 0.52 | 0.44 |
+| Died: how far the view centre is | **0.33** | **0.35** | **0.23** | **0.32** |
+| Died: near cover share | 0.62 | 0.59 | 0.67 | 0.59 |
+
+- **"Caught goes with fewer angles" did not hold up.** With better health reading, a
+  different set of fights counts as "caught", and the effect mostly went away. Don't build on
+  it.
+- **"Deaths go with looking at nearer things" held.** It shows up in the old fights and the
+  new ones separately, which is the first sign it isn't chance. It is still weak (AUC 0.32,
+  or 0.68 the other way round). It isn't a rule yet, but it's a feature worth giving the
+  labelled scene model and your verdicts.
+
 ## Next
 
-1. **More fights:** tonight's Bank match is being scanned, and every new recording adds
-   about 10.
+1. **More fights:** every new recording adds about 10. Baseline 2 has 93.
 2. **Your verdicts (step 0):** about 30 fights judged good or bad. They are the real test,
    because "died" and "caught" mix bad decisions with bad luck.
 3. **A per-fight check worth trying now:** "angles you weren't looking at", meaning edges
