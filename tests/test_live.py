@@ -41,3 +41,18 @@ def test_the_page_serves_the_state(tmp_path):
         srv.shutdown()
     assert state["now"]["side"] == "attack" and state["status"]["source"] == "test"
     assert "r6hud live" in page
+
+
+def test_menus_before_the_hud_dont_stop_the_session(tmp_path, monkeypatch):
+    import numpy as np
+    from r6hud import live
+    monkeypatch.setattr(live, "LAST_LAYOUT", tmp_path / "layout.txt")
+    menu = np.full((720, 1280, 3), 40, np.uint8)            # no HUD: fits no layout
+
+    class Menus(_Src):
+        def __iter__(self):
+            return iter([(i * 0.5, menu) for i in range(30)])
+    session = LiveSession(Menus(), out=str(tmp_path / "t"), log=lambda *_: None)
+    session.run()
+    assert session.layout is None and "error" not in session.state
+    assert session.state["status"]["phase"] in ("waiting for the in-game HUD", "finished")

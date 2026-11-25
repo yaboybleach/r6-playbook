@@ -28,6 +28,8 @@ import cv2
 import numpy as np
 
 ANALYZE_S = 5.0          # re-analyse the match this often
+CALIB_FRAMES = 12        # frames looked at to recognise the HUD layout (a sliding window)
+LAST_LAYOUT = Path("out/live/layout.txt")   # the layout found last time: tried first next time
 SAVE_S = 60.0            # write the frames so far this often (a crash loses at most this much)
 RECENT = 14              # events shown on the page
 SHOWN_EVENTS = {"damage", "death", "popup", "enemy_down", "enemy_known", "secondary_gadget_used",
@@ -114,6 +116,15 @@ class ReplaySource:
             cap.release()
 
 
+def _last_layout():
+    from .layout import available_layouts, load_layout
+    try:
+        name = LAST_LAYOUT.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return load_layout(name) if name in available_layouts() else None
+
+
 # ---- the session ------------------------------------------------------------------------------
 
 class LiveSession:
@@ -155,30 +166,53 @@ class LiveSession:
                     last_save = time.time()
         except KeyboardInterrupt:
             pass
+        except Exception as e:          # say so: a silent death leaves the page waiting forever
+            import traceback
+            traceback.print_exc()
+            with self.lock:
+                self.state["error"] = f"reading stopped: {type(e).__name__}: {e}"
         finally:
             self.stop.set()
             self.finish()
 
     def _calibrate(self, calib):
-        """The HUD layout: given, or detected from the first frames that show a HUD."""
-        from .calibrate import detect_layout
+        """The HUD layout: given (--layout); else the one found last time, as soon as a frame
+        fits it; else detected from the last CALIB_FRAMES frames once the in-game HUD shows
+        (menus, loading screens and the lineup fit no layout: keep waiting)."""
+        from .calibrate import detect_layout, frame_fits
+        from .layout import load_layout
         from .reader import FrameReader
         if self.layout is None:
-            if len(calib) < 12:
-                self._set_status("finding the HUD layout")
+            del calib[:-CALIB_FRAMES]
+            t, frame = calib[-1]
+            last = _last_layout()
+            if last is not None and frame_fits(frame, last):
+                self.layout = last
+                self.log(f"layout: {last.name} (as last time)")
+            elif len(calib) < CALIB_FRAMES:
+                self._set_status("waiting for the in-game HUD")
                 return None
-            layout, scores = detect_layout(calib[-12:])
-            if max(scores.values(), default=0) <= 0:
-                self._set_status("no HUD on screen yet")
-                calib.clear()
-                return None
-            self.layout = layout
-            self.log(f"layout: {layout.name} ({', '.join(f'{k}={v:g}' for k, v in scores.items())})")
+            else:
+                try:
+                    layout, scores = detect_layout(calib)
+                except RuntimeError:            # nothing fits yet: menus, loading, lineup
+                    self._set_status("waiting for the in-game HUD")
+                    return None
+                self.layout = layout
+                self.log(f"layout: {layout.name} ({', '.join(f'{k}={v:g}' for k, v in scores.items())})")
+            try:
+                LAST_LAYOUT.parent.mkdir(parents=True, exist_ok=True)
+                LAST_LAYOUT.write_text(self.layout.name, encoding="utf-8")
+            except OSError:
+                pass
+            self._set_status("live")
         return FrameReader(self.layout, self.use_ocr)
 
     def _set_status(self, phase):
         with self.lock:
-            self.state.setdefault("status", {})["phase"] = phase
+            st = self.state.setdefault("status", {})
+            st["phase"] = phase
+            st["frames_seen"] = st.get("frames_seen", 0) + 1
 
     # analysing ---------------------------------------------------------------------------------
     def _analyse_loop(self):
@@ -199,6 +233,8 @@ class LiveSession:
             st = {"error": f"{type(e).__name__}: {e}"}
         st["status"] = self._status(time.perf_counter() - a)
         with self.lock:
+            if self.state.get("error", "").startswith("reading stopped"):
+                st["error"] = self.state["error"]
             self.state = st
 
     def _status(self, analyse_s: float) -> dict:
