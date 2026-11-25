@@ -135,6 +135,37 @@ class FrameReader:
         return r
 
 
+def read_chunk(job: tuple) -> list[dict]:
+    """One part of a parallel scan (scan --jobs): (video, fps, start, end, layout name,
+    use_ocr, use_hud_model) -> rows. Runs in its own process with its own reader state."""
+    from .layout import load_layout
+    from .priority import lower
+    from .source import VideoSource
+    video, fps, start, end, layout_name, use_ocr, use_model = job
+    lower("below_normal")
+    model = load_hud_model(lambda *_: None) if use_model else None
+    reader = FrameReader(load_layout(layout_name), use_ocr, model)
+    return [{"video_s": t, **reader.read(frame)} for t, frame in VideoSource(video, fps, start, end)]
+
+
+def scan_parallel(video: str, fps: float, start: float, end: float, layout_name: str, use_ocr: bool,
+                  use_model: bool, jobs: int) -> list[dict]:
+    """The scan split into `jobs` consecutive parts read at once (one process each; a 28-min
+    recording reads in a fraction of the time on a many-core CPU). Part boundaries sit on the
+    sampling grid, so the rows are the same frames a single pass would read."""
+    from concurrent.futures import ProcessPoolExecutor
+    step = 1.0 / fps
+    n_samples = int((end - start) / step) + 1
+    cuts = [start + round(k * n_samples / jobs) * step for k in range(jobs)] + [end + step]
+    parts = [(video, fps, round(a, 4), round(b - step / 2, 4), layout_name, use_ocr, use_model)
+             for a, b in zip(cuts, cuts[1:]) if b - step / 2 >= a]
+    with ProcessPoolExecutor(len(parts)) as pool:
+        chunks = list(pool.map(read_chunk, parts))
+    rows = [r for c in chunks for r in c]
+    rows.sort(key=lambda r: r["video_s"])
+    return rows
+
+
 def killfeed_code(entries: list[str]) -> str:
     """Kill feed entries top to bottom as letters: E an enemy died, A someone on your team
     (you included). '' when the feed is empty."""

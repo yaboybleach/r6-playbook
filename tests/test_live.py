@@ -67,3 +67,29 @@ def test_fights_are_read_faster():
     s = ScreenSource(2.0)
     s.boost(10.0)
     assert s.boost_until == 16.0
+
+
+def test_parallel_scan_parts_sit_on_the_sampling_grid(monkeypatch):
+    from r6hud import reader
+    seen = []
+
+    class FakePool:
+        def __init__(self, n):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def map(self, fn, parts):
+            seen.extend(parts)
+            return [[{"video_s": p[2]}] for p in parts]
+    import concurrent.futures
+    monkeypatch.setattr(concurrent.futures, "ProcessPoolExecutor", FakePool)
+    rows = reader.scan_parallel("v.mp4", 2.0, 0.0, 100.0, "3x2_stretched", True, False, 4)
+    starts = [p[2] for p in seen]
+    assert len(seen) == 4 and starts[0] == 0.0 and all(abs(s * 2 - round(s * 2)) < 1e-9 for s in starts)
+    assert all(seen[i][3] < seen[i + 1][2] for i in range(3))            # no overlap
+    assert [r["video_s"] for r in rows] == sorted(starts)

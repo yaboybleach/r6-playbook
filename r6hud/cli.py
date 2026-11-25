@@ -57,11 +57,18 @@ def cmd_scan(a):
     if model is not None:
         print("HUD model: pop-ups and kill feed read by the trained detector")
     reader, rows, t0 = FrameReader(layout, use_ocr, model), [], time.time()
-    for t, frame in src:
-        rows.append({"video_s": t, **reader.read(frame)})
+    if a.jobs > 1:
+        from .reader import scan_parallel
+        end = a.end if a.end is not None else src.duration
+        print(f"reading in {a.jobs} parallel parts")
+        rows = scan_parallel(a.video, a.fps, a.start, end, layout.name, use_ocr, model is not None, a.jobs)
+    else:
+        for t, frame in src:
+            rows.append({"video_s": t, **reader.read(frame)})
     lost = mark_drone_losses(a.video, rows, layout)
     dt = time.time() - t0
-    print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls, {lost} drone(s) destroyed while watched)")
+    ocr_txt = f"{reader.ocr_calls} OCR calls, " if a.jobs <= 1 else f"{a.jobs} parts, "
+    print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {ocr_txt}{lost} drone(s) destroyed while watched)")
     refine_fights(a, rows, layout, use_ocr, model)
     t0 = time.time()
     n = fill_motion(a.video, rows, layout)
@@ -394,6 +401,8 @@ def main(argv=None):
     s.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
     s.add_argument("--map", choices=available_maps(), help="map for room names (default: auto-detect)")
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
+    s.add_argument("--jobs", type=int, default=1,
+                   help="read the video in this many parallel parts (e.g. 4; each loads its own reader)")
     s.add_argument("--no-hud-model", action="store_true",
                    help="don't use the trained HUD detector for pop-ups and the kill feed (OCR pop-ups instead)")
     s.set_defaults(func=cmd_scan)
