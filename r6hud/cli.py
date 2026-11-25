@@ -17,7 +17,8 @@ from .callouts import available_maps, resolve_rows
 from .events import build
 from .fights import find_fights
 from .operators import loadout
-from .score import round_totals, score_defense, score_fights, score_holds, score_roster, score_utility
+from .plays import STAGES, build_plays
+from .score import round_totals, score_defense, score_holds, score_roster, score_utility
 from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
@@ -170,12 +171,13 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
         print(f"R{rnd} loadout: " + (f"{lo.name} ({lo.gadget or 'gadget ?'}, {src})" if lo else "unknown")
               + f"; team: {team}")
     fights = find_fights(rows, events)
-    score_fights(fights, loadouts)
+    plays = build_plays(rows, events, fights, loadouts)     # also scores each fight
     rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
     out = Path(out)
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
+    write_csv(out.with_name(out.name + "_plays.csv"), plays)
     utility = score_utility(events, fights, dict(rounds), loadouts)
     intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
              + score_holds(rows, events))
@@ -194,7 +196,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
                           items=sorted(intel + utility, key=lambda u: u["video_s"]), totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
-                          lineups=lineups)
+                          lineups=lineups, plays=plays)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -204,7 +206,9 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
               f"dmg={f['damage_taken']:<3} kills={f['kills']} drone15={f['drone_s_before']}s "
               f"spots={f['spots_before']} util10={f['utility_before'] or '-'}")
         if f["score"] is not None:
-            print(f"        score {f['score']:+d}: {f['reasons']}")
+            p = next(p for p in plays if p["fight"] == f["fight"])
+            stages = " ".join(f"{s}={p['score_' + s]:+d}" for s in STAGES if p["score_" + s] is not None)
+            print(f"        play {p['play']} score {f['score']:+d} ({stages}): {f['reasons']}")
     for u in sorted(intel + utility, key=lambda u: u["video_s"]):
         print(f"  R{u['round']} {u['score']:+d}: {u['reasons']}")
     print("round totals: " + ", ".join(

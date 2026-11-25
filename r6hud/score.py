@@ -1,4 +1,5 @@
-"""Score attack fights: was it a well-prepared play? (First pass; weights are a config.)
+"""Scoring weights and the round-level items. Fights are scored as plays in r6hud.plays
+(intel before, utility, the fight, intel after); the checks below are described here.
 
 Each check is met, missed, or doesn't apply (n/a), and every result carries a reason in plain
 words, so the report can say why. A player is never marked down for a tool they didn't have:
@@ -79,66 +80,9 @@ def _utility_available(f: dict, lo: Loadout | None) -> tuple[bool | None, str]:
 
 
 def score_fight(f: dict, lo: Loadout | None = None) -> dict:
-    checks: list[tuple[str, int, str]] = []   # (check, points, reason)
-    if f.get("side") not in ("attack", "defense") or f.get("outcome") not in GUNFIGHT:
-        return {"score": None, "checks": [], "reasons": f"not scored ({f.get('outcome', '?')})"}
-    if f["side"] == "defense":   # info/utility before a fight are attack checks
-        checks = _engagement(f) + _initiative(f) + _outcome(f)
-        return _total(checks)
-    rushed = f.get("clock") is not None and f["clock"] < LOW_CLOCK
-
-    # info
-    gadget_info = _info_gadgets_used(f, lo)
-    if not f.get("moved_in"):
-        checks.append(("info", 0, "n/a: holding a position, not entering"))
-    elif rushed:
-        checks.append(("info", 0, f"n/a: {f['clock']} s left"))
-    else:
-        rooms = [r for r in (f.get("drone_rooms_before") or "").split("|") if r]
-        spots = f.get("spots_before") or 0
-        cleared = f.get("cleared_before") or 0
-        lost = [r for r in (f.get("drone_lost_before") or "").split("|") if r]
-        if f["room"] and f["room"] in lost:
-            checks.append(("info", WEIGHTS["info_same_area"],
-                           f"drone destroyed in {f['room']} in the 15 s before: knew an enemy was there"))
-        elif f["room"] and f["room"] in rooms:
-            checks.append(("info", WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"))
-        elif rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
-            checks.append(("info", WEIGHTS["info_same_area"],
-                           f"droned the same floor ({', '.join(rooms)}) in the 15 s before"))
-        elif rooms or spots or cleared or lost or gadget_info:
-            what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
-                                           f"used {gadget_info}" if gadget_info else "",
-                                           f"drone destroyed ({', '.join(lost)})" if lost else "",
-                                           f"{spots} spot(s)" if spots else "",
-                                           f"cleared {cleared} camera(s)/drone(s)" if cleared else ""]))
-            checks.append(("info", WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"))
-        elif f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
-            checks.append(("info", 0, "n/a: no drones left"))
-        else:
-            ago = f.get("last_drone_ago_s")
-            last = f"last drone {ago:.0f} s earlier" if ago is not None else "no drone this round"
-            checks.append(("info", WEIGHTS["info_none"], f"entered {f['room'] or 'the room'} with no info ({last})"))
-
-    # utility
-    used = f.get("utility_before") or ""
-    avail, what = _utility_available(f, lo)
-    if rushed:
-        checks.append(("utility", 0, f"n/a: {f['clock']} s left"))
-    elif not f.get("moved_in") and not used:
-        # utility is for taking a fight, not for one that comes to you while holding
-        checks.append(("utility", 0, "n/a: holding a position, not entering"))
-    elif "secondary_gadget_used" in used or "unique_gadget_used" in used:
-        checks.append(("utility", WEIGHTS["utility_used"], f"used {_name_used(used, lo)} first"))
-    elif avail is None:
-        checks.append(("utility", 0, "n/a: no loadout given"))
-    elif not avail:
-        checks.append(("utility", 0, f"n/a: {what}"))
-    else:
-        checks.append(("utility", WEIGHTS["utility_missed"], f"{what} available, not used"))
-
-    checks += _engagement(f) + _initiative(f) + _outcome(f)
-    return _total(checks)
+    """A fight's checks (see r6hud.plays, where the rules live): {'score', 'checks', 'reasons', ...}."""
+    from .plays import score_fight as play_score
+    return play_score(f, lo)
 
 
 def _info_gadgets_used(f: dict, lo: Loadout | None) -> str:
@@ -164,41 +108,9 @@ def _name_used(used: str, lo: Loadout | None) -> str:
     return ", ".join(dict.fromkeys(names)) or "utility"
 
 
-def _engagement(f: dict) -> list[tuple[str, int, str]]:
-    out = []
-    n = f.get("clean_kills") or 0
-    if n:
-        out.append(("engagement", n * WEIGHTS["engagement_clean_kill"],
-                    f"{n} clean kill(s): no damage taken within 2 s"))
-    if f.get("died_unanswered") is True:
-        out.append(("engagement", WEIGHTS["engagement_unanswered_death"],
-                    "died without returning fire (no shots in the 2 s before)"))
-    elif f.get("died_unanswered") is None and f.get("outcome") in ("died", "traded"):
-        out.append(("engagement", 0, "unclear if fire was returned (ammo unreadable)"))
-    return out
-
-
-def _initiative(f: dict) -> list[tuple[str, int, str]]:
-    if f.get("initiated") == "player":
-        return [("initiative", WEIGHTS["initiative_player"], "shot first")]
-    if f.get("initiated") == "enemy":
-        return [("initiative", WEIGHTS["initiative_enemy"], "caught: took damage before firing")]
-    return [("initiative", 0, "unclear who shot first")]
-
-
-def _outcome(f: dict) -> list[tuple[str, int, str]]:
-    o = f["outcome"]
-    return [("outcome", WEIGHTS.get(f"outcome_{o}", 0), {"won": f"won ({f['kills']} kill(s))", "traded": "traded",
-                                                        "died": "died", "survived": "survived"}[o])]
-
-
-def _total(checks) -> dict:
-    return {"score": sum(p for _, p, _ in checks), "checks": checks,
-            "reasons": "; ".join(f"{c} {p:+d}: {r}" for c, p, r in checks)}
-
-
 def score_fights(fights: list[dict], loadouts: dict[int, Loadout] | None = None) -> None:
-    """Adds 'score' and 'reasons' to each fight. loadouts: round -> Loadout (optional)."""
+    """Adds 'score' and 'reasons' to each fight (no follow-up window: use plays.build_plays
+    for the full play). loadouts: round -> Loadout (optional)."""
     for f in fights:
         res = score_fight(f, (loadouts or {}).get(f["round"]))
         f["score"], f["reasons"] = res["score"], res["reasons"]

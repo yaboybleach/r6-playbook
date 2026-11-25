@@ -1,0 +1,76 @@
+"""Plays: a fight with its lead-up and follow-up, scored in stages by registered rules."""
+from r6hud import plays
+from r6hud.events import build
+from r6hud.fights import find_fights
+from r6hud.plays import RULES, Play, build_plays, rule, score_play, stage_of
+from tests.test_fights import attack_round, row
+
+
+def fight(**kw):
+    f = {"round": 1, "fight": 1, "side": "attack", "outcome": "won", "room": "1F Kitchen", "moved_in": True,
+         "clock": 120, "initiated": "player", "kills": 1, "drone_rooms_before": "1F Kitchen", "spots_before": 0,
+         "last_drone_ago_s": 5.0, "drones_left": 1, "utility_before": "", "secondary_left": 0,
+         "unique_left": 0, "start_s": 100.0, "end_s": 103.0}
+    f.update(kw)
+    return f
+
+
+def test_a_play_is_scored_stage_by_stage():
+    res = score_play(Play(fight=fight(), after={"window_s": 10, "drone_s": 4.0, "spots": 0, "summary": "droned 1F Bar (4 s)"}))
+    assert res["stages"] == {"intel_before": 2, "utility": 0, "fight": 2, "intel_after": 1}
+    assert [c[0] for c in res["checks"]] == ["intel_before", "utility", "fight", "fight", "intel_after"]
+    assert "intel_after +1: droned 1F Bar (4 s) in the 10 s after" in res["reasons"]
+    assert res["score"] == 5
+
+
+def test_intel_after_is_a_bonus_only_and_not_for_the_dead():
+    none = score_play(Play(fight=fight(), after={"window_s": 10, "summary": ""}))
+    assert none["stages"]["intel_after"] == 0
+    dead = score_play(Play(fight=fight(outcome="died", kills=0),
+                           after={"window_s": 10, "drone_s": 5.0, "spots": 2, "summary": "x"}))
+    assert "intel_after +0: n/a: died in the fight" in dead["reasons"]
+    d = score_play(Play(fight=fight(side="defense"), after={"window_s": 10, "spots": 2, "summary": "x"}))
+    assert "intel_after" not in d["stages"] and "intel_before" not in d["stages"]
+
+
+def test_plays_from_footage_rows():
+    rows, events = build(attack_round())
+    fights = find_fights(rows, events)
+    pl = build_plays(rows, events, fights)
+    assert len(pl) == 1 and pl[0]["play"] == 1 and pl[0]["fight"] == 1
+    p = pl[0]
+    assert p["start_s"] == p["fight_start_s"] - 15
+    assert p["score_intel_before"] == 2 and p["score_intel_after"] == 0       # traded: died in it
+    assert fights[0]["score"] == p["score"]                                    # fights carry the score too
+    assert "shots" in p["timeline"]
+
+
+def test_follow_up_window_stops_at_the_next_fight():
+    base = dict(enemies="UUUUU", popups="", death="", row_upper=2, row_lower=1, health=100, ammo_2=12)
+    rows = [row(t * 0.5, 180 - int(t * 0.5), "1F Bar", **{**base, "ammo_1": 30}) for t in range(20)]
+    rows += [row(10 + t * 0.5, 175, "1F Bar", **{**base, "ammo_1": 25}) for t in range(8)]    # shots at 10 s
+    rows += [row(14 + t * 0.5, 172, "1F Bar", drone=1, **{**base, "ammo_1": 25}) for t in range(8)]  # drone 14-17.5
+    rows += [row(18 + t * 0.5, 170, "1F Bar", **{**base, "ammo_1": 20}) for t in range(10)]   # shots at 18 s
+    rows, events = build(rows)
+    fights = find_fights(rows, events)
+    assert len(fights) == 2
+    pl = build_plays(rows, events, fights)
+    assert pl[0]["end_s"] == fights[1]["start_s"]           # cut where the next play's fight starts
+    assert pl[1]["start_s"] == fights[0]["end_s"]           # and the next lead-up starts after this fight
+    assert "droned 1F Bar (4 s)" in pl[0]["intel_after"]    # re-droned between the two fights
+
+
+def test_a_new_rule_is_one_function():
+    n = len(RULES)
+
+    @rule("fight")
+    def headshots(p):
+        hs = p.fight.get("headshots") or 0
+        return ("headshots", hs, f"{hs} headshot(s)") if hs else None
+    try:
+        res = score_play(Play(fight=fight(headshots=2)))
+        assert ("fight", "headshots", 2, "2 headshot(s)") in res["checks"]
+        assert stage_of("info") == "intel_before" and stage_of("intel_after") == "intel_after"
+    finally:
+        del RULES[n:]
+    assert len(plays.RULES) == n

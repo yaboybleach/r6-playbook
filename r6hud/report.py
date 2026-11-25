@@ -12,9 +12,11 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from .plays import STAGE_NAMES
+
 CHECK_NAMES = {
     "info": "Info before entering", "utility": "Utility before fights", "engagement": "Engagement",
-    "initiative": "Shot first", "outcome": "Fight result", "prep intel": "Prep intel (attack)",
+    "initiative": "Shot first", "outcome": "Fight result", "intel_after": "Intel after fights", "prep intel": "Prep intel (attack)",
     "intel": "Attackers identified", "setup": "Setup (prep)", "unique": "Unique gadget",
     "unused": "Unused gadgets", "wasted": "Wasted utility", "stale hold": "Holding too long",
 }
@@ -69,19 +71,30 @@ def _video_date(video: str | None) -> str:
 
 
 # ---- pieces --------------------------------------------------------------------------------
-def _entries(fights, items, action_start=None):
-    """Everything scored or worth listing, one dict per line: fights and items."""
+def _stages(checks) -> list[tuple[str, int, list]]:
+    """A play's checks grouped by stage, in play order: [(stage, points, checks), ...]."""
+    from .plays import STAGES, stage_of
+    groups: dict = {}
+    for c in checks:
+        groups.setdefault(stage_of(c[0]) or "fight", []).append(c)
+    return [(s, sum(p for _, p, _ in groups[s]), groups[s]) for s in STAGES if s in groups]
+
+
+def _entries(fights, items, action_start=None, plays=None):
+    """Everything scored or worth listing, one dict per line: plays (one per fight) and items."""
     action_start = action_start or {}
+    play_no = {p["fight"]: p["play"] for p in plays or []}
     out = []
     for f in fights:
-        what = f"Fight #{f['fight']} · {f['room'] or 'room unknown'}"
+        n = play_no.get(f["fight"])
+        what = (f"Play {n} · " if n else "") + f"Fight #{f['fight']} · {f['room'] or 'room unknown'}"
         detail = f"{f['outcome']}" + (f" · {f['kills']} kill(s)" if f.get("kills") else "")
         clock = f["clock"]
         if clock in (None, "") and f.get("after_plant_s") not in (None, ""):
             clock = f"plant +{int(f['after_plant_s'])}s"     # the defuser icon replaces the clock
         out.append({"round": f["round"], "t": f["start_s"], "clock": clock, "what": what,
                     "detail": detail, "score": f.get("score"),
-                    "checks": _fight_checks(f.get("reasons", "")),
+                    "checks": _fight_checks(f.get("reasons", "")), "play": n is not None,
                     "note": f.get("reasons", "") if f.get("score") is None else ""})
     for u in items:
         c = _item_check(u)
@@ -90,7 +103,7 @@ def _entries(fights, items, action_start=None):
             name = f"{u.get('gadget') or 'Grenade'} used"
         out.append({"round": u["round"], "t": u["video_s"], "clock": u.get("clock"),
                     "what": name, "detail": "", "score": u["score"],
-                    "checks": [(c, u["score"], u["reasons"])], "note": ""})
+                    "checks": [(c, u["score"], u["reasons"])], "note": "", "play": False})
     for e in out:
         a = action_start.get(e["round"])
         e["prep"] = a is not None and e["t"] < a
@@ -211,6 +224,8 @@ th{font-size:12px;color:var(--mut);font-weight:600;border-top:0}td.num{text-alig
 .tl .scan{fill:none;stroke:var(--scan);stroke-width:2}.tl .f{stroke:var(--card);stroke-width:2}.tl .f.pos{fill:var(--pos)}
 .tl .f.neg{fill:var(--neg)}.tl .f.zero{fill:var(--zero)}.tl .f.na{fill:none;stroke:var(--zero);stroke-dasharray:2 2}
 .tl .dead{fill:var(--neg);font-size:15px;font-weight:700}.tl .lost{fill:var(--neg);font-size:12px}
+.stage{display:flex;gap:8px;align-items:baseline;margin-top:4px}.stage .sname{min-width:118px;font-size:12.5px;color:var(--mut);white-space:nowrap}
+.stage .sname .pts{font-size:12.5px}.stage .chips{margin-top:0}
 .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mut);font-size:12.5px;margin-top:6px}
 .foot{color:var(--mut);font-size:13px;margin-top:30px}
 """
@@ -230,12 +245,12 @@ def _team_txt(team) -> str:
 
 
 def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None,
-                 lineups=None) -> str:
+                 lineups=None, plays=None) -> str:
     action_start = {}
     for r in rows:
         if r.get("phase") == "action":
             action_start.setdefault(r.get("round"), r["video_s"])
-    entries = _entries(fights, items, action_start)
+    entries = _entries(fights, items, action_start, plays)
     scored = [e for e in entries if e["score"] is not None]
     match_total = sum(t["total"] for t in totals if t["total"] is not None)
     kills = sum(int(f.get("kills") or 0) for f in fights)
@@ -312,10 +327,17 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                 h.append(f'<tr class="dim"><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])} · {_e(e["detail"])}'
                          f'</td><td class="num">–</td></tr>')
                 continue
-            chips = "".join(f'<span class="chip {"pos" if p > 0 else "neg" if p < 0 else "zero"}" title="{_e(c)}">'
-                            f'{p:+d} {_e(txt)}</span>' for c, p, txt in e["checks"])
+            def chip(c, p, txt):
+                return (f'<span class="chip {"pos" if p > 0 else "neg" if p < 0 else "zero"}" title="{_e(c)}">'
+                        f'{p:+d} {_e(txt)}</span>')
+            if e["play"]:      # a play: its checks stage by stage, in the order they happened
+                chips = "".join(f'<div class="stage"><span class="sname">{_e(STAGE_NAMES[s])} {_pts(p)}</span>'
+                                f'<div class="chips">{"".join(chip(*c) for c in cc)}</div></div>'
+                                for s, p, cc in _stages(e["checks"]))
+            else:
+                chips = f'<div class="chips">{"".join(chip(*c) for c in e["checks"])}</div>'
             h.append(f'<tr><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])}'
-                     f'{" · " + _e(e["detail"]) if e["detail"] else ""}<div class="chips">{chips}</div></td>'
+                     f'{" · " + _e(e["detail"]) if e["detail"] else ""}{chips}</td>'
                      f'<td class="num">{_pts(e["score"])}</td></tr>')
         h.append("</table></div>")
     h.append('<div class="legend"><span>● fight (colour = score, size = how much; dashed = not scored)</span>'
