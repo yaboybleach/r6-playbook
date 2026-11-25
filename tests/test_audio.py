@@ -129,3 +129,34 @@ def test_calls_between_rounds_dont_count():
     assert e["live"] is False and score_callouts([e]) == []                      # scoreboard chatter
     e = callout_events(find_calls(words("Twitch in kitchen", t0=202.0), "mic", ROOMS), rows)[0]
     assert e["live"] is True
+
+
+def test_more_actions_and_spellings():
+    c = parts("Kaid going up to kitchen")
+    assert c["operators"] == ["kaid"] and c["actions"] == ["going up"] and c["locations"] == ["Kitchen"]
+    assert parts("Denari playing back in kitchen")["actions"] == ["playing"]
+    assert parts("Ash repelled on kitchen")["actions"] == ["repelled"]           # rappelled, as heard
+    assert parts("they got a Lesion, a Thorn, Scopus")["operators"] == ["lesion", "thorn", "skopos"]
+    assert parts("Kade on main stairs")["operators"] == ["kaid"]
+    assert parts("Pulse is gonna C4 through kitchen")["actions"] == ["c4"]
+
+
+def test_reparse_updates_your_stored_calls():
+    from r6hud.audio import reparse
+    calls = [{"video_s": 100.0, "source": "mic", "kind": "call", "text": "Kade going up to kitchen",
+              "operators": "", "locations": "Kitchen", "actions": "", "health": "", "ping": 0, "self": 0},
+             {"video_s": 101.0, "source": "team", "kind": "call", "text": "", "operators": "twitch"}]
+    assert reparse(calls, [(0, 999, "outback")]) == 1
+    assert calls[0]["operators"] == "kaid" and calls[0]["actions"] == "going up"
+    assert calls[1]["operators"] == "twitch"                                       # teammates' calls unchanged
+
+
+def test_opinions_and_picks_are_not_callouts():
+    assert parts("so for kitchen I feel like playing Buck might be good")["self"]
+    assert parts("we should push kitchen")["self"]
+    assert parts("Bandit playing Mute in kitchen")["actions"] == []            # picking an operator
+    assert not parts("I think Ash is in kitchen")["self"]                       # a hedged call is still a call
+
+
+def test_short_words_need_an_exact_match():
+    assert parts("all of them are playing kitchen")["operators"] == []

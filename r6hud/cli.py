@@ -291,6 +291,14 @@ def cmd_listen(a):
         copy = [dict(r) for r in part]
         parts.append((part[0]["video_s"], part[-1]["video_s"] + 1, resolve_rows(copy, a.map)))
     print("matches: " + ", ".join(f"{m or '?'} {s:.0f}-{e:.0f} s" for s, e, m in parts))
+    out = prefix.with_name(prefix.name + "_callouts.csv")
+    if a.reparse:          # re-read your stored calls with the current words; no transcribing
+        from .audio import reparse
+        calls = load_callouts(out)
+        n = reparse(calls, parts)
+        write_csv(out, calls)
+        print(f"{n} of your calls changed -> {out.name} (run analyze to score them)")
+        return
     t0 = time.time()
     calls = listen(video, parts, a.model, "cpu" if a.cpu else "auto")
     write_csv(prefix.with_name(prefix.name + "_callouts.csv"), calls)
@@ -405,6 +413,8 @@ def main(argv=None):
     li.add_argument("--map", choices=available_maps())
     li.add_argument("--model", default="small.en", help="Whisper model (default small.en)")
     li.add_argument("--cpu", action="store_true", help="don't use the GPU")
+    li.add_argument("--reparse", action="store_true",
+                    help="re-read your own stored calls with the current callout words (no transcribing)")
     li.set_defaults(func=cmd_listen)
     a = ap.parse_args(argv)
     if getattr(a, "out", None) and a.cmd == "scan":

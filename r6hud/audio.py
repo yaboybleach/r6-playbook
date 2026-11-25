@@ -22,7 +22,8 @@ says there's something there, but not who or exactly where. A phrase with a ping
 is a ping-only call (scored 0). A phrase that starts with "I"/"we" and names no operator is
 the speaker talking about themselves ("I'm holding Bar"), not a callout.
 
-Kept per phrase: its parts, and its words only for the player's own mic. Teammates' words are
+An export with a single (mixed) audio track gives source "mix": calls are listed, but whose
+they are is unknown, so they aren't scored. Kept per phrase: its parts, and its words only for the player's own mic. Teammates' words are
 never stored (personal data). Announcer lines: site_found ("your drone has located a bomb":
 site_found_own), last_standing.
 
@@ -44,7 +45,7 @@ RATE = 16000
 CHUNK_S = 300                         # decode and transcribe this many seconds at a time
 MODEL = "small.en"
 ROOM_MIN, OP_MIN = 0.86, 0.88         # fuzzy match thresholds (short names must match exactly)
-EXACT_UPTO = 4                        # names this short or shorter must match exactly
+EXACT_UPTO = 5                        # names this short or shorter must match exactly ("them" isn't "therm")
 PHRASE_GAP = 0.8                      # s of silence between words that ends a phrase
 DEDUPE_S = 5.0                        # the same callout again within this is a repeat
 MIN_WORD_PROB = 0.35                  # Whisper's confidence in the phrase's words
@@ -58,11 +59,30 @@ NOT_AN_OPERATOR_AFTER = {"grenade", "grenades", "nade", "nades", "me", "you", "h
 SELF_START = {"i", "im", "i'm", "we", "were", "we're", "my", "me", "let", "lets", "let's", "our"}
 ACTION_RX = re.compile(
     r"\b(spawn ?peek\w*|s?peek\w*|speaking|push\w*|hold\w*|roam\w*|rotat\w*|flank\w*|plant\w*|defus\w*|"
-    r"rappel\w*|breach\w*|camp\w*|rush\w*|swing\w*|lurk\w*|anchor\w*|running|coming|sitting|watching|"
-    r"droning|reinforc\w*|repeek\w*)\b")
+    r"rappel\w*|repel\w*|breach\w*|camp\w*|rush\w*|swing\w*|lurk\w*|anchor\w*|running|coming|sitting|watching|"
+    r"droning|reinforc\w*|repeek\w*|going (?:up|down|in|out|to|through|into|for|back|around)|playing|"
+    r"heading|dropping|drop(?:ped)? (?:in|down|through)|moving|crossing|jumping|climbing|vaulting|"
+    r"c4\w*|nading|throwing|shooting|blew up|blowing|hiding|waiting|back ?tracking|retaking|repositioning)\b")
+# Operator names as speech-to-text writes them, or as players say them (nicknames).
+OPERATOR_VARIANTS = {
+    "skopos": ["scopus", "scopos", "skopas", "skopus"], "kaid": ["kade", "cade", "kaide"],
+    "jager": ["jaeger", "yeager", "yager", "jagger"], "iana": ["ayana", "ianna"], "nokk": ["nok", "knock"],
+    "valkyrie": ["valk"], "mozzie": ["mozzy", "mozi"], "tachanka": ["chanka", "lord tachanka"],
+    "montagne": ["monty"], "blackbeard": ["bb"], "zofia": ["sofia", "sophia"], "thunderbird": ["t bird", "tbird"],
+    "melusi": ["melusie", "malusi"], "wamai": ["wamy", "wammy"], "fenrir": ["fenrier", "fenris"],
+    "solid-snake": ["snake"], "deimos": ["damos", "dimos"], "aruni": ["arooni", "aroony"],
+    "capitao": ["capitan", "cap"], "tubarao": ["tubarau", "tubby"], "dokkaebi": ["doki", "dokebi", "dokkebi"],
+    "hibana": ["habana", "havana"], "maverick": ["mav"], "thatcher": ["thatch"], "caveira": ["cav", "caviera"],
+    "kapkan": ["capkan", "kap kan"], "gridlock": ["grid lock"], "rauora": ["rora", "raora"],
+    "denari": ["denarii", "denarri"], "maestro": ["mestro"], "mira": ["mirror"],
+    "goyo": ["goya"], "azami": ["azzami"], "sentry": ["century"], "osa": ["ossa"], "flores": ["florez"],
+}
 HEALTH_RX = re.compile(
     r"\b(half|one ?shot|1 ?shot|one ?tap|1 ?tap|low(?![- ]?key)|lit|weak|hurt|tagged|crispy|dinged|"
     r"full (?:hp|health)|\d+ ?(?:hp|health))\b")
+# opinions, plans and instructions: talk, not a report of where an enemy is
+TALK_RX = re.compile(r"\b(i feel|i'd|i would|i might|i want|i'll|i'm gonna|im gonna|we should|you should|should we|"
+                     r"should i|let's|lets|i wanna|we need to|you need to|we could|you could)\b")
 VERT_RX = re.compile(r"\b(vert|vertical)\b")
 SITE_RX = re.compile(r"\b(on|in|at) site\b")
 PING_RX = re.compile(r"\b(?:on (?:my|\w+) ping|caution ping|pinged|ping)\b")
@@ -180,8 +200,12 @@ def room_aliases(rooms) -> dict[tuple[str, ...], tuple[str, list[str]]]:
 def operator_aliases() -> dict[tuple[str, ...], str]:
     from .operators import load
     d = load()
-    return {tuple(tokens(v["name"])): k for side in ("attackers", "defenders") for k, v in d[side].items()
-            if tokens(v["name"])}
+    out = {tuple(tokens(v["name"])): k for side in ("attackers", "defenders") for k, v in d[side].items()
+           if tokens(v["name"])}
+    for k, names in OPERATOR_VARIANTS.items():
+        if k in d["attackers"] or k in d["defenders"]:
+            out.update({tuple(tokens(n)): k for n in names if tokens(n)})
+    return out
 
 
 def _close(a: str, b: str, minimum: float) -> bool:
@@ -235,12 +259,17 @@ def parse_call(text: str, room_al, op_al) -> dict:
     actions = []
     for m in ACTION_RX.finditer(low):
         a = m.group(1)
+        if a == "playing":          # "playing Buck" is picking an operator, not what an enemy does
+            nxt = [t for t in tokens(low[m.end():])[:2] if t not in ("a", "an", "the")][:1]
+            if nxt and any(al[0] == nxt[0] for al in op_al):
+                continue
         actions.append("spawn peeking" if a.startswith(("spawn", "speek", "speak")) else a)
     health = [m.group(1) for m in HEALTH_RX.finditer(low)]
     first = [w for w in re.findall(r"[a-z']+", low) if w not in FILLERS][:1]
     # "I"/"we" talk is about the speaker ("I'm holding Bar", "I called Warden too"), unless it
     # still gives an enemy with more than their name ("I see Ash in Bar")
-    talking_about_self = bool(first and first[0] in SELF_START) and not (ops and (rooms or actions or health))
+    talking_about_self = (bool(first and first[0] in SELF_START) and not (ops and (rooms or actions or health))
+                          or bool(TALK_RX.search(low)))
     return {"operators": list(dict.fromkeys(ops)), "locations": list(dict.fromkeys(locations)),
             "rooms": list(dict.fromkeys(r for _, full in rooms for r in full)),
             "actions": list(dict.fromkeys(actions)), "health": list(dict.fromkeys(health)),
@@ -319,18 +348,44 @@ def listen(video: str, parts: list[tuple[float, float, str | None]], model_name:
     map decides which room names count)."""
     from .callouts import load_rooms
     n = audio_tracks(video)
-    if n < 3:
-        raise ValueError(f"{video}: {n} audio track(s); need the 3-track layout (mix, game, mic)")
+    if n >= 3:
+        tracks = ((MIC_TRACK, "mic"), (TEAM_TRACK, "team"))
+    else:
+        # an edited export (Outplayed "Project" files) keeps only the mix: voices can't be told
+        # apart, so its calls are listed as "mix" and not scored as the player's or the team's
+        log(f"{n} audio track(s): only the mix; calls can't be told apart by speaker")
+        tracks = ((0, "mix"),)
     all_rooms = sorted({r for _, _, m in parts if m for r in load_rooms(m)})
     model, dev = load_model(model_name, device)
     log(f"transcribing with {model_name} on {dev}")
     out = []
-    for track, source in ((MIC_TRACK, "mic"), (TEAM_TRACK, "team")):
+    for track, source in tracks:
         words = transcribe(model, video, track, vocabulary(all_rooms), log)
         for a, b, m in parts:
             ws = [w for w in words if a <= w["t"] < b]
-            out += find_calls(ws, source, load_rooms(m) if m else (), with_announcer=source == "team")
+            out += find_calls(ws, source, load_rooms(m) if m else (), with_announcer=source != "mic")
     return sorted(out, key=lambda c: c["video_s"])
+
+
+def reparse(calls: list[dict], parts: list[tuple[float, float, str | None]]) -> int:
+    """Re-read the player's own calls from their stored words (after the callout words or
+    operator variants change), without transcribing again. Teammates' calls have no stored words
+    and keep their parts. Returns how many calls changed."""
+    from .callouts import load_rooms
+    n = 0
+    for c in calls:
+        if c.get("source") != "mic" or c.get("kind") != "call" or not c.get("text"):
+            continue
+        m = next((m for a, b, m in parts if a <= c["video_s"] < b), None)
+        p = parse_call(c["text"], room_aliases(load_rooms(m) if m else ()), operator_aliases())
+        new = {"value": " · ".join(p["operators"] + p["locations"] + p["actions"] + p["health"]) or "ping",
+               "operators": "|".join(p["operators"]), "locations": "|".join(p["locations"]),
+               "rooms": "|".join(p["rooms"]), "actions": "|".join(p["actions"]), "health": "|".join(p["health"]),
+               "ping": int(p["ping"]), "self": int(p["self"])}
+        if any(str(c.get(k)) != str(v) for k, v in new.items()):
+            c.update(new)
+            n += 1
+    return n
 
 
 def load_callouts(path: Path) -> list[dict]:

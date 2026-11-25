@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from r6hud.operators import load  # noqa: E402
 from r6hud.score import callout_parts  # noqa: E402
 
-WHO = {"mic": "You", "team": "Team", "game": "Announcer"}
+WHO = {"mic": "You", "team": "Team", "game": "Announcer", "mix": "Someone"}
 LINES = {"site_found_own": "“Your drone has located the bomb”", "last_standing": "“Last operator standing”"}
 
 
@@ -89,7 +89,7 @@ def main(folder: str, out: str) -> None:
             else:
                 if not parts:
                     continue
-                add(f"| {mmss(e['video_s'])} | {clock} | Team | – | {part_txt} | |")
+                add(f"| {mmss(e['video_s'])} | {clock} | {WHO.get(e['source'], e['source'])} | – | {part_txt} | |")
         title = (m.get("map") or "?").title()
         video = Path(m.get("video") or prefix).stem
         suffix = " (2nd match)" if prefix.endswith("_m2") else " (1st match)" if prefix.endswith("_m1") else ""
