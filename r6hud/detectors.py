@@ -58,8 +58,19 @@ def read_counter(frame, layout: Layout, name: str) -> int | None:
 
 
 def read_health(frame, layout: Layout) -> int | None:
-    """Player health (the large white number bottom left; the '/max' after it is ignored)."""
-    return read_number(_roi(frame, layout, "health"), layout.stretch, 3, "light")[0]
+    """Player health (the large number bottom left; the '/max' after it is ignored). White
+    normally; red for a moment after taking damage, so red digits are read too (missing those
+    hid most damage that mattered: 2026-11-25, clip review)."""
+    roi = _roi(frame, layout, "health")
+    v = read_number(roi, layout.stretch, 3, "light")[0]
+    if v is None and roi.size:
+        b, g, r = (roi[..., i].astype(int) for i in range(3))
+        red = (r > 150) & (r - np.maximum(g, b) > 70)
+        if red.mean() > 0.01:
+            white = np.zeros_like(roi)
+            white[red] = 255            # the red digits as white strokes, for the same templates
+            v = read_number(white, layout.stretch, 3, "light")[0]
+    return v
 
 
 def weapon_rows(frame, layout: Layout) -> dict[int, tuple[int, int]]:

@@ -74,6 +74,14 @@ def segment(rows: list[dict]) -> None:
     for i, r in enumerate(rows):
         cur = starts.get(i, cur)
         r["round"], r["phase"] = cur
+    # A recording that starts with the clock under 0:45 can't tell prep from the last 45 s of
+    # the action phase by the clock. Players already dead (an X on either roster) settle it:
+    # nobody dies in prep.
+    first = [r for r in rows if r["round"] == 1 and r["phase"] == "prep"]
+    if first and not any(r.get("phase") == "action" and r.get("round") == 1 for r in rows):
+        if any("D" in (r.get("enemies") or "") or "D" in (r.get("team_roster") or "") for r in first[:20]):
+            for r in first:
+                r["phase"] = "action"
     renumber = game_round_numbers(rows)     # started mid-match: use the game's own numbers
     for r in rows:
         if r["round"] in renumber:

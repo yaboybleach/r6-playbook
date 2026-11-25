@@ -51,6 +51,8 @@ WEIGHTS = {
     "roster_known": 1, "roster_unknown": -1,
     "site_found_own": 1,
     "callout_part": 1,
+    "refrag_pushed": -2, "refrag_repeek": -2, "refrag_reset": 1,
+    "low_hp_with_numbers": -2, "cams_same_area": 2, "cams_elsewhere": 1, "reload_topped_up": 1, "reload_low_mag": -1,
 }
 ROAM_EARLY = 120        # "roaming" is useful info before 2:00 (or in prep); later it's no news
 # Offensive plays while hurt: (health at or above, points), checked top down. Full health

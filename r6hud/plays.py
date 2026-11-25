@@ -200,7 +200,8 @@ def stage_of(check: str) -> str | None:
 
 # ---- the rules ----------------------------------------------------------------------------------
 # Rule function name -> check name shown in reasons (kept short and stable for the report/CSVs).
-CHECK_OF = {"intel_before": "info", "warned_before": "info", "utility_before": "utility", "engagement": "engagement",
+CHECK_OF = {"intel_before": "info", "warned_before": "info", "after_kill": "refrag",
+            "low_hp_entry": "numbers", "magazine": "reload", "utility_before": "utility", "engagement": "engagement",
             "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after",
             "health_push": "health"}
 
@@ -212,11 +213,16 @@ def warned_before(p: Play) -> Check:
     f = p.fight
     called = list(dict.fromkeys(x for x in (f.get("team_callouts_before") or "").split("|") if x))
     called_rooms = [r for r in (f.get("team_callout_rooms_before") or "").split("|") if r]
+    cams = [r for r in (f.get("drone_rooms_before") or "").split("|") if r]
     if f.get("room") and f["room"] in called_rooms:
         return "info", WEIGHTS["info_same_area"], f"a teammate called out {f['room']} in the 15 s before"
+    if f.get("room") and f["room"] in cams:
+        return "info", WEIGHTS["cams_same_area"], f"watched {f['room']} on cameras in the 15 s before"
     if called:
         return "info", WEIGHTS["info_elsewhere"], f"a teammate called out {', '.join(called)} in the 15 s before"
-    return "info", 0, "no teammate callout in the 15 s before"
+    if cams:
+        return "info", WEIGHTS["cams_elsewhere"], f"checked cameras ({', '.join(cams)}) in the 15 s before"
+    return "info", 0, "no camera check or teammate callout in the 15 s before"
 
 
 @rule("intel_before", sides=("attack",))
@@ -233,6 +239,7 @@ def intel_before(p: Play) -> Check:
     cleared = f.get("cleared_before") or 0
     lost = [r for r in (f.get("drone_lost_before") or "").split("|") if r]
     called = [x for x in (f.get("team_callouts_before") or "").split("|") if x]
+    scans = [x for x in (f.get("lion_scans") or "").split("|") if x.startswith("-")]   # a teammate's scan before it
     called_rooms = [r for r in (f.get("team_callout_rooms_before") or "").split("|") if r]
     if f["room"] and f["room"] in called_rooms:
         return c, WEIGHTS["info_same_area"], f"a teammate called out {f['room']} in the 15 s before"
@@ -242,13 +249,14 @@ def intel_before(p: Play) -> Check:
         return c, WEIGHTS["info_same_area"], f"droned {f['room']} in the 15 s before"
     if rooms and any(_floor(r) == _floor(f["room"]) for r in rooms):
         return c, WEIGHTS["info_same_area"], f"droned the same floor ({', '.join(rooms)}) in the 15 s before"
-    if rooms or spots or cleared or lost or gadget_info or called:
+    if rooms or spots or cleared or lost or gadget_info or called or scans:
         what = ", ".join(filter(None, [f"droned {', '.join(rooms)}" if rooms else "",
                                        f"used {gadget_info}" if gadget_info else "",
                                        f"drone destroyed ({', '.join(lost)})" if lost else "",
                                        f"{spots} spot(s)" if spots else "",
                                        f"cleared {cleared} camera(s)/drone(s)" if cleared else "",
-                                       f"teammate called out {', '.join(dict.fromkeys(called))}" if called else ""]))
+                                       f"teammate called out {', '.join(dict.fromkeys(called))}" if called else "",
+                                       "a teammate's Lion scan" if scans else ""]))
         return c, WEIGHTS["info_elsewhere"], f"some info: {what}, not on this area"
     if f.get("drones_left") == 0 and f.get("last_drone_ago_s") is None:
         return c, 0, "n/a: no drones left"
@@ -309,6 +317,70 @@ def outcome(p: Play) -> Check:
     o = f["outcome"]
     return "outcome", WEIGHTS.get(f"outcome_{o}", 0), {
         "won": f"won ({f.get('kills', 0)} kill(s))", "traded": "traded", "died": "died", "survived": "survived"}[o]
+
+
+@rule("fight")
+def after_kill(p: Play) -> Check | None:
+    """After a kill, expect a re-frag (the team's rule, clip review 2026-11-25): hold for it or
+    change angle; don't push on or swing, and don't re-peek the angle the kill revealed.
+      pushed on   moved after the kill and took this fight by swinging (shot first) or died: -2
+      re-peeked   same room as the kill, and the enemy shot first: -2
+      held/reset  the enemy came to you while you held, or you fought from a new angle: +1"""
+    f = p.fight
+    if f.get("post_kill_moved") and f.get("post_kill_s") is not None:      # within this fight
+        # moving after a kill is right when it's to a safer angle (clip 8), wrong when it's
+        # into the re-frag (clip 3); what happened next is the evidence until the scene model
+        # can see cover
+        if f.get("post_kill_hurt") or f.get("outcome") in ("died", "traded"):
+            what = "died" if f.get("outcome") in ("died", "traded") else "took damage"
+            return ("refrag", WEIGHTS["refrag_pushed"],
+                    f"pushed on after your kill and {what} {f['post_kill_s']:.0f} s later: expect a re-frag, hold or reset")
+        return ("refrag", WEIGHTS["refrag_reset"],
+                f"rotated after your kill and took the next fight cleanly {f['post_kill_s']:.0f} s later")
+    t = f.get("after_kill_s")
+    if t is None:
+        return None
+    moved, room, killroom = f.get("moved_after_kill"), f.get("room") or "", f.get("kill_room") or ""
+    if room and room == killroom and f.get("outcome") in ("died", "traded"):
+        return "refrag", WEIGHTS["refrag_repeek"], f"re-peeked {room} {t:.0f} s after your kill there: the enemy knew the angle"
+    if moved and (f.get("initiated") == "player" or f.get("outcome") in ("died", "traded")):
+        if room and killroom and room != killroom and f.get("outcome") == "won" and f.get("initiated") == "player":
+            return "refrag", WEIGHTS["refrag_reset"], f"changed angle after your kill ({killroom} -> {room}) and won"
+        return "refrag", WEIGHTS["refrag_pushed"], f"pushed on {t:.0f} s after a kill: expect a re-frag, hold or reset"
+    if moved is False and f.get("initiated") == "enemy" and f.get("outcome") in ("won", "survived"):
+        return "refrag", WEIGHTS["refrag_reset"], f"held for the re-frag {t:.0f} s after your kill and won it"
+    return "refrag", 0, f"{t:.0f} s after a kill"
+
+
+@rule("fight")
+def low_hp_entry(p: Play) -> Check | None:
+    """Taking the entry on low health while your team has the numbers (clip review: let a
+    healthy teammate go first). Walked into another room (not holding), under 50 HP, more of
+    your team alive than theirs."""
+    f = p.fight
+    hp, team, enemy = f.get("health_before"), f.get("team_alive"), f.get("enemies_alive")
+    if not f.get("moved_in") or f.get("advancing") is False or None in (hp, team, enemy):
+        return None
+    if hp < 50 and team > enemy:
+        return ("numbers", WEIGHTS["low_hp_with_numbers"],
+                f"took the entry on {hp} HP while up {team}v{enemy}: let a healthy teammate go first")
+    return None
+
+
+@rule("fight")
+def magazine(p: Play) -> Check | None:
+    """Reload discipline (clips 10, 11): topping up in a safe moment before choosing a fight
+    is good; choosing a fight with a nearly empty magazine is not. Only fights you started
+    (shot first), and only weapon 1, whose magazine size is the most rounds seen this round."""
+    f = p.fight
+    if f.get("initiated") != "player" or f.get("ammo_before") is None or (f.get("mag_size") or 0) < 8:
+        return None
+    if f.get("reloaded_before"):
+        return "reload", WEIGHTS["reload_topped_up"], "reloaded before taking the fight"
+    if f["ammo_before"] <= 0.25 * f["mag_size"]:
+        return ("reload", WEIGHTS["reload_low_mag"],
+                f"started the fight with {f['ammo_before']} of {f['mag_size']} rounds")
+    return None
 
 
 def offensive(f: dict) -> tuple[bool | None, str]:

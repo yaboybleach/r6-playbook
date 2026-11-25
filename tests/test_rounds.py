@@ -55,3 +55,13 @@ def test_rounds_take_the_games_numbers_when_started_mid_match():
         r["round_label"] = "ROUND 9"
     segment(rows)
     assert sorted({r["round"] for r in rows}) == [1, 2, 3]
+
+
+def test_a_clip_starting_late_in_the_round_isnt_prep():
+    from r6hud.rounds import segment
+    rows = [{"video_s": i * 0.5, "clock_s": 40 - i // 2, "enemies": "KKKDD"} for i in range(30)]
+    segment(rows)
+    assert {r["phase"] for r in rows} == {"action"}
+    rows = [{"video_s": i * 0.5, "clock_s": 40 - i // 2, "enemies": "UUUUU"} for i in range(30)]
+    segment(rows)
+    assert {r["phase"] for r in rows} == {"prep"}

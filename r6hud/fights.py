@@ -24,6 +24,7 @@ UTILITY_WINDOW = 5.0   # look-back for utility use: most fights are shorter than
                        # thrown earlier (a flash that has worn off) gives the enemy time to respond
 MOVE_WINDOW = 5.0     # a room change this soon before the fight = walked into it
 ADVANCE_WINDOW = 3.0  # moving (not still/turning) this soon before the fight = still advancing
+RELOAD_BEFORE = 8.0   # a reload this soon before a fight was topping up for it
 TRADE_WINDOW = 2.0    # clean kill: no damage this long before/after; unanswered death: no shots
 
 ANCHORS = {"shots", "damage", "death"}
@@ -82,7 +83,36 @@ def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
             fights.append(_describe(rnd, g, evs, rows))
     for n, f in enumerate(fights, 1):
         f["fight"] = n
+    after_kills(fights, rows)
     return fights
+
+
+AFTER_KILL_S = 15.0      # a fight this soon after one of your kills is part of its aftermath
+MOVED_SHARE = 0.4        # moving for this share of the time between = you didn't hold
+
+
+def after_kills(fights: list[dict], rows: list[dict]) -> None:
+    """What the player did between their last kill and this fight (the team's rule: after a
+    kill, expect a re-frag; hold for it or rotate to a new angle, don't push or swing).
+    Adds: after_kill_s (seconds since the last fight you got a kill in, same round, within
+    AFTER_KILL_S; else None), kill_room, moved_after_kill (moving most of the time between, or
+    a different room: True/False; None without motion data or rooms)."""
+    for f in fights:
+        f["after_kill_s"] = f["kill_room"] = f["moved_after_kill"] = None
+        prev = [p for p in fights if p["round"] == f["round"] and p["end_s"] < f["start_s"]
+                and p.get("kills") and f["start_s"] - p["end_s"] <= AFTER_KILL_S]
+        if not prev:
+            continue
+        p = prev[-1]
+        f["after_kill_s"] = round(f["start_s"] - p["end_s"], 1)
+        f["kill_room"] = p.get("room") or ""
+        between = [r.get("motion") for r in rows if r.get("round") == f["round"]
+                   and p["end_s"] < r["video_s"] < f["start_s"] and r.get("motion") in ("still", "turning", "moving")]
+        room_changed = bool(f.get("room") and p.get("room") and f["room"] != p["room"])
+        if between:
+            f["moved_after_kill"] = room_changed or between.count("moving") / len(between) >= MOVED_SHARE
+        elif f.get("room") and p.get("room"):
+            f["moved_after_kill"] = room_changed
 
 
 def _row_at(rows, t):
@@ -104,6 +134,23 @@ def _describe(rnd, group, round_events, rows) -> dict:
     kills = len(kill_ts)
     death = next((e for e in group if e["event"] == "death"), None)
     clean_kills, unanswered = _engagement(kill_ts, round_events, rows, rnd, death)
+    # inside this fight, after its first kill: did you push on (to a death or another swing)?
+    post_kill_s = post_kill_moved = post_kill_hurt = None
+    if kill_ts:
+        k0 = min(kill_ts)
+        later = sorted([death["video_s"]] if death and death["video_s"] > k0 + 0.8 else []
+                       + [k for k in kill_ts if k > k0 + 0.8])
+        if later:
+            post_kill_s = round(later[0] - k0, 1)
+            seg = [r for r in rows if r.get("round") == rnd and k0 <= r["video_s"] <= later[0]]
+            mv = [r.get("motion") for r in seg if r.get("motion") in ("still", "turning", "moving")]
+            rooms_seen = {r.get("room_stable") for r in seg if r.get("room_stable") and not r.get("drone_view")}
+            moved = (mv.count("moving") / len(mv) >= 0.4) if mv else None
+            # a different room is movement too (a short push can be too quick to measure)
+            post_kill_moved = True if len(rooms_seen) > 1 else moved
+            # hurt on the way: damage or death between the first kill and what came next
+            post_kill_hurt = any(e["event"] in ("damage", "death") and k0 < e["video_s"] <= later[0] + 0.5
+                                 for e in round_events)
     enemy_downs = [e for e in round_events if e["event"] == "enemy_down" and start - 1 <= e["video_s"] <= end + 2]
 
     destroyed = [e["detail"] for e in round_events if e["event"] == "popup"
@@ -160,6 +207,10 @@ def _describe(rnd, group, round_events, rows) -> dict:
     # teammates' voice callouts of enemies (r6hud.audio): a room or an enemy operator
     heard = [e for e in round_events if start - INFO_WINDOW <= e["video_s"] < start
              and e["event"] == "callout" and e.get("source") == "team" and e.get("enemy")]
+    # the magazine going in: rounds left in weapon 1 vs the most seen this round (its size),
+    # and a reload in the RELOAD_BEFORE s before
+    mag = [r.get("ammo_1_stable") for r in rnd_rows if r["video_s"] <= start and r.get("ammo_1_stable") is not None]
+    reloaded = any(e["event"] == "reload" and start - RELOAD_BEFORE <= e["video_s"] < start for e in round_events)
 
     return {
         "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
@@ -172,9 +223,12 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
         "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
         "clean_kills": clean_kills, "died_unanswered": unanswered,
+        "post_kill_s": post_kill_s, "post_kill_moved": post_kill_moved, "post_kill_hurt": post_kill_hurt,
         "killed_by": death["detail"].removeprefix("killed by ") if death else "",
         "destroyed": "|".join(destroyed),
         "enemies_alive": r0.get("enemies_alive"),
+        "ammo_before": mag[-1] if mag else None, "mag_size": max(mag) if mag else None,
+        "reloaded_before": reloaded,
         # your team still alive (you included), from your team's roster
         "team_alive": r0.get("team_alive"),
         "drone_s_before": round(_duration(info_rows, rows), 1),

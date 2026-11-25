@@ -30,7 +30,7 @@ def test_intel_after_is_a_bonus_only_and_not_for_the_dead():
                            after={"window_s": 10, "drone_s": 5.0, "spots": 2, "summary": "x"}))
     assert "intel_after +0: n/a: died in the fight" in dead["reasons"]
     d = score_play(Play(fight=fight(side="defense"), after={"window_s": 10, "spots": 2, "summary": "x"}))
-    assert "intel_after" not in d["stages"] and d["stages"]["intel_before"] == 0    # defense: warned by callouts only
+    assert "intel_after" not in d["stages"] and d["stages"]["intel_before"] == 2    # defense: cameras on the fight room
 
 
 def test_plays_from_footage_rows():
@@ -111,3 +111,66 @@ def test_a_new_rule_is_one_function():
     finally:
         del RULES[n:]
     assert len(plays.RULES) == n
+
+
+def refrag(**kw):
+    res = score_play(Play(fight=fight(**kw)))
+    return next(((pts, why) for _, c, pts, why in res["checks"] if c == "refrag"), None)
+
+
+def test_after_a_kill_expect_a_refrag():
+    assert refrag() is None                                                    # no kill before it
+    # clip 3/4: pushed on after the kill and swung the next fight
+    pts, why = refrag(after_kill_s=3.0, kill_room="B Old Office", room="B Pantry Stairs", moved_after_kill=True,
+                      initiated="player", outcome="died")
+    assert pts == -2 and why.startswith("pushed on 3 s after a kill")
+    # clip 1: back to the same angle, and the enemy shot first
+    pts, why = refrag(after_kill_s=10.0, kill_room="2F Main Stairs", room="2F Main Stairs", moved_after_kill=False,
+                      initiated="enemy", outcome="died")
+    assert pts == -2 and why.startswith("re-peeked 2F Main Stairs")
+    # held still and the re-frag came to you
+    assert refrag(after_kill_s=4.0, kill_room="1F Bar", room="1F Bar", moved_after_kill=False,
+                  initiated="enemy", outcome="won")[0] == 1
+    # clip 8: a new angle after the kill
+    pts, why = refrag(after_kill_s=6.0, kill_room="2F Hallway", room="2F Billiards Room", moved_after_kill=True,
+                      initiated="player", outcome="won")
+    assert pts == 1 and why.startswith("changed angle")
+
+
+def test_a_teammates_lion_scan_is_info():
+    res = score_play(Play(fight=fight(drone_rooms_before="", lion_scans="-6.0s")))
+    assert any(c == "info" and p == 1 and "Lion scan" in why for _, c, p, why in res["checks"])
+
+
+def test_pushing_on_inside_the_fight():
+    pts, why = refrag(post_kill_s=1.5, post_kill_moved=True, post_kill_hurt=True, outcome="traded", kills=1)
+    assert pts == -2 and "died 2 s later" in why
+    # clip 8: moved to a safer angle, next kill clean
+    pts, why = refrag(post_kill_s=8.0, post_kill_moved=True, post_kill_hurt=False, outcome="won", kills=2)
+    assert pts == 1 and why.startswith("rotated after your kill")
+    assert refrag(post_kill_s=1.5, post_kill_moved=False, outcome="traded", kills=1) is None
+
+
+def checks_of(**kw):
+    return {c: (p, why) for _, c, p, why in score_play(Play(fight=fight(**kw)))["checks"]}
+
+
+def test_low_hp_entry_with_the_numbers():
+    c = checks_of(moved_in=True, health_before=20, team_alive=5, enemies_alive=2)
+    assert c["numbers"] == (-2, "took the entry on 20 HP while up 5v2: let a healthy teammate go first")
+    assert "numbers" not in checks_of(moved_in=True, health_before=20, team_alive=2, enemies_alive=3)
+    assert "numbers" not in checks_of(moved_in=True, health_before=90, team_alive=5, enemies_alive=2)
+    assert "numbers" not in checks_of(moved_in=False, health_before=20, team_alive=5, enemies_alive=2)
+
+
+def test_cameras_are_info_on_defense():
+    d = dict(side="defense", moved_in=False, room="2F South Hallway")
+    assert checks_of(**d, drone_rooms_before="2F South Hallway")["info"][0] == 2
+    assert checks_of(**d, drone_rooms_before="1F Courtyard")["info"][0] == 1
+
+
+def test_reload_discipline():
+    assert checks_of(initiated="player", ammo_before=31, mag_size=31, reloaded_before=True)["reload"][0] == 1
+    assert checks_of(initiated="player", ammo_before=5, mag_size=31, reloaded_before=False)["reload"] == \
+        (-1, "started the fight with 5 of 31 rounds")
+    assert "reload" not in checks_of(initiated="enemy", ammo_before=5, mag_size=31)
