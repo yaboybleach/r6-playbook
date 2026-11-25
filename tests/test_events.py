@@ -146,3 +146,36 @@ def test_the_plant_is_an_event_and_times_later_fights():
     assert len(plants) == 1 and plants[0]["video_s"] == 10.0
     rr = [r for r in rows if r["round"] == rows[-1]["round"]]
     assert _after_plant(rr, 16.0, {"clock_s": None}) == 6
+
+
+def test_kill_feed_deaths():
+    from r6hud.events import killfeed_events
+    feed = ["", "", "E", "E", "E", "EA", "EA", "A", "A", "AE", "AE", "", None, ""]
+    rows = [{"video_s": i * 0.5, "round": 1, "phase": "action", "clock_s": 100, "killfeed": k}
+            for i, k in enumerate(feed)]
+    rows[-1]["video_s"] = 20.0
+    ev = killfeed_events(rows)
+    # the second E at 4.5 s: within 2.5 s of the first E still showing, so it's that entry
+    # (moved up), not a new one; a model miss for a frame isn't a new death either
+    assert [(e["event"], e["video_s"]) for e in ev] == [("kf_enemy_down", 1.0), ("ally_down", 2.5)]
+    miss = [{"video_s": i * 0.5, "round": 1, "clock_s": 100, "killfeed": k}
+            for i, k in enumerate(["A", "A", "", "A", "A", "A"])]
+    assert [e["event"] for e in killfeed_events(miss)] == ["ally_down"]
+    # a second death later, after the first entry scrolled off
+    later = miss + [{"video_s": 10.0 + i * 0.5, "round": 1, "clock_s": 90, "killfeed": "A"} for i in range(3)]
+    assert [e["event"] for e in killfeed_events(later)] == ["ally_down", "ally_down"]
+    # a one-frame flicker isn't a death
+    rows = [{"video_s": i * 0.5, "round": 1, "clock_s": 100, "killfeed": k} for i, k in enumerate(["", "A", "", ""])]
+    assert killfeed_events(rows) == []
+
+
+def test_team_roster_counts_your_team():
+    rows = []
+    seq = ["KKKKK"] * 4 + ["KDKKK"] * 3 + ["KDKKD"] * 2 + ["KKKKK"] + ["KDKKD"] * 2   # one misread frame
+    for i, t in enumerate(seq):
+        rows.append({"video_s": i * 0.5, "clock_s": 150 - i, "enemies": "UUUUU", "drone_view": 0, "callout": "",
+                     "health": 100, "row_upper": 2, "row_lower": 1, "death": "", "popups": "", "team_roster": t})
+    rows, events = build(rows, "attack")
+    downs = [e for e in events if e["event"] == "ally_down"]
+    assert [e["detail"] for e in downs] == ["slot 2, 4 alive", "slot 5, 3 alive"]
+    assert rows[-1]["team_alive"] == 3 and rows[0]["team_alive"] is None

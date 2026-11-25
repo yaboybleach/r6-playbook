@@ -175,6 +175,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "killed_by": death["detail"].removeprefix("killed by ") if death else "",
         "destroyed": "|".join(destroyed),
         "enemies_alive": r0.get("enemies_alive"),
+        # your team still alive (you included), from your team's roster
+        "team_alive": r0.get("team_alive"),
         "drone_s_before": round(_duration(info_rows, rows), 1),
         "drone_rooms_before": "|".join(drone_rooms),
         "last_drone_ago_s": round(start - last_drone, 1) if last_drone is not None else None,

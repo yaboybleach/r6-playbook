@@ -200,6 +200,25 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         if last is not None:
             prev = e
 
+    # Your own team's roster (top left), read the same way: a dead teammate (you included)
+    # keeps an X under their icon for the rest of the round. Checked against the game's own
+    # "N VS M" banner on the 2026-11-25 Bank match: 18 of 18.
+    last, prev_alive, dead, rnd = None, None, set(), None
+    for i, r in enumerate(rows):
+        t = r.get("team_roster") or ""
+        if r.get("round") != rnd:
+            rnd, last, prev_alive, dead = r.get("round"), None, None, set()
+        if len(t) == 5 and i and t == (rows[i - 1].get("team_roster") or ""):
+            last = t
+            new = {n for n, c in enumerate(t) if c == "D"} - dead
+            dead |= new
+            if prev_alive is not None:
+                for n in sorted(new):
+                    ev(r, "ally_down", f"slot {n + 1}, {5 - len(dead)} alive")
+        r["team_alive"] = None if last is None else 5 - len(dead)
+        if last is not None:
+            prev_alive = r["team_alive"]
+
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
     last_pop: dict[str, float] = {}
@@ -295,5 +314,42 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
                 if raw is not None and raw >= prev_v:
                     first_below = None
 
+    # (kill feed deaths, killfeed_events below, aren't used yet: on the Bank match they didn't
+    # match the game's own counts; the team roster above does)
     events.sort(key=lambda e: e["video_s"])  # stable sort keeps same-frame order
     return rows, events
+
+
+KF_HOLD = 2.5    # s a kill feed count must stay lower before it counts as dropped (entries last ~5 s)
+
+
+def killfeed_events(rows: list[dict]) -> list[dict]:
+    """Deaths from the kill feed (the HUD model's 'killfeed' column: E an enemy died, A someone
+    on the player's team, the player included). A new entry is a type's count going above the
+    most it's been over the last KF_HOLD s, confirmed by the next frame: a model miss for a
+    frame or two isn't an entry scrolling off and coming back. Only frames of the live round
+    count (clock, health or the planted defuser on screen): kill cams and the round-end
+    screens show the feed again. Each round starts at 0 and has at most 5 of each.
+    'ally_down' is new information: the roster at the top shows the enemy team, not ours."""
+    out = []
+    rnd, seen, total = None, [], {"A": 0, "E": 0}
+    live = [r for r in rows if r.get("killfeed") is not None
+            and (r.get("clock_s") is not None or r.get("health") is not None or r.get("planted"))]
+    for i, r in enumerate(live):
+        if r.get("round") != rnd:
+            rnd, seen, total = r.get("round"), [], {"A": 0, "E": 0}
+        kf = r["killfeed"]
+        seen = [(t, k) for t, k in seen if r["video_s"] - t <= KF_HOLD]
+        nxt = next((x["killfeed"] for x in live[i + 1:i + 2] if x.get("round") == rnd), None)
+        for k, name in (("A", "ally_down"), ("E", "kf_enemy_down")):
+            n = kf.count(k)
+            before = max((c.count(k) for _, c in seen), default=0)
+            confirmed = nxt is None or nxt.count(k) >= n
+            if n > before and confirmed:
+                for _ in range(min(n - before, 5 - total[k])):
+                    total[k] += 1
+                    out.append({"video_s": r["video_s"], "clock_s": _clock(r), "round": r.get("round"),
+                                "phase": r.get("phase"), "event": name, "detail": "kill feed"})
+        if nxt is None or all(nxt.count(k) >= kf.count(k) for k in "AE"):
+            seen.append((r["video_s"], kf))
+    return out

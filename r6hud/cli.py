@@ -24,7 +24,7 @@ from .detectors import is_lion_scan, is_planted
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
 from .report import write_report
-from .reader import FrameReader, densify, fill_column, mark_drone_losses
+from .reader import FrameReader, densify, fill_column, killfeed_code, mark_drone_losses
 from .lineup import LineupReader, ObjectiveReader, gadget_templates, read_icons
 from .roster_icons import read_team, templates as operator_templates
 from .source import VideoSource
@@ -52,13 +52,17 @@ def cmd_scan(a):
               "): callout, pop-ups and death card are skipped.")
     print(f"layout: {layout.name}  video: {src.width}x{src.height} @ {src.video_fps:g} fps")
 
-    reader, rows, t0 = FrameReader(layout, use_ocr), [], time.time()
+    from .reader import load_hud_model
+    model = None if a.no_hud_model else load_hud_model()
+    if model is not None:
+        print("HUD model: pop-ups and kill feed read by the trained detector")
+    reader, rows, t0 = FrameReader(layout, use_ocr, model), [], time.time()
     for t, frame in src:
         rows.append({"video_s": t, **reader.read(frame)})
     lost = mark_drone_losses(a.video, rows, layout)
     dt = time.time() - t0
     print(f"{len(rows)} frames in {dt:.1f}s ({dt / max(1, len(rows)):.2f}s/frame, {reader.ocr_calls} OCR calls, {lost} drone(s) destroyed while watched)")
-    refine_fights(a, rows, layout, use_ocr)
+    refine_fights(a, rows, layout, use_ocr, model)
     t0 = time.time()
     n = fill_motion(a.video, rows, layout)
     print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
@@ -68,7 +72,7 @@ def cmd_scan(a):
 FIGHT_PAD = 2.5   # seconds read densely either side of a fight (the 2 s windows fit inside)
 
 
-def refine_fights(a, rows, layout, use_ocr):
+def refine_fights(a, rows, layout, use_ocr, hud_model=None):
     """Find fights on the scan, then re-read them at --fight-fps (see reader.densify)."""
     if not a.fight_fps or a.fight_fps <= getattr(a, "fps", 2.0):
         return     # off, or no denser than the scan itself
@@ -83,13 +87,14 @@ def refine_fights(a, rows, layout, use_ocr):
         else:
             windows.append((lo, hi))
     t0 = time.time()
-    n = densify(a.video, rows, layout, windows, a.fight_fps, use_ocr)
+    n = densify(a.video, rows, layout, windows, a.fight_fps, use_ocr, hud_model)
     print(f"fights re-read at {a.fight_fps:g} fps: {len(windows)} windows, {n} extra frames "
           f"in {time.time() - t0:.1f}s")
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
+RAW_STR = ("enemies", "team_roster", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
+           "killfeed",
            "icon_upper", "icon_lower", "team")
 
 
@@ -242,7 +247,18 @@ def cmd_analyze(a):
                 r["team"] = None
             n = fill_column(a.video, rows, "team", lambda f: read_team(f, layout))
             print(f"own-team roster icons read on {n} frames")
-        refine_fights(a, rows, layout, ocr.AVAILABLE)
+        if rows and rows[0].get("team_roster") is None:     # scans from before the team roster
+            n = fill_column(a.video, rows, "team_roster", lambda f: d.read_roster(f, layout, "own"))
+            print(f"own team roster read on {n} frames")
+        from .reader import load_hud_model
+        model = load_hud_model()
+        if model is not None and rows and rows[0].get("killfeed") is None:
+            for r in rows:
+                r["killfeed"] = None
+            t0 = time.time()
+            n = fill_column(a.video, rows, "killfeed", lambda f: killfeed_code(model.read(f)["killfeed"]))
+            print(f"kill feed read on {n} frames in {time.time() - t0:.0f}s")
+        refine_fights(a, rows, layout, ocr.AVAILABLE, model)
         t0 = time.time()
         n = fill_motion(a.video, rows, layout)
         if n:
@@ -362,6 +378,8 @@ def main(argv=None):
     s.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
     s.add_argument("--map", choices=available_maps(), help="map for room names (default: auto-detect)")
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
+    s.add_argument("--no-hud-model", action="store_true",
+                   help="don't use the trained HUD detector for pop-ups and the kill feed (OCR pop-ups instead)")
     s.set_defaults(func=cmd_scan)
 
     z = sub.add_parser("analyze", help="redo events and fights from a scan's frames CSV (no video needed)")

@@ -19,8 +19,10 @@ def _white(img, thresh=200):
 
 
 class FrameReader:
-    def __init__(self, layout: Layout, use_ocr: bool = True):
-        self.layout, self.use_ocr = layout, use_ocr
+    def __init__(self, layout: Layout, use_ocr: bool = True, hud_model=None):
+        """hud_model: an r6hud.hud_model.HudModel (or None). When given, it reads the score
+        pop-ups (replacing their OCR, ~6x faster and it sees stacked entries) and the kill feed."""
+        self.layout, self.use_ocr, self.hud_model = layout, use_ocr, hud_model
         self._callout_mask, self._callout_text = None, ""
         self._label_mask, self._label_text = None, ""
         self._lineup = LineupReader()
@@ -79,6 +81,7 @@ class FrameReader:
     def read(self, frame) -> dict:
         lay = self.layout
         r = {"enemies": d.read_roster(frame, lay, "enemy"),
+             "team_roster": d.read_roster(frame, lay, "own"),
              "drone_view": int(d.is_drone_view(frame, lay)),
              "drone_lost": int(d.is_drone_lost(frame, lay)),
              "lion_scan": int(d.is_lion_scan(frame, lay)),
@@ -92,8 +95,9 @@ class FrameReader:
                      **self.ammo(frame))
         if self.use_ocr:
             r["round_label"] = self.round_label(frame) if r.get("clock_s") is not None else ""
-            r.update(callout_raw=self.callout(frame), death=self.death(frame),
-                     popups="|".join(self.popups(frame)))
+            r.update(callout_raw=self.callout(frame), death=self.death(frame))
+            if self.hud_model is None:
+                r["popups"] = "|".join(self.popups(frame))
             # operator select has no round clock; it names the map
             r["map_name"] = (d.read_map_name(frame, lay) or "") if r.get("clock_s") is None else ""
             # the team lineup screen (before each round) names every teammate's operator
@@ -104,9 +108,33 @@ class FrameReader:
             r["objective"] = self._objective.read(frame) if r["lineup"] else ""
             self.ocr_calls += self._objective.ocr_calls
             self._objective.ocr_calls = 0
+        if self.hud_model is not None:
+            m = self.hud_model.read(frame)
+            r["popups"] = m["popups"]
+            r["killfeed"] = killfeed_code(m["killfeed"])
         r.update(read_icons(frame, lay))   # secondary-gadget icons (template match, no OCR)
         r["team"] = read_team(frame, lay) if r.get("clock_s") is not None else ""   # own roster icons
         return r
+
+
+def killfeed_code(entries: list[str]) -> str:
+    """Kill feed entries top to bottom as letters: E an enemy died, A someone on your team
+    (you included). '' when the feed is empty."""
+    return "".join("E" if e == "enemy" else "A" for e in entries)
+
+
+def load_hud_model(log=print):
+    """The HUD model when it can run here (model file, Ultralytics, a GPU), else None. HUD
+    elements only, so it's allowed live (see r6hud.guard for what isn't)."""
+    try:
+        import torch
+        from .hud_model import MODEL, HudModel
+        if not MODEL.exists() or not torch.cuda.is_available():
+            return None
+        return HudModel()
+    except Exception as e:          # no Ultralytics/PyTorch: the OCR readers still work
+        log(f"HUD model not used ({type(e).__name__}: {e})")
+        return None
 
 
 def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: float = 0.1) -> int:
@@ -138,7 +166,7 @@ def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: f
 
 
 def densify(video_path: str, rows: list[dict], layout: Layout, windows: list[tuple[float, float]],
-            fps: float = 4.0, use_ocr: bool = True) -> int:
+            fps: float = 4.0, use_ocr: bool = True, hud_model=None) -> int:
     """Read extra frames inside each (start, end) window until it's sampled at `fps`: a new
     frame goes halfway into every gap longer than 1/fps. Fights are where timing matters
     (who shot first, a kill with no damage within 2 s), and 2 fps is too coarse for that.
@@ -155,7 +183,7 @@ def densify(video_path: str, rows: list[dict], layout: Layout, windows: list[tup
                 targets += [round(t0 + (t1 - t0) * i / k, 2) for i in range(1, k)]
     if not targets:
         return 0
-    reader = FrameReader(layout, use_ocr)   # its own OCR state: these frames are out of order
+    reader = FrameReader(layout, use_ocr, hud_model)   # its own OCR state: these frames are out of order
     cap = cv2.VideoCapture(video_path)
     added = 0
     try:

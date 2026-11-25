@@ -33,7 +33,7 @@ LAST_LAYOUT = Path("out/live/layout.txt")   # the layout found last time: tried 
 SAVE_S = 60.0            # write the frames so far this often (a crash loses at most this much)
 RECENT = 14              # events shown on the page
 SHOWN_EVENTS = {"damage", "death", "popup", "enemy_down", "enemy_known", "secondary_gadget_used", "plant",
-                "unique_gadget_used", "drone_thrown", "drone_lost", "lion_scan", "callout"}
+                "unique_gadget_used", "drone_thrown", "drone_lost", "lion_scan", "callout", "ally_down"}
 
 
 # ---- frame sources ----------------------------------------------------------------------------
@@ -129,10 +129,11 @@ def _last_layout():
 
 class LiveSession:
     def __init__(self, source, layout=None, out: str | None = None, map_name=None, use_ocr: bool = True,
-                 log=print):
+                 log=print, use_hud_model: bool = True):
         from .guard import enter_live
         enter_live()            # this process is live from now on: player detection is blocked (r6hud.guard)
         self.source, self.layout, self.map_name, self.use_ocr, self.log = source, layout, map_name, use_ocr, log
+        self.use_hud_model = use_hud_model
         stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
         self.out = Path(out or f"out/live/{stamp}")
         self.out.parent.mkdir(parents=True, exist_ok=True)
@@ -208,7 +209,11 @@ class LiveSession:
             except OSError:
                 pass
             self._set_status("live")
-        return FrameReader(self.layout, self.use_ocr)
+        from .reader import load_hud_model
+        model = load_hud_model(self.log) if self.use_hud_model else None
+        if model is not None:
+            self.log("HUD model: pop-ups and kill feed read by the trained detector")
+        return FrameReader(self.layout, self.use_ocr, model)
 
     def _set_status(self, phase):
         with self.lock:
@@ -294,7 +299,7 @@ def _event_text(e: dict) -> str:
             "popup": d, "enemy_down": "enemy down", "enemy_known": f"enemy identified ({d})",
             "secondary_gadget_used": f"secondary gadget used ({d})", "unique_gadget_used": f"unique gadget used ({d})",
             "drone_thrown": "drone out", "drone_lost": "your drone was destroyed", "lion_scan": "Lion scan",
-            "callout": f"callout: {e.get('text') or e.get('value') or d}", "plant": "defuser planted"}.get(k, f"{k} {d}".strip())
+            "callout": f"callout: {e.get('text') or e.get('value') or d}", "plant": "defuser planted", "ally_down": f"teammate down ({d})"}.get(k, f"{k} {d}".strip())
 
 
 def view_state(m: dict) -> dict:
