@@ -50,8 +50,8 @@ def test_context_exceptions():
                     loadout("Maverick", "Frag Grenade"))
     assert "utility +2" in r["reasons"]
     assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
-    d = score_fight(fight(side="defense"))       # defense: no info/utility checks
-    assert "info" not in d["reasons"] and "utility" not in d["reasons"] and d["score"] == -2
+    d = score_fight(fight(side="defense"))       # defense: info only from teammates' callouts, no utility
+    assert "info +0: no teammate callout" in d["reasons"] and "utility" not in d["reasons"] and d["score"] == -2
     assert score_fight(fight(outcome="no contact"))["score"] is None
 
 

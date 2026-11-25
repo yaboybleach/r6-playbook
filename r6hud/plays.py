@@ -82,7 +82,7 @@ RULES: list[Rule] = []
 
 
 def rule(stage: str, sides: tuple[str, ...] = ("attack", "defense")):
-    """Register a scoring rule: @rule("intel_after", sides=("attack",))."""
+    """Register a scoring rule, e.g. `@rule("fight")` or `@rule("utility", sides=("attack",))`."""
     assert stage in STAGES, stage
 
     def deco(fn):
@@ -204,9 +204,23 @@ def stage_of(check: str) -> str | None:
 
 # ---- the rules ----------------------------------------------------------------------------------
 # Rule function name -> check name shown in reasons (kept short and stable for the report/CSVs).
-CHECK_OF = {"intel_before": "info", "utility_before": "utility", "engagement": "engagement",
+CHECK_OF = {"intel_before": "info", "warned_before": "info", "callouts_after": "intel_after", "utility_before": "utility", "engagement": "engagement",
             "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after",
             "health_push": "health"}
+
+
+@rule("intel_before", sides=("defense",))
+def warned_before(p: Play) -> Check:
+    """Defense: a teammate's voice callout of the attackers in the 15 s before the fight (r6hud.audio).
+    Only a bonus: defenders hold and wait, so having no warning isn't a mistake."""
+    f = p.fight
+    called = list(dict.fromkeys(x for x in (f.get("team_callouts_before") or "").split("|") if x))
+    called_rooms = [r for r in (f.get("team_callout_rooms_before") or "").split("|") if r]
+    if f.get("room") and f["room"] in called_rooms:
+        return "info", WEIGHTS["info_same_area"], f"a teammate called out {f['room']} in the 15 s before"
+    if called:
+        return "info", WEIGHTS["info_elsewhere"], f"a teammate called out {', '.join(called)} in the 15 s before"
+    return "info", 0, "no teammate callout in the 15 s before"
 
 
 @rule("intel_before", sides=("attack",))
@@ -337,6 +351,20 @@ def health_push(p: Play) -> Check:
     pts = next(pts for floor, pts in HEALTH_TIERS if hp >= floor)
     where = f"into {f['room']}" if f.get("room") else "into a new room"
     return "health", pts, (f"pushed {where} at {hp} health" + ("" if pts else " (healthy)"))
+
+
+@rule("intel_after", sides=("defense",))
+def callouts_after(p: Play) -> Check | None:
+    """Defense: calling out the attackers on the mic after a fight (where they are, who they
+    are), alive or dead on cameras. Drone/camera time alone isn't scored on defense."""
+    if not p.after:
+        return None
+    said = p.after.get("said") or []
+    if said:
+        dead = " after dying," if p.fight.get("outcome") in ("died", "traded") else ""
+        return ("intel_after", WEIGHTS["intel_after_gained"],
+                f"called out {', '.join(said)}{dead} in the {p.after['window_s']:.0f} s after")
+    return "intel_after", 0, f"no callout in the {p.after['window_s']:.0f} s after"
 
 
 @rule("intel_after", sides=("attack",))

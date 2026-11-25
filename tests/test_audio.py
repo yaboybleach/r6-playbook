@@ -75,3 +75,17 @@ def test_calling_out_after_dying_is_intel_after():
     assert check(r, "intel_after") == (1, "called out twitch, Kitchen after dying, in the 10 s after")
     r = score_play(Play(fight=fight(outcome="won", kills=1), after={**after, "drone_s": 0}))
     assert check(r, "intel_after")[0] == 1
+
+
+def test_defense_callouts():
+    d = dict(side="defense", moved_in=False)
+    r = score_play(Play(fight=fight(**d, team_callouts_before="Kitchen|twitch", team_callout_rooms_before="1F Kitchen")))
+    assert check(r, "info") == (2, "a teammate called out 1F Kitchen in the 15 s before")
+    r = score_play(Play(fight=fight(**d, team_callouts_before="twitch|twitch")))
+    assert check(r, "info") == (1, "a teammate called out twitch in the 15 s before")
+    assert check(score_play(Play(fight=fight(**d))), "info")[0] == 0          # no warning: no penalty
+    after = {"window_s": 10, "said": ["ash"], "drone_s": 8.0, "summary": ""}
+    r = score_play(Play(fight=fight(**d), after=after))
+    assert check(r, "intel_after") == (1, "called out ash after dying, in the 10 s after")
+    r = score_play(Play(fight=fight(**d, outcome="won", kills=1), after={**after, "said": []}))
+    assert check(r, "intel_after")[0] == 0                                    # cameras alone: not scored
