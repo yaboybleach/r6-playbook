@@ -14,8 +14,8 @@ sample of frames is saved with YOLO labels:
   defuser_planted   the clock box turned red with the site letter (after a plant)
   kf_enemy_died / kf_ally_died   kill feed entries, by the colour of the victim's name plate
 Frames with nothing are kept too (negatives), so the model learns what isn't there. A frame
-with something that can't be labelled cleanly (pop-ups that don't pair up, an unreadable kill
-feed row) is left out.
+with pop-ups that don't pair up is left out; one with an unreadable kill feed row gets the
+feed area blurred out, so the rest of the frame still counts.
 The recording of the last folder given (default: the demo export) goes to 'val' only: the
 model is checked on a video it never saw.
 """
@@ -33,7 +33,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hud_labels import defuser_box, killfeed_entries  # noqa: E402
+from hud_labels import KF_X, KF_Y, defuser_box, killfeed_entries  # noqa: E402
 from r6hud.layout import crop, load_layout  # noqa: E402
 
 CLASSES = ["popup_kill", "popup_headshot", "popup_assist", "popup_enemy_identified", "popup_reinforced",
@@ -130,14 +130,26 @@ def frame_labels(frame, layout, row) -> list[tuple] | None:
     if in_game:                         # menus and loading screens have no kill feed
         feed = killfeed_entries(frame)
         if feed is None:
-            return None                 # a kill feed row that couldn't be read cleanly
-        out += feed
+            # a kill feed row that couldn't be read cleanly: blur the feed area out rather than
+            # lose the frame (its pop-ups, roster...), so no entry is left there unlabelled
+            hide_killfeed(frame)
+        else:
+            out += feed
     enemies = row.get("enemies") or ""
     if len(enemies) == 5 and (row.get("clock_s") or planted):
         for s, b in zip(enemies, layout.slots("enemy", w, h)):
             if s in SLOT_CLASS:
                 out.append((SLOT_CLASS[s], *b))
     return out
+
+
+def hide_killfeed(frame) -> None:
+    """Blur the kill feed area (in place) so its entries can't be seen or learned from."""
+    h, w = frame.shape[:2]
+    x0, x1 = int(KF_X[0] * w), int(KF_X[1] * w)
+    y0, y1 = int(KF_Y[0] * h), int(KF_Y[1] * h)
+    k = (max(31, (h // 20) | 1), max(31, (h // 20) | 1))
+    frame[y0:y1, x0:x1] = cv2.GaussianBlur(frame[y0:y1, x0:x1], k, 0)
 
 
 def yolo_line(c, x0, y0, x1, y1, w, h) -> str:
@@ -243,7 +255,7 @@ def main(argv=None):
             pos += 1
             if not ok:
                 continue
-            labels = frame_labels(frame, layout, r)
+            labels = frame_labels(frame, layout, r)          # (may blur the kill feed area)
             if labels is None:
                 skipped += 1
                 continue

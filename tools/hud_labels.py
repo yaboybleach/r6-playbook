@@ -118,8 +118,25 @@ def killfeed_entries(frame):
                                                 # (every victim plate is followed by their icon or '?')
         out.append(("kf_enemy_died" if victim[4] == "red" else "kf_ally_died",
                     left - 2, y0 - 2, min(w, right + 3), y1 + 2))
-    if _unexplained_rows(gray, out, w, h):
+    if _unexplained_rows(gray, out + _outplayed_boxes(hsv, w, h), w, h):
         return None                             # an entry we couldn't read (faded, unusual colours)
+    return out
+
+
+def _outplayed_boxes(hsv, w, h):
+    """Outplayed's own "Kill saved" / "Death saved" notifications, drawn into recordings at the
+    top right (not part of the game): a dark box with a saturated pink square icon. Their rows
+    aren't kill feed entries."""
+    X0, Y0, Y1 = int(0.80 * w), int(0.05 * h), int(0.40 * h)
+    reg = hsv[Y0:Y1, X0:]
+    pink = (((reg[..., 0] > 160) | (reg[..., 0] < 5)) & (reg[..., 1] > 150) & (reg[..., 2] > 180)).astype(np.uint8)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(pink)
+    out = []
+    side = 0.012 * h
+    for i in range(1, n):
+        x, y, bw, bh, area = stats[i]
+        if bw >= side and bh >= side and area >= 0.4 * bw * bh and bw < 3 * bh:
+            out.append(("outplayed", X0 + x, Y0 + y, w, Y0 + y + bh))
     return out
 
 
