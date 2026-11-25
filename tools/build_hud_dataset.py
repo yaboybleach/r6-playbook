@@ -110,7 +110,22 @@ def popup_boxes(frame, layout, labels: list[str]):
     return out
 
 
-def frame_labels(frame, layout, row) -> list[tuple] | None:
+KF_SHOWN = 7.0          # s a kill feed entry stays up
+
+
+def roster_sides(entries, deaths, t):
+    """The kill feed entries' classes from the rosters (v3, 2026-11-25): the colour rule got
+    the side wrong too often (teammate entries matched a real teammate death 12 of 34 times).
+    The entries on screen, top (oldest) to bottom, are the deaths of the last KF_SHOWN s in
+    order; deaths: [(time, 'ally'|'enemy')] from both rosters. None when the counts differ."""
+    recent = [side for tt, side in sorted(deaths) if t - KF_SHOWN < tt <= t + 0.3]
+    if deaths is None or len(recent) != len(entries):
+        return None
+    ordered = sorted(entries, key=lambda e: e[2])
+    return [("kf_enemy_died" if side == "enemy" else "kf_ally_died", *e[1:]) for side, e in zip(recent, ordered)]
+
+
+def frame_labels(frame, layout, row, deaths=None) -> list[tuple] | None:
     h, w = frame.shape[:2]
     out = []
     pops = [p for p in (row.get("popups") or "").split("|") if p]
@@ -129,9 +144,12 @@ def frame_labels(frame, layout, row) -> list[tuple] | None:
     in_game = bool(row.get("clock_s") or planted or row.get("health"))
     if in_game:                         # menus and loading screens have no kill feed
         feed = killfeed_entries(frame)
+        if feed is not None and deaths is not None:
+            feed = roster_sides(feed, deaths, float(row["video_s"]))
         if feed is None:
-            # a kill feed row that couldn't be read cleanly: blur the feed area out rather than
-            # lose the frame (its pop-ups, roster...), so no entry is left there unlabelled
+            # a kill feed row that couldn't be read cleanly, or entries that don't line up with
+            # the rosters' deaths: blur the feed area out rather than lose the frame (its
+            # pop-ups, roster...), so no entry is left there unlabelled
             hide_killfeed(frame)
         else:
             out += feed
@@ -236,6 +254,13 @@ def main(argv=None):
     for folder, frames_csv, video in recordings(a.folders):
         split = "val" if folder == a.folders[-1] else "train"
         rows = list(csv.DictReader(open(frames_csv, encoding="utf-8")))
+        deaths = None
+        ev_path = Path(str(frames_csv)[:-len("_frames.csv")] + "_events.csv")
+        if ev_path.exists():
+            ev = list(csv.DictReader(open(ev_path, encoding="utf-8")))
+            if any(e["event"] == "ally_down" for e in ev):      # needs the team roster (2026-11-25 scans)
+                deaths = [(float(e["video_s"]), "ally" if e["event"] == "ally_down" else "enemy")
+                          for e in ev if e["event"] in ("ally_down", "enemy_down")]
         sample = pick(rows, a.per_video, rng)
         extra = event_rows(rows, str(frames_csv)[:-len("_frames.csv")] + "_events.csv", rng, a.per_video // 2)
         seen = {r["video_s"] for r in sample}
@@ -255,7 +280,7 @@ def main(argv=None):
             pos += 1
             if not ok:
                 continue
-            labels = frame_labels(frame, layout, r)          # (may blur the kill feed area)
+            labels = frame_labels(frame, layout, r, deaths)  # (may blur the kill feed area)
             if labels is None:
                 skipped += 1
                 continue
