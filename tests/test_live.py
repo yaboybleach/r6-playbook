@@ -17,7 +17,7 @@ def test_view_state_from_a_match():
     s = view_state(m)
     assert s["now"]["round"] == 1 and s["now"]["side"] == "attack" and s["now"]["map"] == "Outback"
     assert len(s["plays"]) == 1 and s["plays"][0]["stages"]["utility"] == 2 and s["plays"][0]["room"] == "1F Kitchen"
-    assert any(e["text"] == "you died (enemyguy)" for e in s["recent"])
+    assert any(e["text"] == "you died (killed by enemyguy)" for e in s["recent"])
     assert s["rounds"][0]["round"] == 1 and s["match_total"] == s["rounds"][0]["total"]
 
 
