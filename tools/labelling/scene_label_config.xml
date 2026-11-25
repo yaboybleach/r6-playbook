@@ -1,6 +1,7 @@
 <!-- Label Studio labelling interface for the scene model (docs/plan_scene_model.md, step 4).
      Outlines (polygons) per class; brush masks also work. SAM-assisted labelling: connect the
-     Segment Anything ML backend in Label Studio and click a point to get an outline. -->
+     Segment Anything ML backend (tools/labelling/sam_backend.py), turn on Auto-Annotation, pick a
+     label under "click" or "box" and click the object: the outline comes back as a polygon. -->
 <View>
   <Header value="Outline every wall, opening and cover in view (the HUD is blurred on purpose)"/>
   <Image name="image" value="$image" zoom="true" zoomControl="true"/>
@@ -15,6 +16,28 @@
     <Label value="cover" background="#27ae60" hint="Objects to hide behind: counters, tables, crates, sofas, cars, pillars"/>
     <Label value="floor" background="#bdc3c7" hint="Walkable floor"/>
   </PolygonLabels>
+  <KeyPointLabels name="click" toName="image" smart="true" smartOnly="true">
+    <Label value="wall" background="#7f8c8d"/>
+    <Label value="soft_wall" background="#d35400"/>
+    <Label value="wall_hole" background="#c0392b"/>
+    <Label value="doorway" background="#2980b9"/>
+    <Label value="window" background="#16a085"/>
+    <Label value="hatch" background="#8e44ad"/>
+    <Label value="deployable_shield" background="#f1c40f"/>
+    <Label value="cover" background="#27ae60"/>
+    <Label value="floor" background="#bdc3c7"/>
+  </KeyPointLabels>
+  <RectangleLabels name="box" toName="image" smart="true" smartOnly="true">
+    <Label value="wall" background="#7f8c8d"/>
+    <Label value="soft_wall" background="#d35400"/>
+    <Label value="wall_hole" background="#c0392b"/>
+    <Label value="doorway" background="#2980b9"/>
+    <Label value="window" background="#16a085"/>
+    <Label value="hatch" background="#8e44ad"/>
+    <Label value="deployable_shield" background="#f1c40f"/>
+    <Label value="cover" background="#27ae60"/>
+    <Label value="floor" background="#bdc3c7"/>
+  </RectangleLabels>
   <Choices name="quality" toName="image" choice="single" showInline="true">
     <Choice value="ok"/>
     <Choice value="skip: smoke/flash/blur"/>
