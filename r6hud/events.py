@@ -43,24 +43,62 @@ def _clock(r):
     return r["clock_s"] if r.get("clock_s") is not None else r.get("clock_est")
 
 
-def apply_versus(rows: list[dict]) -> None:
+KF_WITNESS_S = 2.0   # a kill feed entry up to this long after a banner still backs it up
+
+
+def apply_versus(rows: list[dict], kf: list[dict] | None = None) -> None:
     """The "N VS M" banner shown after each death has the exact counts (your team first).
     Deaths only go one way in a round, so a banner reading caps the roster-based counts from
-    then on (the enemy roster's dead marks can lag: 3 of 18 times on the Bank match)."""
+    then on.
+
+    OCR can misread the banner the same way twice (Bank R1: "2 VS 5" read as 2v3, which wiped
+    out two enemies who were alive). So where kill feed entries are known (kf, from
+    r6hud.killfeed), a banner that has more dead on a side than that side's roster shows is
+    only taken when the kill feed has that many deaths too. Without kill feed data, the
+    banner is taken as read, as before."""
     import re
-    rnd, cap = None, None
+    rnd, cap, start = None, None, None
     for i, r in enumerate(rows):
         if r.get("round") != rnd:
-            rnd, cap = r.get("round"), None
+            rnd, cap, start = r.get("round"), None, r["video_s"]
         m = re.fullmatch(r"([0-5])v([0-5])", r.get("versus") or "")
         if m and i + 1 < len(rows) and rows[i + 1].get("versus") == r["versus"]:   # read twice: trusted
             n, k = int(m.group(1)), int(m.group(2))
+            if kf is not None:
+                t = r["video_s"]
+                seen = {s: sum(1 for x in kf if x["side"] == s and start <= x["video_s"] <= t + KF_WITNESS_S) for s in "EA"}
+                team_dead = 5 - r["team_alive"] if r.get("team_alive") is not None else 0
+                enemy_dead = 5 - r["enemies_alive"] if r.get("enemies_alive") is not None else 0
+                if 5 - n > max(team_dead, seen["A"]):
+                    n = 5 - team_dead if r.get("team_alive") is not None else 5
+                if 5 - k > max(enemy_dead, seen["E"]):
+                    k = 5 - enemy_dead if r.get("enemies_alive") is not None else 5
             cap = (min(n, cap[0]), min(k, cap[1])) if cap else (n, k)
         if cap:
             if r.get("team_alive") is not None or r.get("team_roster"):
                 r["team_alive"] = min(cap[0], r.get("team_alive") if r.get("team_alive") is not None else 5)
             if r.get("enemies_alive") is not None:
                 r["enemies_alive"] = min(cap[1], r["enemies_alive"])
+
+
+def killfeed_deaths(rows: list[dict]) -> list[dict] | None:
+    """Deaths from the kill feed entries (r6hud.killfeed, rows' kf_boxes), in the live round
+    only. None when the rows have no kill feed boxes (older scans, no HUD model)."""
+    from .killfeed import frames_from_rows, kills
+    frames = frames_from_rows(rows)
+    if not frames:
+        return None
+    import bisect
+    times = [r["video_s"] for r in rows]
+
+    def row_at(t):
+        return rows[max(0, bisect.bisect_right(times, t) - 1)]
+
+    out = []
+    for k in kills(frames, live_at=lambda t: row_at(t).get("phase") == "action"):
+        r = row_at(k["video_s"])
+        out.append({**k, "round": r.get("round"), "clock_s": _clock(r), "phase": r.get("phase")})
+    return out
 
 
 HEALTH_CONFIRM_S = 2.0   # a lower health reading is confirmed by the next reading within this
@@ -223,20 +261,24 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
     # Enemy roster: a state counts once it holds for 2 samples. Deaths are permanent within a
     # round, so a D stays D even if the top bar is hidden or misread (death cam, scoreboard);
     # an all-unknown roster means a new round and clears them.
-    last, prev, dead = None, None, set()
+    # A player who left the match (L, the plug icon) is out too: the game's banner counts them
+    # out. They stay out for the round, like the dead.
+    last, prev, dead, gone = None, None, set(), set()
     for i, r in enumerate(rows):
         if i and r["enemies"] == rows[i - 1]["enemies"]:
             last = r["enemies"]
             if last == "UUUUU":
                 dead.clear()
+                gone.clear()
             dead |= {n for n, c in enumerate(last) if c == "D"}
+            gone |= {n for n, c in enumerate(last) if c == "L"} - dead
         if last is None:   # nothing confirmed yet (start of the footage): unknown, not "UUUUU"
             r["enemies_stable"] = r["enemies_known"] = r["enemies_alive"] = r["enemies_known_alive"] = None
             continue
-        e = "".join("D" if n in dead else c for n, c in enumerate(last))
+        e = "".join("D" if n in dead else "L" if n in gone else c for n, c in enumerate(last))
         r["enemies_stable"] = e
-        r["enemies_known"] = sum(c != "U" for c in e)
-        r["enemies_alive"] = 5 - e.count("D")
+        r["enemies_known"] = sum(c in "KD" for c in e)
+        r["enemies_alive"] = 5 - e.count("D") - e.count("L")
         r["enemies_known_alive"] = e.count("K")
         if prev is not None:
             for n, (pa, pb) in enumerate(zip(prev, e), 1):
@@ -244,6 +286,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
                     ev(r, "enemy_known", f"slot {n}")
                 if pa != "D" and pb == "D":
                     ev(r, "enemy_down", f"slot {n}, {r['enemies_alive']} alive")
+                if pa not in "DL" and pb == "L":
+                    ev(r, "enemy_left", f"slot {n}, {r['enemies_alive']} alive")
         if last is not None:
             prev = e
 
@@ -258,15 +302,23 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         if len(t) == 5 and i and t == (rows[i - 1].get("team_roster") or ""):
             last = t
             new = {n for n, c in enumerate(t) if c == "D"} - dead
-            dead |= new
+            left = {n for n, c in enumerate(t) if c == "L"} - dead
+            dead |= new | left
             if prev_alive is not None:
                 for n in sorted(new):
                     ev(r, "ally_down", f"slot {n + 1}, {5 - len(dead)} alive")
+                for n in sorted(left):
+                    ev(r, "ally_left", f"slot {n + 1}, {5 - len(dead)} alive")
         r["team_alive"] = None if last is None else 5 - len(dead)
         if last is not None:
             prev_alive = r["team_alive"]
 
-    apply_versus(rows)
+    kf = killfeed_deaths(rows)
+    apply_versus(rows, kf)
+    for k in kf or []:
+        events.append({"video_s": k["video_s"], "clock_s": k["clock_s"], "round": k["round"], "phase": k["phase"],
+                       "event": "kf_enemy_down" if k["side"] == "E" else "kf_ally_down",
+                       "detail": f"kill feed ({k['seen']} frames, {k['conf']:.2f})"})
 
     prev_drone, prev_death = 0, ""
     prev = {"unique": None, "secondary": None, "drones": None, "callout": None}
@@ -363,8 +415,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
                 if raw is not None and raw >= prev_v:
                     first_below = None
 
-    # (kill feed deaths, killfeed_events below, aren't used yet: on the Bank match they didn't
-    # match the game's own counts; the team roster above does)
+    # (kill feed deaths: kf_enemy_down / kf_ally_down from tracked entries, r6hud.killfeed;
+    # they back up the banner. killfeed_events below is the older frame-count method)
     events.sort(key=lambda e: e["video_s"])  # stable sort keeps same-frame order
     return rows, events
 

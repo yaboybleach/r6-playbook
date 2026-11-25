@@ -11,6 +11,7 @@ from .digits import load_templates
 from .layout import Layout, crop
 from .lineup import LineupReader, ObjectiveReader, read_icons
 from .roster_icons import read_team
+from .killfeed import encode_boxes
 
 
 def _white(img, thresh=200):
@@ -144,6 +145,7 @@ class FrameReader:
             m = self.hud_model.read(frame)
             r["popups"] = m["popups"]
             r["killfeed"] = killfeed_code(m["killfeed"])
+            r["kf_boxes"] = encode_boxes(m["killfeed_boxes"])
         r.update(read_icons(frame, lay))   # secondary-gadget icons (template match, no OCR)
         r["team"] = read_team(frame, lay) if r.get("clock_s") is not None else ""   # own roster icons
         r["enemy_ops"] = self.enemy_ops(frame, r)

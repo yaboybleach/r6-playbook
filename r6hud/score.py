@@ -178,7 +178,7 @@ def score_roster(rows: list[dict], sides: dict[int, str]) -> list[dict]:
         if len(e) != 5:
             continue
         done.add(rnd)
-        known, unknown = 5 - e.count("U"), e.count("U")
+        known, unknown = e.count("K") + e.count("D"), e.count("U")    # L: left the match
         pts = known * WEIGHTS["roster_known"] + unknown * WEIGHTS["roster_unknown"]
         out.append({"round": rnd, "video_s": r["video_s"], "clock": r.get("clock_s"), "item": "prep intel",
                     "score": pts, "reasons": f"prep intel: {known} of 5 enemy operators known, "

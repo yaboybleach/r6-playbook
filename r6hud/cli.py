@@ -101,7 +101,7 @@ def refine_fights(a, rows, layout, use_ocr, hud_model=None):
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
 RAW_STR = ("enemies", "team_roster", "versus", "enemy_ops", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
-           "killfeed",
+           "killfeed", "kf_boxes",
            "icon_upper", "icon_lower", "team")
 
 
@@ -213,8 +213,30 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     return rows, events, fights
 
 
+def merge_killfeed_sidecar(rows: list[dict], prefix: str) -> int:
+    """Kill feed boxes from <prefix>_killfeed.jsonl (tools/killfeed_boxes.py) into rows that
+    have none yet. Returns how many rows got them."""
+    from .killfeed import encode_boxes
+    side = Path(prefix + "_killfeed.jsonl")
+    if not side.exists() or not rows or any(r.get("kf_boxes") for r in rows):
+        return 0
+    by_t = {}
+    for line in open(side, encoding="utf-8"):
+        d = json.loads(line)
+        by_t[round(d["t"], 2)] = encode_boxes(d["kf"])
+    n = 0
+    for r in rows:
+        b = by_t.get(round(r["video_s"], 2))
+        if b is not None:
+            r["kf_boxes"], n = b, n + 1
+    return n
+
+
 def cmd_analyze(a):
     rows = load_frames(Path(a.prefix + "_frames.csv"))
+    n = merge_killfeed_sidecar(rows, a.prefix)
+    if n:
+        print(f"kill feed boxes from {a.prefix}_killfeed.jsonl on {n} frames")
     if a.video:   # fill in signals added since the scan, without a full rescan
         layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
         print(f"drone views destroyed while watched: {mark_drone_losses(a.video, rows, layout)}")
@@ -295,6 +317,12 @@ def cmd_analyze(a):
             t0 = time.time()
             n = fill_column(a.video, rows, "killfeed", lambda f: killfeed_code(model.read(f)["killfeed"]))
             print(f"kill feed read on {n} frames in {time.time() - t0:.0f}s")
+        if model is not None and rows and not any(r.get("kf_boxes") for r in rows):
+            from .killfeed import encode_boxes
+            todo = [r for r in rows if r.get("clock_s") is not None or r.get("health") is not None or r.get("planted")]
+            t0 = time.time()
+            n = fill_column(a.video, todo, "kf_boxes", lambda f: encode_boxes(model.read(f)["killfeed_boxes"]))
+            print(f"kill feed entries read on {n} frames in {time.time() - t0:.0f}s")
         refine_fights(a, rows, layout, ocr.AVAILABLE, model)
         t0 = time.time()
         n = fill_motion(a.video, rows, layout)

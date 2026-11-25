@@ -362,12 +362,39 @@ UNKNOWN_THRESHOLD = 0.62   # '?' scores >= 0.72, other icons <= 0.50 on the samp
 
 
 def classify_slot(slot) -> str:
-    """'D' dead, 'U' unknown (the '?' icon), 'K' known and alive."""
+    """'D' dead, 'L' left the match (the plug icon), 'U' unknown (the '?' icon), 'K' known
+    and alive."""
     if slot.size == 0:
         return "U"
     if slot_dead_score(slot) > DEAD_THRESHOLD:
         return "D"
+    if left_score(slot) > LEFT_THRESHOLD:
+        return "L"
     return "U" if unknown_score(slot) > UNKNOWN_THRESHOLD else "K"
+
+
+# A player who disconnected shows a grey plug on a dark tile, with no X. The game's "N VS M"
+# banner counts them out, so the roster has to as well. Template cut from the 2026-11-21
+# 8-4-41 recording (two enemies left). Plug tiles scored 0.93-1.00, every other slot <= 0.83
+# (360 frames, 9 matches).
+LEFT_TEMPLATE = Path(__file__).parent / "templates" / "roster_left.npy"
+LEFT_SIZE = (30, 45)       # the slot's upper part is compared at this size (w, h)
+LEFT_THRESHOLD = 0.9
+
+
+@lru_cache(maxsize=1)
+def _left_template():
+    return np.load(LEFT_TEMPLATE) if LEFT_TEMPLATE.exists() else None
+
+
+def left_score(slot) -> float:
+    """How well the slot shows the disconnected-player plug (0..1)."""
+    tpl = _left_template()
+    if tpl is None or slot.size == 0:
+        return 0.0
+    g = cv2.cvtColor(slot[:int(slot.shape[0] * 0.75)], cv2.COLOR_BGR2GRAY).astype(np.float32)
+    g = cv2.resize(g, LEFT_SIZE, interpolation=cv2.INTER_AREA)
+    return float(cv2.matchTemplate(g, tpl, cv2.TM_CCOEFF_NORMED).max())
 
 
 # The "?" glyph of an unidentified operator, taken from native 16:9 footage (720p).
@@ -428,6 +455,6 @@ def unknown_score(slot) -> float:
 
 
 def read_roster(frame, layout: Layout, side: str = "enemy") -> str:
-    """Five letters, left to right: U unknown, K known/alive, D dead."""
+    """Five letters, left to right: U unknown, K known/alive, D dead, L left the match."""
     h, w = frame.shape[:2]
     return "".join(classify_slot(crop(frame, b)) for b in layout.slots(side, w, h))

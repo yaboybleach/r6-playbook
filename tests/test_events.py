@@ -200,3 +200,25 @@ def test_the_versus_banner_caps_the_counts():
     apply_versus(rows)
     assert [r["enemies_alive"] for r in rows] == [5, 3, 3, 3, 3, 3, 3]
     assert [r["team_alive"] for r in rows] == [5, 4, 4, 4, 4, 4, 4]
+
+
+def test_enemy_who_left_is_out_but_not_a_kill():
+    seq = ["KKKKK", "KKKKK", "KKKKL", "KKKKL", "KDKKL", "KDKKL"]
+    rows, events = build([row(i, e) for i, e in enumerate(seq)])
+    assert [(e["event"], e["video_s"]) for e in events if e["event"] in ("enemy_down", "enemy_left")] == \
+        [("enemy_left", 3), ("enemy_down", 5)]
+    assert rows[-1]["enemies_alive"] == 3 and rows[-1]["enemies_known"] == 4
+
+
+def test_left_slot_template_matches_plug_only():
+    import numpy as np
+    from r6hud.detectors import LEFT_SIZE, _left_template, classify_slot, left_score
+    tpl = _left_template()
+    assert tpl is not None
+    # a slot drawn from the template itself (upper 75% of the slot) reads as left
+    import cv2
+    up = cv2.resize(tpl, (18 * 2, 20 * 2))
+    slot = np.zeros((int(LEFT_SIZE[1] / 0.75) * 2, LEFT_SIZE[0] * 2, 3), np.uint8)
+    slot[16:16 + up.shape[0], 12:12 + up.shape[1]] = np.clip(up, 0, 255).astype(np.uint8)[..., None]
+    assert left_score(slot) > 0.9 and classify_slot(slot) == "L"
+    assert left_score(np.full_like(slot, 120)) < 0.9

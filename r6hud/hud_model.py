@@ -56,11 +56,12 @@ class HudModel:
         return out
 
     def read(self, frame) -> dict:
-        return readings(self.detect(frame), frame.shape[1])
+        return readings(self.detect(frame), frame.shape[1], frame.shape[0])
 
 
-def readings(dets, width: int) -> dict:
-    """Detections -> reader-style fields."""
+def readings(dets, width: int, height: int | None = None) -> dict:
+    """Detections -> reader-style fields. 'killfeed_boxes' (with the frame height) are the
+    kill feed entries for tracking (r6hud.killfeed): [side, conf, x0, y0, x1, y1] in fractions."""
     pops = sorted((d for d in dets if d[0] in POPUP_LABEL), key=lambda d: d[2][1])
     feed = sorted((d for d in dets if d[0].startswith("kf_")), key=lambda d: d[2][1])
     slots = sorted((d for d in dets if d[0] in SLOT), key=lambda d: d[2][0])
@@ -72,7 +73,9 @@ def readings(dets, width: int) -> dict:
             "planted": any(d[0] == "defuser_planted" for d in dets),
             "death_card": any(d[0] == "death_card" for d in dets),
             "drone_view": any(d[0] == "drone_bar" for d in dets),
-            "enemies": roster if len(roster) == 5 else ""}
+            "enemies": roster if len(roster) == 5 else "",
+            "killfeed_boxes": [["E" if d[0] == "kf_enemy_died" else "A", d[1], d[2][0] / width, d[2][1] / height,
+                                d[2][2] / width, d[2][3] / height] for d in feed] if height else []}
 
 
 def _one_per_position(dets, n):
