@@ -130,6 +130,12 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   "teammate" on attack, "enemy" on defense; each fight lists scans from 15 s before it to its end
   (`lion_scans`, seconds relative to the fight's start). `analyze --video` fills the column into
   older scans. Each round gets a point total (`<out>_rounds.csv`).
+- **Live (tester)** (`r6hud/live.py`): `r6hud live` reads the main screen 2x a second and
+  serves a live page at http://localhost:8765/ (round, clock, health, ammo, room, operator,
+  latest events, this round's plays and scored items, round totals); `--lan` for a phone on
+  the same network; `--replay <video>` plays a recording back in real time to test without
+  playing. Ctrl+C writes the full report. Play Siege borderless: exclusive fullscreen can
+  capture as black. Not live yet: 4 fps fight re-reads, motion (holds) and voice callouts.
 - **Callouts from audio** (`r6hud/audio.py`, `r6hud listen <prefix>` -> `<prefix>_callouts.csv`,
   then `analyze` uses them; `pip install -e .[audio,gpu]`). Recordings have three audio tracks:
   the mix, game + teammates' voice + announcer, and the player's own mic. Both voice tracks are
