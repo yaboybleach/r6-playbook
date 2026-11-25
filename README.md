@@ -129,8 +129,14 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   is template-matched (`r6hud/templates/lion_scan.png`). One `lion_scan` event per scan,
   "teammate" on attack, "enemy" on defense; each fight lists scans from 15 s before it to its end
   (`lion_scans`, seconds relative to the fight's start). `analyze --video` fills the column into
-  older scans. Each round gets a point total
-  (`<out>_rounds.csv`); rounds will later be split into plays.
+  older scans. Each round gets a point total (`<out>_rounds.csv`).
+- **Plays** (`r6hud/plays.py`, `<out>_plays.csv`): each fight with the 15 s before it and up to
+  10 s after it, scored in stages: intel before, utility (5 s before), the fight, intel after.
+  Checks are rules registered per stage (`@rule`), so a new value is one function.
+  Health: an offensive play (walked into another room, still moving, shot first) costs 0 / -1 /
+  -2 / -3 at 75+ / 50+ / 25+ / under 25 health. Exempt: attack with under 20 s left, and
+  defenders stepping out of the bomb site into the next room at 1:30 or later. The bomb site
+  comes from the lineup screen's objective bar (defense; the last location vote counts).
 
 ### Room names
 

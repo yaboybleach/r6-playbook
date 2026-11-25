@@ -135,6 +135,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
     before = [r for r in rnd_rows if start - MOVE_WINDOW <= r["video_s"] <= start and not r.get("drone_view")]
     rooms_before = [r.get("room_stable") for r in before if r.get("room_stable")]
     moved_in = len(set(rooms_before)) > 1
+    # the room walked in from: the last other room in the MOVE_WINDOW s before
+    came_from = next((x for x in reversed(rooms_before) if x != room), "") if moved_in else ""
     hp = [r.get("health_stable") for r in rnd_rows if r["video_s"] <= start and r.get("health_stable") is not None]
     motion = [r.get("motion") for r in rnd_rows if start - ADVANCE_WINDOW <= r["video_s"] < start
               and r.get("motion") in ("still", "turning", "moving")]
@@ -157,7 +159,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "round": rnd, "side": r0.get("side"), "start_s": start, "end_s": end,
         "clock": r0.get("clock_s") if r0.get("clock_s") is not None else r0.get("clock_est"),
         "after_plant_s": _after_plant(rnd_rows, start, r0),
-        "room": room, "moved_in": moved_in,
+        "room": room, "moved_in": moved_in, "came_from": came_from,
         "health_before": hp[-1] if hp else None,
         # still walking in when the fight started (None: no motion read; see r6hud.motion)
         "advancing": ("moving" in motion) if motion else None,

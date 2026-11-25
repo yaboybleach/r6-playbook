@@ -75,6 +75,26 @@ def test_pushing_while_hurt_costs_more_the_lower_the_health():
     assert health(health_before=None)[1] == "n/a: health not read before the fight"
     assert health(health_before=10, clock=12)[0] == 0                 # attack, 12 s left: had to push
     assert health(health_before=10, clock=12, side="defense")[0] == -3
+    # defense: stepping out of the bomb site into the next room before 1:30 is a safe roam
+    site = dict(side="defense", site="2F Trophy Room|2F Statuary Room", came_from="2F Statuary Room",
+                room="2F Hallway", health_before=40, advancing=True)
+    assert health(clock=120, **site) == (0, "n/a: early roam from site (2F Statuary Room) into 2F Hallway at 2:00")
+    assert health(clock=90, **site)[0] == 0
+    assert health(clock=89, **site)[0] == -2                            # 1:29: retakes start
+    assert health(clock=120, **{**site, "came_from": "2F Gallery"})[0] == -2    # not from the site
+    assert health(clock=120, **{**site, "side": "attack"})[0] == -2
+
+
+def test_round_sites_from_the_objective_bar():
+    from r6hud.callouts import round_sites
+    rows = [{"video_s": 0.0, "round": 1}, {"video_s": 10.0, "round": 1, "objective": "2F Trophy Roon|2F Statuary Room"},
+            {"video_s": 11.0, "round": 1, "objective": "2F Trophy Room|2F Statuary Roorn"},
+            {"video_s": 12.0, "round": 1, "objective": "B Art Storage|VW BOld Office"},   # vote changed
+            {"video_s": 13.0, "round": 1, "objective": "m& B Art Storage|B Old Office"},
+            {"video_s": 40.0, "round": 2}]
+    assert round_sites(rows, "villa") == {2: ("B Art Storage", "B Old Office")}
+    assert round_sites(rows[:3] + rows[-1:], "villa") == {2: ("2F Trophy Room", "2F Statuary Room")}
+    assert round_sites([{"video_s": 1.0, "round": 1, "objective": "Fuel Pumps|"}], "outback") == {}
 
 
 def test_a_new_rule_is_one_function():

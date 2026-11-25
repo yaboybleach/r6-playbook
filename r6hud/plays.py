@@ -22,7 +22,8 @@ Stages:
   utility       pre-fight utility (entry/clear) in the 5 s before (attack)
   fight         the outcome: engagement (clean kills, unanswered deaths), who shot first, result;
                 and health: an offensive play (walked into another room, still moving, and shot
-                first) costs more the lower the player's health was (score.HEALTH_TIERS)
+                first) costs more the lower the player's health was (score.HEALTH_TIERS). Not for
+                defenders stepping out of the bomb site into the next room before 1:30
   intel_after   info gathered in the AFTER_WINDOW s after the fight, before the next one:
                 droning or using cameras, spots, info gadgets. A bonus only, never a penalty.
 """
@@ -33,7 +34,7 @@ from typing import Callable, Iterable
 
 from .fights import DESTROY_POPUPS, INFO_WINDOW, _duration
 from .operators import Loadout
-from .score import (GUNFIGHT, HEALTH_TIERS, LOW_CLOCK, WEIGHTS, _floor, _info_gadgets_used, _name_used,
+from .score import (EARLY_ROAM_CLOCK, GUNFIGHT, HEALTH_TIERS, LOW_CLOCK, WEIGHTS, _floor, _info_gadgets_used, _name_used,
                     _utility_available)
 
 STAGES = ("intel_before", "utility", "fight", "intel_after")
@@ -317,6 +318,12 @@ def health_push(p: Play) -> Check:
         return "health", 0, "n/a: health not read before the fight"
     if p.rushed and p.side == "attack":
         return "health", 0, f"n/a: {f['clock']} s left, had to push"
+    site = [s for s in (f.get("site") or "").split("|") if s]
+    clock = f.get("clock")
+    if (p.side == "defense" and f.get("came_from") in site and isinstance(clock, (int, float))
+            and clock >= EARLY_ROAM_CLOCK):
+        return "health", 0, (f"n/a: early roam from site ({f['came_from']}) into {f['room'] or 'the next room'}"
+                             f" at {clock // 60}:{clock % 60:02d}")
     pts = next(pts for floor, pts in HEALTH_TIERS if hp >= floor)
     where = f"into {f['room']}" if f.get("room") else "into a new room"
     return "health", pts, (f"pushed {where} at {hp} health" + ("" if pts else " (healthy)"))

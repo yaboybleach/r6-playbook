@@ -9,7 +9,7 @@ import numpy as np
 from . import detectors as d
 from .digits import load_templates
 from .layout import Layout, crop
-from .lineup import LineupReader, read_icons
+from .lineup import LineupReader, ObjectiveReader, read_icons
 from .roster_icons import read_team
 
 
@@ -23,6 +23,7 @@ class FrameReader:
         self.layout, self.use_ocr = layout, use_ocr
         self._callout_mask, self._callout_text = None, ""
         self._lineup = LineupReader()
+        self._objective = ObjectiveReader()
         self.ocr_calls = 0
 
     def _roi(self, frame, name):
@@ -82,6 +83,10 @@ class FrameReader:
             r["lineup"] = self._lineup.read(frame)
             self.ocr_calls += self._lineup.ocr_calls
             self._lineup.ocr_calls = 0
+            # and, on defense, the bomb site's two rooms
+            r["objective"] = self._objective.read(frame) if r["lineup"] else ""
+            self.ocr_calls += self._objective.ocr_calls
+            self._objective.ocr_calls = 0
         r.update(read_icons(frame, lay))   # secondary-gadget icons (template match, no OCR)
         r["team"] = read_team(frame, lay) if r.get("clock_s") is not None else ""   # own roster icons
         return r

@@ -13,7 +13,7 @@ import cv2
 from . import detectors as d
 from . import ocr
 from .calibrate import detect_layout
-from .callouts import available_maps, resolve_rows
+from .callouts import available_maps, resolve_rows, round_sites
 from .events import build
 from .fights import find_fights
 from .operators import loadout
@@ -24,7 +24,7 @@ from .layout import available_layouts, load_layout
 from .motion import fill_motion
 from .report import write_report
 from .reader import FrameReader, densify, fill_column, mark_drone_losses
-from .lineup import LineupReader, auto_loadouts, footage_sides, gadget_templates, read_icons
+from .lineup import LineupReader, ObjectiveReader, auto_loadouts, footage_sides, gadget_templates, read_icons
 from .roster_icons import read_team, templates as operator_templates
 from .source import VideoSource
 
@@ -88,7 +88,7 @@ def refine_fights(a, rows, layout, use_ocr):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup",
+RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective",
            "icon_upper", "icon_lower", "team")
 
 
@@ -171,6 +171,11 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None)
         print(f"R{rnd} loadout: " + (f"{lo.name} ({lo.gadget or 'gadget ?'}, {src})" if lo else "unknown")
               + f"; team: {team}")
     fights = find_fights(rows, events)
+    sites = round_sites(rows, map_name)
+    for f in fights:
+        f["site"] = "|".join(sites.get(f["round"], ())) if f.get("side") == "defense" else ""
+    for rnd, site in sorted(sites.items()):
+        print(f"R{rnd} objective: {' / '.join(site)}")
     plays = build_plays(rows, events, fights, loadouts)     # also scores each fight
     rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
     out = Path(out)
@@ -234,6 +239,13 @@ def cmd_analyze(a):
         if rows and rows[0].get("lineup") is None:
             n = fill_column(a.video, rows, "lineup", LineupReader().read)
             print(f"lineup screen checked on {n} frames")
+        if rows and rows[0].get("objective") is None:
+            todo = [r for r in rows if (r.get("lineup") or "").strip(",")]
+            for r in rows:
+                r["objective"] = ""
+            reader = ObjectiveReader()
+            fill_column(a.video, todo, "objective", reader.read)
+            print(f"objective bar read on {len(todo)} lineup frames ({reader.ocr_calls} OCR calls)")
         if rows and gadget_templates() and (rows[0].get("icon_upper") is None or a.reread_icons):
             for r in rows:
                 r["_icons"] = None

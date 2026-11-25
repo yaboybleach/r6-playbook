@@ -75,6 +75,39 @@ def read_card(frame, slot: int) -> str | None:
     return match_operator(ocr(prep(name_roi(frame, slot), 3, 200), 7))
 
 
+# The "OBJECTIVE LOCATION" bar under the cards on defense: the bomb site's two rooms, one per
+# line ("2F Trophy Room" / "2F Statuary Room"). On attack the bar shows each player's spawn.
+OBJ_X = (600, 900)
+OBJ_LINES = ((571, 586), (586, 601))
+
+
+def objective_roi(frame, line: int):
+    h, w = frame.shape[:2]
+    y0, y1 = OBJ_LINES[line]
+    return frame[_y(y0, h):_y(y1, h), _x(OBJ_X[0], w):_x(OBJ_X[1], w)]
+
+
+class ObjectiveReader:
+    """read(frame) -> 'line 1|line 2' of the objective bar on the lineup screen (raw OCR), else ''.
+    Re-OCRs only when the bar's text pixels change."""
+
+    def __init__(self):
+        self._mask = None
+        self._read = ""
+        self.ocr_calls = 0
+
+    def read(self, frame) -> str:
+        if not is_lineup(frame):
+            return ""
+        m = np.concatenate([cv2.cvtColor(objective_roi(frame, i), cv2.COLOR_BGR2GRAY) > 170 for i in (0, 1)])
+        p = self._mask
+        if p is None or p.shape != m.shape or (m ^ p).mean() > 0.01:
+            self._mask = m
+            self._read = "|".join(ocr(prep(objective_roi(frame, i), 4, 170), 7) for i in (0, 1))                 if m.mean() > 0.01 else ""
+            self.ocr_calls += 2
+        return self._read
+
+
 class LineupReader:
     """read(frame) -> 'slug,slug,,slug,slug' on the lineup screen ('' for an unread slot), else ''.
     Re-OCRs a card only when its white name pixels change (IoU < 0.9)."""

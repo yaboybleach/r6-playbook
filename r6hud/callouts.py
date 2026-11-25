@@ -262,6 +262,41 @@ def resolve_rows(rows: list[dict], map_name: str | None = None) -> str | None:
     return map_name
 
 
+def round_sites(rows: list[dict], map_name: str | None) -> dict[int, tuple[str, ...]]:
+    """Round -> the bomb site's two rooms, from the objective bar of the lineup screen before
+    it. Defense only: on attack the bar shows each player's spawn, never two rooms in that
+    spot. The bar shows the team's current location vote, so the last site read in each
+    screen counts (seen at least twice, so one misread frame can't win). Like the lineup, the
+    screen shows between rounds, so it belongs to the next round that starts."""
+    from .lineup import EPISODE_GAP
+    rooms = load_rooms(map_name) if map_name else ()
+    if not rooms:
+        return {}
+    episodes: list[tuple[float, list[tuple[str, str]]]] = []
+    last = None
+    for r in rows:
+        obj = r.get("objective") or ""
+        if not obj.strip("|"):
+            continue
+        if last is None or r["video_s"] - last > EPISODE_GAP:
+            episodes.append((r["video_s"], []))
+        last = r["video_s"]
+        names = [match(raw, rooms)[0] for raw in obj.split("|")[:2]]
+        if len(names) == 2 and all(names) and names[0] != names[1]:   # a bomb site is two rooms
+            episodes[-1][1].append(tuple(names))
+    starts: dict[int, float] = {}
+    for r in rows:
+        if r.get("round"):
+            starts.setdefault(r["round"], r["video_s"])
+    out: dict[int, tuple[str, ...]] = {}
+    for t0, sites in episodes:
+        final = next((s for s in reversed(sites) if sites.count(s) >= 2), None)
+        later = [rnd for rnd, s in starts.items() if s >= t0 - 1]
+        if final and later:
+            out[min(later, key=lambda k: starts[k])] = final
+    return out
+
+
 def detect_map(reads: list[str], maps: list[str] | None = None) -> tuple[str | None, dict[str, int]]:
     """The map whose room list matches the most reads."""
     votes = {m: sum(match(r, load_rooms(m))[0] is not None for r in reads)
