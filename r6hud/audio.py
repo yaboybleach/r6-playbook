@@ -10,13 +10,21 @@ under it, it beat large-v3-turbo, which merged phrases and invented text). The G
 there is one (the CUDA libraries come from the nvidia-cublas-cu12 / nvidia-cudnn-cu12 pip
 packages). The model is given the map's room names and the operator names as vocabulary.
 
-Only what is recognised is kept, never the transcript: teammates' voices are personal data.
-A callout is one of
-  room       a room of the map ("Twitch just walked in game room" -> Games Room)
-  operator   an operator name ("they're running a Mute")
-  announcer  a fixed announcer line: site_found ("your drone has located a bomb"; value
-             site_found_own when it was the player's drone), last_standing
-Each with its time in the video, the source and the recognition confidence.
+A callout is one phrase (words split at sentence ends and pauses). A good one has four parts
+(the team's definition, 2026-11-24): "Ash inside Hookah pushing Bar, half"
+  operator  who: an operator name (it counts in scoring when it's an enemy)
+  location  where: a room of the map, "vert"/"vertical" (above or below the site/room), "site"
+  action    what they're doing: pushing, peeking, holding, spawn peeking ("speeking"),
+            rotating, flanking, planting, roaming (counts only early in the round, see score.py)...
+  health    half, one shot, one tap, low, lit, tagged, "<n> hp"...
+"On my ping" / "on 1 ping" / "caution ping" points at the in-game ping marker: the phrase
+says there's something there, but not who or exactly where. A phrase with a ping and no part
+is a ping-only call (scored 0). A phrase that starts with "I"/"we" and names no operator is
+the speaker talking about themselves ("I'm holding Bar"), not a callout.
+
+Kept per phrase: its parts, and its words only for the player's own mic. Teammates' words are
+never stored (personal data). Announcer lines: site_found ("your drone has located a bomb":
+site_found_own), last_standing.
 
     r6hud listen out/batch/<prefix>        # writes <prefix>_callouts.csv; analyze picks it up
 """
@@ -37,12 +45,27 @@ CHUNK_S = 300                         # decode and transcribe this many seconds 
 MODEL = "small.en"
 ROOM_MIN, OP_MIN = 0.86, 0.88         # fuzzy match thresholds (short names must match exactly)
 EXACT_UPTO = 4                        # names this short or shorter must match exactly
-DEDUPE_S = 4.0                        # the same callout again within this is a repeat
-MIN_WORD_PROB = 0.35                  # Whisper's confidence in the word(s)
+PHRASE_GAP = 0.8                      # s of silence between words that ends a phrase
+DEDUPE_S = 5.0                        # the same callout again within this is a repeat
+MIN_WORD_PROB = 0.35                  # Whisper's confidence in the phrase's words
+MAX_CALL_WORDS = 14                   # callouts are short; a longer run of words is talk, not a call
+LIVE_GRACE = 3.0                      # s after the round's last HUD frame that still count as the round
+FILLERS = {"yeah", "yep", "uh", "um", "uhm", "so", "okay", "ok", "oh", "and", "but", "like", "alright", "no", "yo"}
 GENERIC = {"stair", "stairs", "hallway", "corridor", "entrance", "exit", "room", "door", "window",
            "hall", "main", "back", "front", "top", "bottom"}
 NOT_AN_OPERATOR_AFTER = {"grenade", "grenades", "nade", "nades", "me", "you", "him", "her", "it",
                          "them", "yourself", "myself", "mic", "button"}
+SELF_START = {"i", "im", "i'm", "we", "were", "we're", "my", "me", "let", "lets", "let's", "our"}
+ACTION_RX = re.compile(
+    r"\b(spawn ?peek\w*|s?peek\w*|speaking|push\w*|hold\w*|roam\w*|rotat\w*|flank\w*|plant\w*|defus\w*|"
+    r"rappel\w*|breach\w*|camp\w*|rush\w*|swing\w*|lurk\w*|anchor\w*|running|coming|sitting|watching|"
+    r"droning|reinforc\w*|repeek\w*)\b")
+HEALTH_RX = re.compile(
+    r"\b(half|one ?shot|1 ?shot|one ?tap|1 ?tap|low(?![- ]?key)|lit|weak|hurt|tagged|crispy|dinged|"
+    r"full (?:hp|health)|\d+ ?(?:hp|health))\b")
+VERT_RX = re.compile(r"\b(vert|vertical)\b")
+SITE_RX = re.compile(r"\b(on|in|at) site\b")
+PING_RX = re.compile(r"\b(?:on (?:my|\w+) ping|caution ping|pinged|ping)\b")
 ANNOUNCER = [
     (re.compile(r"your drone (?:has )?located (?:a|the) (?:bomb|objective|hostage|biohazard)"), "site_found_own"),
     (re.compile(r"located (?:a|the) (?:bomb|objective|hostage|biohazard)"), "site_found"),
@@ -167,68 +190,117 @@ def _close(a: str, b: str, minimum: float) -> bool:
     return SequenceMatcher(None, a, b).ratio() >= minimum
 
 
-def find_callouts(words: list[dict], source: str, rooms=(), with_announcer: bool = False) -> list[dict]:
-    """Room / operator / announcer callouts in a word stream (see top)."""
-    toks = []                                           # (token, word index)
-    for i, w in enumerate(words):
-        toks += [(t, i) for t in tokens(w["word"])]
-    plain = [t for t, _ in toks]
-    room_al, op_al = room_aliases(rooms), operator_aliases()
-    out = []
+def phrases(words: list[dict]) -> list[list[dict]]:
+    """Words grouped into phrases: a new one after a sentence end (. ? !) or a pause."""
+    out: list[list[dict]] = []
+    for w in words:
+        if not out or w["t"] - out[-1][-1]["end"] > PHRASE_GAP or re.search(r"[.?!]\s*$", out[-1][-1]["word"]):
+            out.append([])
+        out[-1].append(w)
+    return out
 
-    def hit(kind, value, i0, i1, **kw):
-        ws = words[toks[i0][1]:toks[i1 - 1][1] + 1]
-        p = float(np.mean([w["p"] for w in ws]))
-        if p >= MIN_WORD_PROB:
-            out.append({"video_s": ws[0]["t"], "source": source, "kind": kind, "value": value,
-                        "conf": round(p, 2), **kw})
 
+def names_in(toks: list[str], room_al, op_al) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """(rooms [(spoken name, full names)], operator slugs) named in a token list."""
+    rooms, ops = [], []
     i = 0
-    while i < len(plain):
+    while i < len(toks):
         best = None
         for aliases, kind, minimum in ((room_al, "room", ROOM_MIN), (op_al, "operator", OP_MIN)):
             for al, val in aliases.items():
                 n = len(al)
-                if i + n <= len(plain) and _close(" ".join(plain[i:i + n]), " ".join(al), minimum):
+                if i + n <= len(toks) and _close(" ".join(toks[i:i + n]), " ".join(al), minimum):
                     if best is None or n > best[0]:
                         best = (n, kind, val)
         if best:
             n, kind, val = best
-            nxt = plain[i + n] if i + n < len(plain) else ""
+            nxt = toks[i + n] if i + n < len(toks) else ""
             if kind == "room":
-                hit("room", val[0], i, i + n, rooms="|".join(val[1]))
+                rooms.append(val)
             elif nxt not in NOT_AN_OPERATOR_AFTER:
-                hit("operator", val, i, i + n)
+                ops.append(val)
             i += n
         else:
             i += 1
-    if with_announcer:
-        text, starts = "", []
-        for k, (t, _) in enumerate(toks):
-            starts.append(len(text))
-            text += t + " "
-        own_spans = []
-        for rx, line in ANNOUNCER:
-            for m in rx.finditer(text):
-                if line == "site_found" and any(a <= m.start() < b for a, b in own_spans):
-                    continue                                # already counted as site_found_own
-                if line == "site_found_own":
-                    own_spans.append((m.start(), m.end()))
-                k = max(j for j, s in enumerate(starts) if s <= m.start())
-                hit("announcer", line, k, k + 1)
-    return _dedupe(sorted(out, key=lambda c: c["video_s"]))
+    return rooms, ops
+
+
+def parse_call(text: str, room_al, op_al) -> dict:
+    """The parts of one phrase (see top). Operators are all names said; whether they're enemies
+    is decided later, when the round's side is known (callout_events)."""
+    low = _plain(text).lower()
+    rooms, ops = names_in(tokens(text), room_al, op_al)
+    locations = [r[0] for r in rooms] + (["vert"] if VERT_RX.search(low) else []) \
+        + (["site"] if SITE_RX.search(low) and not rooms else [])
+    actions = []
+    for m in ACTION_RX.finditer(low):
+        a = m.group(1)
+        actions.append("spawn peeking" if a.startswith(("spawn", "speek", "speak")) else a)
+    health = [m.group(1) for m in HEALTH_RX.finditer(low)]
+    first = [w for w in re.findall(r"[a-z']+", low) if w not in FILLERS][:1]
+    # "I"/"we" talk is about the speaker ("I'm holding Bar", "I called Warden too"), unless it
+    # still gives an enemy with more than their name ("I see Ash in Bar")
+    talking_about_self = bool(first and first[0] in SELF_START) and not (ops and (rooms or actions or health))
+    return {"operators": list(dict.fromkeys(ops)), "locations": list(dict.fromkeys(locations)),
+            "rooms": list(dict.fromkeys(r for _, full in rooms for r in full)),
+            "actions": list(dict.fromkeys(actions)), "health": list(dict.fromkeys(health)),
+            "ping": bool(PING_RX.search(low)), "self": talking_about_self}
+
+
+def find_calls(words: list[dict], source: str, rooms=(), with_announcer: bool = False) -> list[dict]:
+    """One row per phrase that names anything (a part or a ping), plus announcer lines."""
+    room_al, op_al = room_aliases(rooms), operator_aliases()
+    out = []
+    for ph in phrases(words):
+        p = float(np.mean([w["p"] for w in ph]))
+        if p < MIN_WORD_PROB:
+            continue
+        text = "".join(w["word"] for w in ph).strip()
+        t = ph[0]["t"]
+        if len(ph) > MAX_CALL_WORDS and not (with_announcer and any(rx.search(" ".join(tokens(text)))
+                                                                     for rx, _ in ANNOUNCER)):
+            continue
+        if with_announcer:
+            low = " ".join(tokens(text))
+            line = next((name for rx, name in ANNOUNCER if rx.search(low)), None)
+            if line:
+                out.append({"video_s": t, "source": "game", "kind": "announcer", "value": line,
+                            "conf": round(p, 2)})
+                continue
+        c = parse_call(text, room_al, op_al)
+        if not (c["operators"] or c["locations"] or c["actions"] or c["health"] or c["ping"]):
+            continue
+        out.append({"video_s": t, "source": source, "kind": "call",
+                    "value": " · ".join(c["operators"] + c["locations"] + c["actions"] + c["health"]) or "ping",
+                    "operators": "|".join(c["operators"]), "locations": "|".join(c["locations"]),
+                    "rooms": "|".join(c["rooms"]), "actions": "|".join(c["actions"]),
+                    "health": "|".join(c["health"]), "ping": int(c["ping"]), "self": int(c["self"]),
+                    # the player's own words only; teammates' speech is not stored
+                    "text": text if source == "mic" else "", "conf": round(p, 2)})
+    return _dedupe(out)
 
 
 def _dedupe(calls: list[dict]) -> list[dict]:
-    last: dict = {}
-    out = []
-    for c in calls:
-        key = (c["source"], c["kind"], c["value"])
-        if key in last and c["video_s"] - last[key] < DEDUPE_S:
+    """The same call again within DEDUPE_S s is a repeat ('Ash! Ash, Hookah!'): keep the
+    fuller one."""
+    out: list[dict] = []
+    for c in sorted(calls, key=lambda c: c["video_s"]):
+        prev = next((o for o in reversed(out) if o["source"] == c["source"] and o["kind"] == c["kind"]
+                     and c["video_s"] - o["video_s"] < DEDUPE_S), None)
+        if prev and (c["value"] == prev["value"] or (c["kind"] == "call" and _overlaps(prev, c))):
+            if c["kind"] == "call" and len(c["value"]) > len(prev["value"]):
+                out[out.index(prev)] = c
             continue
-        last[key] = c["video_s"]
         out.append(c)
     return out
+
+
+def _overlaps(a: dict, b: dict) -> bool:
+    """Same enemy (operator) or same place in both calls."""
+    for k in ("operators", "locations"):
+        if set(filter(None, a.get(k, "").split("|"))) & set(filter(None, b.get(k, "").split("|"))):
+            return True
+    return False
 
 
 def vocabulary(rooms) -> str:
@@ -237,12 +309,13 @@ def vocabulary(rooms) -> str:
     d = load()
     names = sorted({a[0] for a in room_aliases(rooms).values()})
     ops = sorted(v["name"] for side in ("attackers", "defenders") for v in d[side].values())
-    return ("Rainbow Six Siege callouts. Rooms: " + ", ".join(names) + ". Operators: " + ", ".join(ops) + ".")
+    return ("Rainbow Six Siege callouts, e.g. 'Ash inside Hookah pushing Bar, half', 'one vert', "
+            "'spawn peeking', 'on my ping'. Rooms: " + ", ".join(names) + ". Operators: " + ", ".join(ops) + ".")
 
 
 def listen(video: str, parts: list[tuple[float, float, str | None]], model_name: str = MODEL,
            device: str = "auto", log=print) -> list[dict]:
-    """Callouts for a recording. parts: [(start s, end s, map), ...], one per match in it (the
+    """Calls for a recording. parts: [(start s, end s, map), ...], one per match in it (the
     map decides which room names count)."""
     from .callouts import load_rooms
     n = audio_tracks(video)
@@ -256,11 +329,7 @@ def listen(video: str, parts: list[tuple[float, float, str | None]], model_name:
         words = transcribe(model, video, track, vocabulary(all_rooms), log)
         for a, b, m in parts:
             ws = [w for w in words if a <= w["t"] < b]
-            calls = find_callouts(ws, source, load_rooms(m) if m else (), with_announcer=source == "team")
-            for c in calls:
-                if c["kind"] == "announcer":
-                    c["source"] = "game"
-            out += calls
+            out += find_calls(ws, source, load_rooms(m) if m else (), with_announcer=source == "team")
     return sorted(out, key=lambda c: c["video_s"])
 
 
@@ -273,14 +342,21 @@ def load_callouts(path: Path) -> list[dict]:
 
 
 def callout_events(callouts: list[dict], rows: list[dict]) -> list[dict]:
-    """Callouts as events in the analysis's time line: round, phase and clock from the frame at
-    that time; an operator callout is marked enemy when the operator plays the other side
-    ('Bandit, need a drone' on defense is a teammate, not intel)."""
+    """Calls as events in the analysis's time line: round, phase and clock from the frame at
+    that time, and which operators named are enemies (the other side: 'Bandit, need a drone'
+    on defense talks to a teammate). 'enemy' = the call is about the enemy: an enemy operator,
+    or a location when the speaker isn't talking about themselves."""
     from bisect import bisect_right
     from .operators import load
     d = load()
     side_of = {k: "attack" for k in d["attackers"]} | {k: "defense" for k in d["defenders"]}
     ts = [r["video_s"] for r in rows]
+    # the round is live until its last frame with a HUD (clock, or a health bar: alive, or dead
+    # watching a teammate); after that it's the scoreboard, location vote and lineup
+    live_end: dict = {}
+    for r in rows:
+        if r.get("round") and (r.get("clock_s") is not None or r.get("health") is not None):
+            live_end[r["round"]] = r["video_s"]
     out = []
     for c in callouts:
         i = bisect_right(ts, c["video_s"]) - 1
@@ -289,11 +365,22 @@ def callout_events(callouts: list[dict], rows: list[dict]) -> list[dict]:
         r = rows[i]
         if not r.get("round"):
             continue
-        enemy = (c["kind"] == "room" or
-                 (c["kind"] == "operator" and r.get("side") and side_of.get(c["value"]) not in (None, r["side"])))
         clock = r.get("clock_s") if r.get("clock_s") is not None else r.get("clock_est")
-        out.append({"video_s": c["video_s"], "clock_s": clock, "round": r["round"], "phase": r.get("phase"),
-                    "event": "callout", "detail": f"{c['source']} {c['kind']}: {c['value']}",
-                    "source": c["source"], "kind": c["kind"], "value": c["value"],
-                    "rooms": c.get("rooms", ""), "enemy": bool(enemy)})
+        e = {"video_s": c["video_s"], "clock_s": clock, "round": r["round"], "phase": r.get("phase"),
+             "event": "callout", "source": c["source"], "kind": c["kind"], "value": c["value"],
+             "live": c["video_s"] <= live_end.get(r["round"], -1) + LIVE_GRACE}
+        if c["kind"] == "call":
+            ops = [o for o in (c.get("operators") or "").split("|") if o]
+            enemies = [o for o in ops if r.get("side") and side_of.get(o) not in (None, r["side"])]
+            locs = [x for x in (c.get("locations") or "").split("|") if x]
+            self_talk = str(c.get("self")) in ("1", "True")
+            e.update(operators="|".join(enemies), locations="|".join(locs), rooms=c.get("rooms") or "",
+                     actions=c.get("actions") or "", health=c.get("health") or "",
+                     ping=str(c.get("ping")) in ("1", "True"), self=self_talk, text=c.get("text") or "",
+                     enemy=bool(enemies or (locs and not self_talk)))
+            e["detail"] = f"{c['source']}: {c.get('text') or c['value']}"
+        else:
+            e["detail"] = f"announcer: {c['value']}"
+            e["enemy"] = False
+        out.append(e)
     return out

@@ -25,8 +25,8 @@ Stages:
                 first) costs more the lower the player's health was (score.HEALTH_TIERS). Not for
                 defenders stepping out of the bomb site into the next room before 1:30
   intel_after   info gathered or shared in the AFTER_WINDOW s after the fight, before the next
-                one: droning or using cameras, spots, info gadgets, calling out an enemy room or
-                operator on the mic (r6hud.audio; counts even after dying). A bonus only.
+                one: droning or using cameras, spots, info gadgets. A bonus only. (The player's
+                voice callouts are scored on their own: score.score_callouts.)
 """
 from __future__ import annotations
 
@@ -149,16 +149,12 @@ def after_context(f: dict, end: float, rows: list[dict], events: list[dict]) -> 
     lost = [e for e in win_ev if e["event"] == "drone_lost"]
     cleared = [e for e in win_ev if e["event"] == "popup" and e["detail"] in DESTROY_POPUPS]
     drone_s = _duration(drone, rows)
-    # the player's own voice callouts of enemies (r6hud.audio): sharing what they saw
-    said = list(dict.fromkeys(e["value"] for e in win_ev if e["event"] == "callout"
-                              and e.get("source") == "mic" and e.get("enemy")))
     parts = [f"droned {', '.join(rooms) or 'somewhere'} ({drone_s:.0f} s)" if drone_s >= MIN_DRONE_S else "",
              f"{len(spots)} spot(s)" if spots else "",
              f"drone destroyed ({', '.join(e.get('detail') or '?' for e in lost)})" if lost else "",
-             f"cleared {len(cleared)} camera(s)/drone(s)" if cleared else "",
-             f"called out {', '.join(said)}" if said else ""]
+             f"cleared {len(cleared)} camera(s)/drone(s)" if cleared else ""]
     return {"window_s": round(end - t0, 1), "drone_s": round(drone_s, 1), "drone_rooms": rooms,
-            "spots": len(spots), "said": said, "gadgets": gadgets, "drone_lost": len(lost), "cleared": len(cleared),
+            "spots": len(spots), "gadgets": gadgets, "drone_lost": len(lost), "cleared": len(cleared),
             "summary": ", ".join(p for p in parts if p)}
 
 
@@ -204,7 +200,7 @@ def stage_of(check: str) -> str | None:
 
 # ---- the rules ----------------------------------------------------------------------------------
 # Rule function name -> check name shown in reasons (kept short and stable for the report/CSVs).
-CHECK_OF = {"intel_before": "info", "warned_before": "info", "callouts_after": "intel_after", "utility_before": "utility", "engagement": "engagement",
+CHECK_OF = {"intel_before": "info", "warned_before": "info", "utility_before": "utility", "engagement": "engagement",
             "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after",
             "health_push": "health"}
 
@@ -353,20 +349,6 @@ def health_push(p: Play) -> Check:
     return "health", pts, (f"pushed {where} at {hp} health" + ("" if pts else " (healthy)"))
 
 
-@rule("intel_after", sides=("defense",))
-def callouts_after(p: Play) -> Check | None:
-    """Defense: calling out the attackers on the mic after a fight (where they are, who they
-    are), alive or dead on cameras. Drone/camera time alone isn't scored on defense."""
-    if not p.after:
-        return None
-    said = p.after.get("said") or []
-    if said:
-        dead = " after dying," if p.fight.get("outcome") in ("died", "traded") else ""
-        return ("intel_after", WEIGHTS["intel_after_gained"],
-                f"called out {', '.join(said)}{dead} in the {p.after['window_s']:.0f} s after")
-    return "intel_after", 0, f"no callout in the {p.after['window_s']:.0f} s after"
-
-
 @rule("intel_after", sides=("attack",))
 def intel_after(p: Play) -> Check | None:
     """Bonus for learning something right after the fight (re-droning, cams, spots, an info
@@ -377,11 +359,8 @@ def intel_after(p: Play) -> Check | None:
     if not a:                           # scored without a follow-up window (score_fight)
         return None
     if p.fight.get("outcome") in ("died", "traded"):
-        # dead attackers spectate: teammates' drones and spots aren't the player's intel. But
-        # calling out what killed them and where is the most useful thing a dead player can do
-        if a.get("said"):
-            return ("intel_after", WEIGHTS["intel_after_gained"],
-                    f"called out {', '.join(a['said'])} after dying, in the {a['window_s']:.0f} s after")
+        # dead attackers spectate: teammates' drones and spots aren't the player's intel (their
+        # own callouts after dying are scored as callouts, score.score_callouts)
         return "intel_after", 0, "n/a: died in the fight"
     lo = p.loadout
     info_gadgets = [e for e in a.get("gadgets", [])
@@ -393,6 +372,6 @@ def intel_after(p: Play) -> Check | None:
                                         for e in info_gadgets))
         summary = ", ".join(filter(None, [summary, f"used {names}"]))
     if (a.get("drone_s", 0) >= MIN_DRONE_S or a.get("spots") or a.get("drone_lost") or a.get("cleared")
-            or info_gadgets or a.get("said")):
+            or info_gadgets):
         return "intel_after", WEIGHTS["intel_after_gained"], f"{summary} in the {a['window_s']:.0f} s after"
     return "intel_after", 0, f"none in the {a['window_s']:.0f} s after"

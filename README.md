@@ -133,14 +133,15 @@ Each round's operator and secondary gadget come from the footage, so `--operator
 - **Callouts from audio** (`r6hud/audio.py`, `r6hud listen <prefix>` -> `<prefix>_callouts.csv`,
   then `analyze` uses them; `pip install -e .[audio,gpu]`). Recordings have three audio tracks:
   the mix, game + teammates' voice + announcer, and the player's own mic. Both voice tracks are
-  transcribed locally (faster-whisper small.en, GPU when there is one); only recognised callouts
-  are kept, never the transcript: a room of the map, an operator name, or an announcer line.
-  A teammate calling out the fight's room in the 15 s before is intel (+2; another enemy
-  callout +1); calling out an enemy on your mic after a fight is intel after (+1, even after
-  dying); "your drone has located the bomb" is +1 on attack.
-  On defense, callouts are the only intel scored: a teammate calling out the attackers before
-  your fight (+2 your room, +1 otherwise, no penalty without one) and you calling them out
-  after a fight (+1, alive or dead on cameras).
+  transcribed locally (faster-whisper small.en, GPU when there is one) and split into phrases.
+  A good callout has four parts: **operator, location, action, health** ("Ash inside Hookah
+  pushing Bar, half"). Your mic's callouts score 1 point per part on both sides (operator =
+  an enemy; location = a room, "vert", "site"; action = pushing, peeking, holding, spawn
+  peeking/"speeking", roaming before 2:00...; health = half, one shot, lit...). "On my ping",
+  "on 1 ping", "caution ping" alone score 0; talking about yourself ("I'm holding Bar") isn't a
+  callout. A teammate calling out the fight's room in the 15 s before is intel for that play
+  (+2; another enemy callout +1), both sides. "Your drone has located the bomb" is +1 on
+  attack. Your own words are kept for the report; teammates' words are never stored.
 - **Plays** (`r6hud/plays.py`, `<out>_plays.csv`): each fight with the 15 s before it and up to
   10 s after it, scored in stages: intel before, utility (5 s before), the fight, intel after.
   Checks are rules registered per stage (`@rule`), so a new value is one function.

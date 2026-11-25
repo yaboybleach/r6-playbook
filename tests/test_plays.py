@@ -30,7 +30,7 @@ def test_intel_after_is_a_bonus_only_and_not_for_the_dead():
                            after={"window_s": 10, "drone_s": 5.0, "spots": 2, "summary": "x"}))
     assert "intel_after +0: n/a: died in the fight" in dead["reasons"]
     d = score_play(Play(fight=fight(side="defense"), after={"window_s": 10, "spots": 2, "summary": "x"}))
-    assert d["stages"]["intel_after"] == 0 and d["stages"]["intel_before"] == 0    # callouts only on defense
+    assert "intel_after" not in d["stages"] and d["stages"]["intel_before"] == 0    # defense: warned by callouts only
 
 
 def test_plays_from_footage_rows():

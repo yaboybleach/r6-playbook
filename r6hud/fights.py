@@ -180,7 +180,8 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "unique_used_info_window": sum(e["event"] == "unique_gadget_used" for e in gadget_uses),
         "secondary_used_info_window": sum(e["event"] == "secondary_gadget_used" for e in gadget_uses),
         "drone_lost_before": "|".join(r or "?" for r in lost),
-        "team_callouts_before": "|".join(e["value"] for e in heard),
+        "team_callouts_before": "|".join(dict.fromkeys(
+            x for e in heard for x in ((e.get("operators") or "").split("|") + (e.get("locations") or "").split("|")) if x)),
         "team_callout_rooms_before": "|".join(dict.fromkeys(x for e in heard for x in (e.get("rooms") or "").split("|") if x)),
         # team intel (recorded, not scored yet): a Lion scan in the 15 s before or during the fight
         # seconds relative to the fight's start: "-6.0s" = 6 s before it

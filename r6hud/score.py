@@ -50,7 +50,9 @@ WEIGHTS = {
     "engagement_clean_kill": 3, "engagement_unanswered_death": -3,
     "roster_known": 1, "roster_unknown": -1,
     "site_found_own": 1,
+    "callout_part": 1,
 }
+ROAM_EARLY = 120        # "roaming" is useful info before 2:00 (or in prep); later it's no news
 # Offensive plays while hurt: (health at or above, points), checked top down. Full health
 # costs nothing; the lower the health, the bigger the penalty for taking a fight on purpose.
 HEALTH_TIERS = [(75, 0), (50, -1), (25, -2), (0, -3)]
@@ -195,6 +197,52 @@ def score_site_found(events: list[dict], sides: dict[int, str]) -> list[dict]:
                         "score": WEIGHTS["site_found_own"],
                         "reasons": "your drone located the bomb (announcer)"
                                    + (" in prep" if e.get("phase") == "prep" else f" at {_mmss(e.get('clock_s'))}")})
+    return out
+
+
+CALL_PARTS = ("operator", "location", "action", "health")
+
+
+def callout_parts(e: dict) -> dict[str, str]:
+    """The parts of the player's call that count (r6hud.audio): an enemy operator, a location,
+    an action, a health state. A call needs an enemy operator or a location to hang on ('she was
+    running' alone says nothing usable); roaming only counts early; a call where the speaker
+    talks about themselves ('I'm holding Bar') has none."""
+    if e.get("self") or not (e.get("operators") or e.get("locations")):
+        return {}           # about the speaker, or no enemy or place to hang the call on
+    actions = [a for a in (e.get("actions") or "").split("|") if a]
+    early = e.get("phase") == "prep" or (isinstance(e.get("clock_s"), (int, float)) and e["clock_s"] >= ROAM_EARLY)
+    if not early:
+        actions = [a for a in actions if not a.startswith("roam")]
+    parts = {"operator": e.get("operators") or "", "location": e.get("locations") or "",
+             "action": "|".join(actions), "health": e.get("health") or ""}
+    return {k: v.replace("|", ", ") for k, v in parts.items() if v}
+
+
+def score_callouts(events: list[dict]) -> list[dict]:
+    """The player's own callouts (mic), both sides: 1 point per part (operator, location,
+    action, health; 4 for "Ash inside Hookah pushing Bar, half"). A call that only points at a
+    ping ("on my ping", "caution ping") is listed with 0: it says something's there, not who
+    or where."""
+    out = []
+    for e in events:
+        if (e["event"] != "callout" or e.get("source") != "mic" or e.get("kind") != "call"
+                or str(e.get("live", True)) == "False"):
+            continue        # not the player's call, or said between rounds
+        parts = callout_parts(e)
+        said = f'"{e["text"]}"' if e.get("text") else e.get("value", "")
+        when = "in prep" if e.get("phase") == "prep" else f"at {_mmss(e.get('clock_s'))}"
+        if not parts:
+            if e.get("ping") and not e.get("self"):
+                out.append({"round": e["round"], "video_s": e["video_s"], "clock": e.get("clock_s"),
+                            "item": "callout", "score": 0,
+                            "reasons": f"{said} {when}: ping only, no operator or location"})
+            continue
+        missing = [p for p in CALL_PARTS if p not in parts]
+        out.append({"round": e["round"], "video_s": e["video_s"], "clock": e.get("clock_s"), "item": "callout",
+                    "score": len(parts) * WEIGHTS["callout_part"], "parts": "|".join(parts),
+                    "reasons": f"{said} {when}: " + ", ".join(f"{k} {v}" for k, v in parts.items())
+                               + (f" (missing {', '.join(missing)})" if missing else " (all four parts)")})
     return out
 
 
