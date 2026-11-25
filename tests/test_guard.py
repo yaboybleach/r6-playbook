@@ -63,3 +63,22 @@ def test_the_live_code_never_imports_player_detection():
             elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("r6hud"):
                 todo += [(node.module.split(".") + [""])[1]]
     assert "players" not in seen, "the live code reaches r6hud.players"
+    assert "scene" not in seen, "the live code reaches r6hud.scene (game-world reading)"
+
+
+def test_scene_reading_is_blocked_live(offline, tmp_path, monkeypatch):
+    from r6hud.scene import fight_scene
+    monkeypatch.setenv(guard.LIVE_ENV, "1")
+    with pytest.raises(LiveModeError, match="blocked while r6hud live"):
+        fight_scene(tmp_path / "x.mp4", [], [], model=object())
+
+
+def test_scene_measures_on_a_synthetic_depth_map():
+    import numpy as np
+    from r6hud.scene import measures
+    h, w = 720, 1280
+    d = np.full((h, w), 0.9, np.float32)            # a near wall on the left...
+    d[:, w // 2:] = 0.05                             # ...and open space on the right: one hard edge
+    m = measures(d)
+    assert m["angles"] == 1 and m["centre_angles"] == 1
+    assert 0.3 < m["open_share"] < 0.7 and 0.3 < m["near_share"] < 0.7
