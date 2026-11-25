@@ -125,7 +125,7 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   for most of 2 s; post-plant holds and stretches where motion can't be read (smoke) don't count.
   Motion comes from `r6hud/motion.py` (prototype: still / turning / moving from optical flow).
   All of these are in `<out>_items.csv`.
-- **Lion scans** (team intel, recorded but not scored yet): the scan icon under the round header
+- **Lion scans** (a teammate's scan before an attack fight counts as info): the scan icon under the round header
   is template-matched (`r6hud/templates/lion_scan.png`). One `lion_scan` event per scan,
   "teammate" on attack, "enemy" on defense; each fight lists scans from 15 s before it to its end
   (`lion_scans`, seconds relative to the fight's start). `analyze --video` fills the column into
@@ -135,7 +135,9 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   latest events, this round's plays and scored items, round totals); `--lan` for a phone on
   the same network; `--replay <video>` plays a recording back in real time to test without
   playing. Ctrl+C writes the full report. Play Siege borderless: exclusive fullscreen can
-  capture as black. Not live yet: 4 fps fight re-reads, motion (holds) and voice callouts.
+  capture as black. Reads 4x a second for 6 s after a shot, hit or kill pop-up; the HUD model
+  is loaded and warmed up before capture; the page shows "you v them". Not live yet: motion
+  (holds) and voice callouts.
 - **Callouts from audio** (`r6hud/audio.py`, `r6hud listen <prefix>` -> `<prefix>_callouts.csv`,
   then `analyze` uses them; `pip install -e .[audio,gpu]`). Recordings have three audio tracks:
   the mix, game + teammates' voice + announcer, and the player's own mic. Both voice tracks are
@@ -155,6 +157,45 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   -2 / -3 at 75+ / 50+ / 25+ / under 25 health. Exempt: attack with under 20 s left, and
   defenders stepping out of the bomb site into the next room at 1:30 or later. The bomb site
   comes from the lineup screen's objective bar (defense; the last location vote counts).
+- **Rules from the team's clip review** (docs/clip_review_2026-11-25.md):
+  - after a kill, expect a re-frag: pushing on into damage or death -2 (also inside one
+    fight); re-peeking the angle of your kill and dying there -2; rotating to a new angle with
+    a clean next kill, or holding for the re-frag, +1;
+  - taking the entry under 50 HP while your team has more alive: -2;
+  - defense: cameras on the fight's room in the 15 s before +2, elsewhere +1;
+  - reloading before a fight you start +1; starting it on <= 25% of the magazine -1.
+  All 11 review clips score in the direction of the team's verdicts.
+- **Team counts**: your team's roster (top left) is read like the enemy's (an X under a dead
+  teammate): `team_alive` per frame, `ally_down` events, and "you v them" per fight. The
+  "N VS M" banner shown after a death caps both counts when it's read (exact, but readable for
+  only some deaths). The kill feed is read too (HUD model) but not used: its counts didn't
+  match the banner.
+- **Health** is read when it turns red after damage, and a quick drop seen in single readings
+  (100 -> 63 -> 37) counts. `analyze --video` re-reads older scans once.
+- **Planted defuser**: the clock box turns red; a `plant` event, and post-plant fights are timed
+  from it.
+- **Round numbers** come from the "ROUND N" label when the footage starts mid-match; a clip
+  starting under 0:45 isn't prep when a roster already shows a dead player.
+
+### HUD model (YOLO)
+
+`r6hud/models/hud.pt` (local, not in git): a YOLO detector for HUD elements only (pop-ups,
+death card, drone bar, both rosters' slots, planted defuser, kill feed entries). Trained on
+labels the readers produce automatically (`tools/build_hud_dataset.py`, `tools/hud_labels.py`,
+`tools/train_hud.py`); v2 scores mAP50 0.976 on a video it never saw, reads everything in
+~26 ms a frame (pop-up OCR alone: ~145 ms). Scans and live use it for pop-ups and the kill feed
+when a GPU is there (`--no-hud-model` turns it off). `tools/eval_hud_model.py` compares it with
+the readers. Needs `pip install ultralytics` and PyTorch with CUDA.
+
+### Game-world models: recordings only
+
+Reading the game world (players, walls, cover) is what cheats do live, so it is blocked in
+`r6hud live` by `r6hud/guard.py` (a live process can't load it, it only takes recording files,
+and a test fails if the live code can reach it). `r6hud/scene.py` + `tools/scene_baseline.py`:
+depth (Depth Anything V2 Small) before fights (docs/scene_baseline_results.md).
+`tools/sample_scene_frames.py`: frames around fights, HUD blurred, ready to label
+(docs/plan_scene_model.md). Heavy jobs run at low priority (`r6hud/priority.py`) so the game
+comes first.
 
 ### Room names
 
