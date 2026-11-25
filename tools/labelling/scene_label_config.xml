@@ -1,0 +1,22 @@
+<!-- Label Studio labelling interface for the scene model (docs/plan_scene_model.md, step 4).
+     Outlines (polygons) per class; brush masks also work. SAM-assisted labelling: connect the
+     Segment Anything ML backend in Label Studio and click a point to get an outline. -->
+<View>
+  <Header value="Outline every wall, opening and cover in view (the HUD is blurred on purpose)"/>
+  <Image name="image" value="$image" zoom="true" zoomControl="true"/>
+  <PolygonLabels name="label" toName="image" strokeWidth="2" pointSize="small" opacity="0.4">
+    <Label value="wall" background="#7f8c8d" hint="Solid wall surface (reinforced or not)"/>
+    <Label value="soft_wall" background="#d35400" hint="Destructible wall still intact"/>
+    <Label value="wall_hole" background="#c0392b" hint="Hole shot or blown in a wall or floor (murder hole, rotation, vertical)"/>
+    <Label value="doorway" background="#2980b9" hint="Door frame / opening, barricaded or open"/>
+    <Label value="window" background="#16a085" hint="Window opening, barricaded or open"/>
+    <Label value="hatch" background="#8e44ad" hint="Floor or ceiling hatch, open or reinforced"/>
+    <Label value="deployable_shield" background="#f1c40f" hint="Defender shield, Montagne/Blitz/Clash shield"/>
+    <Label value="cover" background="#27ae60" hint="Objects to hide behind: counters, tables, crates, sofas, cars, pillars"/>
+    <Label value="floor" background="#bdc3c7" hint="Walkable floor"/>
+  </PolygonLabels>
+  <Choices name="quality" toName="image" choice="single" showInline="true">
+    <Choice value="ok"/>
+    <Choice value="skip: smoke/flash/blur"/>
+  </Choices>
+</View>
