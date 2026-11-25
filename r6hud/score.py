@@ -50,6 +50,9 @@ WEIGHTS = {
     "engagement_clean_kill": 3, "engagement_unanswered_death": -3,
     "roster_known": 1, "roster_unknown": -1,
 }
+# Offensive plays while hurt: (health at or above, points), checked top down. Full health
+# costs nothing; the lower the health, the bigger the penalty for taking a fight on purpose.
+HEALTH_TIERS = [(75, 0), (50, -1), (25, -2), (0, -3)]
 ROSTER_SIDES = {"attack"}   # start-of-round intel; defense is scored by identifications instead
 WEIGHTS.update({"defense_identified": 1, "defense_setup": 1, "defense_unique": 1,
                 "defense_unused_end": -2, "defense_unused_death": -4})

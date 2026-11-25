@@ -20,7 +20,9 @@ Stages:
   intel_before  info gathered in the 15 s before the fight (attack): drone/camera on the room,
                 spots, info gadgets, cameras shot, own drone destroyed
   utility       pre-fight utility (entry/clear) in the 5 s before (attack)
-  fight         the outcome: engagement (clean kills, unanswered deaths), who shot first, result
+  fight         the outcome: engagement (clean kills, unanswered deaths), who shot first, result;
+                and health: an offensive play (walked into another room, still moving, and shot
+                first) costs more the lower the player's health was (score.HEALTH_TIERS)
   intel_after   info gathered in the AFTER_WINDOW s after the fight, before the next one:
                 droning or using cameras, spots, info gadgets. A bonus only, never a penalty.
 """
@@ -31,7 +33,7 @@ from typing import Callable, Iterable
 
 from .fights import DESTROY_POPUPS, INFO_WINDOW, _duration
 from .operators import Loadout
-from .score import (GUNFIGHT, LOW_CLOCK, WEIGHTS, _floor, _info_gadgets_used, _name_used,
+from .score import (GUNFIGHT, HEALTH_TIERS, LOW_CLOCK, WEIGHTS, _floor, _info_gadgets_used, _name_used,
                     _utility_available)
 
 STAGES = ("intel_before", "utility", "fight", "intel_after")
@@ -197,7 +199,8 @@ def stage_of(check: str) -> str | None:
 # ---- the rules ----------------------------------------------------------------------------------
 # Rule function name -> check name shown in reasons (kept short and stable for the report/CSVs).
 CHECK_OF = {"intel_before": "info", "utility_before": "utility", "engagement": "engagement",
-            "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after"}
+            "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after",
+            "health_push": "health"}
 
 
 @rule("intel_before", sides=("attack",))
@@ -285,6 +288,38 @@ def outcome(p: Play) -> Check:
     o = f["outcome"]
     return "outcome", WEIGHTS.get(f"outcome_{o}", 0), {
         "won": f"won ({f.get('kills', 0)} kill(s))", "traded": "traded", "died": "died", "survived": "survived"}[o]
+
+
+def offensive(f: dict) -> tuple[bool | None, str]:
+    """(offensive play?, why not). Offensive = walked into another room in the MOVE_WINDOW s
+    before, was still moving when it started (if motion was read), and shot first. Holding a
+    position, standing still in the room, or reacting to an enemy's attack isn't offensive."""
+    if not f.get("moved_in"):
+        return False, "holding a position"
+    if f.get("advancing") is False:
+        return False, "standing still when the fight started"
+    if f.get("initiated") == "enemy":
+        return False, "reacting: the enemy shot first"
+    if f.get("initiated") != "player":
+        return None, "unclear who shot first"
+    return True, ""
+
+
+@rule("fight")
+def health_push(p: Play) -> Check:
+    """The lower the health, the higher the penalty for an offensive play (see offensive)."""
+    f = p.fight
+    off, why = offensive(f)
+    if not off:
+        return "health", 0, f"n/a: {why}"
+    hp = f.get("health_before")
+    if hp is None:
+        return "health", 0, "n/a: health not read before the fight"
+    if p.rushed and p.side == "attack":
+        return "health", 0, f"n/a: {f['clock']} s left, had to push"
+    pts = next(pts for floor, pts in HEALTH_TIERS if hp >= floor)
+    where = f"into {f['room']}" if f.get("room") else "into a new room"
+    return "health", pts, (f"pushed {where} at {hp} health" + ("" if pts else " (healthy)"))
 
 
 @rule("intel_after", sides=("attack",))

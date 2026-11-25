@@ -18,7 +18,7 @@ def fight(**kw):
 def test_a_play_is_scored_stage_by_stage():
     res = score_play(Play(fight=fight(), after={"window_s": 10, "drone_s": 4.0, "spots": 0, "summary": "droned 1F Bar (4 s)"}))
     assert res["stages"] == {"intel_before": 2, "utility": 0, "fight": 2, "intel_after": 1}
-    assert [c[0] for c in res["checks"]] == ["intel_before", "utility", "fight", "fight", "intel_after"]
+    assert [c[0] for c in res["checks"]] == ["intel_before", "utility", "fight", "fight", "fight", "intel_after"]
     assert "intel_after +1: droned 1F Bar (4 s) in the 10 s after" in res["reasons"]
     assert res["score"] == 5
 
@@ -58,6 +58,23 @@ def test_follow_up_window_stops_at_the_next_fight():
     assert pl[0]["end_s"] == fights[1]["start_s"]           # cut where the next play's fight starts
     assert pl[1]["start_s"] == fights[0]["end_s"]           # and the next lead-up starts after this fight
     assert "droned 1F Bar (4 s)" in pl[0]["intel_after"]    # re-droned between the two fights
+
+
+def test_pushing_while_hurt_costs_more_the_lower_the_health():
+    def health(**kw):
+        res = score_play(Play(fight=fight(**kw)))
+        return next((pts, why) for _, c, pts, why in res["checks"] if c == "health")
+    assert health(health_before=100, advancing=True) == (0, "pushed into 1F Kitchen at 100 health (healthy)")
+    assert health(health_before=60, advancing=True)[0] == -1
+    assert health(health_before=40, advancing=True) == (-2, "pushed into 1F Kitchen at 40 health")
+    assert health(health_before=10, advancing=None)[0] == -3          # no motion read: room change + shot first
+    # not offensive: holding, standing still in the room, reacting to the enemy
+    assert health(health_before=10, moved_in=False) == (0, "n/a: holding a position")
+    assert health(health_before=10, advancing=False) == (0, "n/a: standing still when the fight started")
+    assert health(health_before=10, initiated="enemy") == (0, "n/a: reacting: the enemy shot first")
+    assert health(health_before=None)[1] == "n/a: health not read before the fight"
+    assert health(health_before=10, clock=12)[0] == 0                 # attack, 12 s left: had to push
+    assert health(health_before=10, clock=12, side="defense")[0] == -3
 
 
 def test_a_new_rule_is_one_function():

@@ -38,6 +38,7 @@ def test_attack_fight_with_info_and_utility():
     f = fights[0]
     assert (f["round"], f["side"], f["room"]) == (1, "attack", "1F Kitchen")
     assert f["initiated"] == "player" and f["moved_in"]
+    assert f["health_before"] == 100 and f["advancing"] is None      # no motion column here
     assert f["outcome"] == "traded" and f["kills"] == 1 and f["damage_taken"] == 40
     assert f["drone_rooms_before"] == "1F Kitchen" and f["drone_s_before"] > 2
     assert "secondary_gadget_used(2->1)" in f["utility_before"]

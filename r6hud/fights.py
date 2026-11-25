@@ -23,6 +23,7 @@ INFO_WINDOW = 15.0    # look-back for drone/camera/spot info (agreed with the te
 UTILITY_WINDOW = 5.0   # look-back for utility use: most fights are shorter than this, so utility
                        # thrown earlier (a flash that has worn off) gives the enemy time to respond
 MOVE_WINDOW = 5.0     # a room change this soon before the fight = walked into it
+ADVANCE_WINDOW = 3.0  # moving (not still/turning) this soon before the fight = still advancing
 TRADE_WINDOW = 2.0    # clean kill: no damage this long before/after; unanswered death: no shots
 
 ANCHORS = {"shots", "damage", "death"}
@@ -134,6 +135,9 @@ def _describe(rnd, group, round_events, rows) -> dict:
     before = [r for r in rnd_rows if start - MOVE_WINDOW <= r["video_s"] <= start and not r.get("drone_view")]
     rooms_before = [r.get("room_stable") for r in before if r.get("room_stable")]
     moved_in = len(set(rooms_before)) > 1
+    hp = [r.get("health_stable") for r in rnd_rows if r["video_s"] <= start and r.get("health_stable") is not None]
+    motion = [r.get("motion") for r in rnd_rows if start - ADVANCE_WINDOW <= r["video_s"] < start
+              and r.get("motion") in ("still", "turning", "moving")]
 
     info_rows = [r for r in rows if start - INFO_WINDOW <= r["video_s"] < start and r.get("drone_view")]
     drone_rooms = sorted({r.get("callout") for r in info_rows if r.get("callout")})
@@ -154,6 +158,9 @@ def _describe(rnd, group, round_events, rows) -> dict:
         "clock": r0.get("clock_s") if r0.get("clock_s") is not None else r0.get("clock_est"),
         "after_plant_s": _after_plant(rnd_rows, start, r0),
         "room": room, "moved_in": moved_in,
+        "health_before": hp[-1] if hp else None,
+        # still walking in when the fight started (None: no motion read; see r6hud.motion)
+        "advancing": ("moving" in motion) if motion else None,
         "initiated": initiated, "outcome": outcome, "shots": shots, "damage_taken": damage,
         "kills": kills, "headshots": headshots, "enemy_downs": len(enemy_downs),
         "clean_kills": clean_kills, "died_unanswered": unanswered,
