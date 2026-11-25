@@ -11,6 +11,7 @@ r6hud/models/hud.pt (local only, not in git) and the validation scores are print
 from __future__ import annotations
 
 import argparse
+import sys
 import shutil
 from pathlib import Path
 
@@ -28,6 +29,9 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=2,
                     help="data loading processes (each loads PyTorch: on Windows 4 can exhaust committed memory)")
     a = ap.parse_args(argv)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from r6hud.priority import lower
+    lower("idle")                   # only spare CPU/GPU time: the game comes first
     from ultralytics import YOLO
     model = YOLO(a.model)
     model.train(data=a.data, epochs=a.epochs, imgsz=a.imgsz, batch=a.batch, device=0, workers=a.workers,

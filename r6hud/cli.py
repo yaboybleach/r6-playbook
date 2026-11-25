@@ -424,6 +424,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if getattr(a, "out", None) and a.cmd == "scan":
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    if a.cmd in ("scan", "analyze", "listen"):
+        from .priority import lower
+        lower("below_normal")       # the game comes first (r6hud.priority); never for live
     a.func(a)
 
 

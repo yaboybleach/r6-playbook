@@ -209,6 +209,9 @@ def main(argv=None):
     ap.add_argument("--per-video", type=int, default=600)
     ap.add_argument("--layout", default="3x2_stretched")
     a = ap.parse_args(argv)
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from r6hud.priority import lower
+    lower("idle")                   # only spare CPU/GPU time: the game comes first
     layout = load_layout(a.layout)
     out = Path(a.out)
     for split in ("train", "val"):
