@@ -70,6 +70,9 @@ All 11 review clips score in the same direction as your verdicts
 - **Map guess:** right on every recording from its last third alone (as a mid-match live start).
 - **Enemy operators:** on the Bank match every round's picks are on the right side. One misread
   was seen in a single frame (Smoke as Mute), and the vote outweighs it.
+  Across all 9 matches, 66% of enemy slots are named. The rest showed the game's own "?" (the
+  enemy was never revealed), not failed matches: in a 120-slot sample, every visible icon was
+  matched correctly, including dead ones.
 - **Tests:** 233 passing.
 
 ## Not done or known limits
@@ -84,7 +87,8 @@ All 11 review clips score in the same direction as your verdicts
 - **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
   ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
 - **Player detection** (recordings only): not started. Needs labelled data too.
-- **Live:** motion (holding too long) and voice callouts aren't live yet.
+- **Live:** voice callouts aren't live yet. Motion is: holding too long works live, from a second
+  frame 0.1 s later.
 - **Depth baseline 2 (93 fights):** "died after looking at nearer things" held up on new
   fights, though it's weak. "Caught with fewer angles in view" faded
   (docs/scene_baseline_results.md).
