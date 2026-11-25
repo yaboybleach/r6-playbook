@@ -1,0 +1,83 @@
+# r6hud status (2026-11-25)
+
+## What it does
+
+r6hud reads your own HUD and your own audio from Outplayed recordings or from the screen,
+splits each round into plays, scores every play, and writes a match report. It never touches
+the game: it uses screen pixels and recording files only, and heavy jobs run at low priority.
+Anything that reads the game world (players, walls, cover) runs on recordings only. That is
+enforced in code by `r6hud/guard.py`.
+
+| Command | What |
+|---|---|
+| `r6hud scan <video> --out out/x [--jobs 4]` | Read a recording (2 fps, fights re-read at 4 fps, motion), analyse, write the report. `--jobs` reads the video in parallel parts (about 2× faster on 4 minutes). |
+| `r6hud analyze out/x [--video <video>]` | Re-analyse a scan. `--video` fills in signals added since the scan was made. |
+| `r6hud listen out/x` | Callouts from the audio: your mic, the team's voice track, the announcer. |
+| `r6hud live [--lan] [--replay <video>]` | Read the screen during a match. Live page at http://localhost:8765/. Ctrl+C writes the report. |
+| `r6hud import-operators [--write --icons]` | Update operator loadouts from Ubisoft's site. |
+
+## What it reads (all from your own screen)
+
+- **Your own HUD:** clock, health (white or red), ammo (an early reload shows the chambered
+  round), gadget counters, room name, drone or camera view, pop-ups, death card, the planted
+  defuser.
+- **Both rosters:** enemies known or dead; your team's dead teammates; the "N VS M" banner.
+- **Lineup screen:** your operator and gadget, your team, the bomb site on defense.
+- **Round labels:** "ROUND N" and MATCH POINT.
+- **Motion:** still, turning or moving, from optical flow.
+- **Audio:** callouts, scored by their parts (operator, location, action, health).
+- **HUD model (YOLO, v2 in use):** pop-ups and the kill feed in about 26 ms a frame.
+
+## Scoring
+
+Each fight is a play, scored in four stages: intel before, utility (5 s before), the fight,
+and intel after.
+
+| Rule | Points |
+|---|---|
+| Engagement: clean kill | +3 |
+| Engagement: died without returning fire | −3 |
+| Initiative: you shot first / you were caught | ±1 |
+| Outcome | ±1 |
+| Info before an attack push | +2 / +1 / −2 |
+| Utility used in the 5 s before | +2 / −1 |
+| Offensive play on low health | 0 to −3 |
+| Your callouts | +1 per part |
+| Teammates' callouts and Lion scans | count as info |
+| Defense: cameras on the fight's room / elsewhere | +2 / +1 |
+| **Clip-review rules:** pushing on after a kill into damage or death | −2 |
+| **Clip-review rules:** re-peeking the angle of your kill | −2 |
+| **Clip-review rules:** rotating to a new angle or holding for the re-frag | +1 |
+| **Clip-review rules:** taking the entry under 50 HP while your team has the numbers | −2 |
+| **Clip-review rules:** reloading before a fight you start | +1 |
+| **Clip-review rules:** starting a fight on ≤25% of the magazine | −1 |
+
+Round items: prep intel, defense setup, unique gadget uses, unused gadgets, wasted grenades,
+and holding one spot too long.
+
+All 11 review clips score in the same direction as your verdicts
+(docs/clip_review_2026-11-25.md).
+
+## Verified
+
+- **Team counts:** your team's roster matched the game's banner 12 of 12 times.
+- **HUD model v2:** mAP50 0.976 on a video it never saw. It agrees with the readers 94–100%,
+  and where they differ on pop-ups the model is usually the one that's right.
+- **Health:** reading red digits recovered 412 readings, and damage events went from 23 to 56.
+- **Map guess:** right on every recording from its last third alone (as a mid-match live start).
+- **Tests:** 231 passing.
+
+## Not done or known limits
+
+- **Kill feed:** read, but not used. Its counts didn't match the game. v3 (sides taken from
+  the rosters) is training.
+- **Enemy roster:** its dead marks sometimes lag. The banner corrects them when it's read
+  (3 of 16 deaths).
+- **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
+  ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
+- **Player detection** (recordings only): not started. Needs labelled data too.
+- **Live:** motion (holding too long) and voice callouts aren't live yet.
+- **Rules that need the scene model:** pre-aim and crosshair placement, cover, and
+  "known enemy location ignored".
+- **Data:** only the 7 Nov 21 recordings, 1 export, the Nov 25 Bank match and 11 clips.
+  More matches would firm up every number.
