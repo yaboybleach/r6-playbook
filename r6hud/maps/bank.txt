@@ -35,3 +35,4 @@ B CCTV Room
 1F Electrical Room
 1F Square Stairs
 EXT Boulevard
+B Server Room

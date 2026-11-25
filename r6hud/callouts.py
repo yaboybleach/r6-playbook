@@ -299,8 +299,17 @@ def round_sites(rows: list[dict], map_name: str | None) -> dict[int, tuple[str, 
 
 def detect_map(reads: list[str], maps: list[str] | None = None) -> tuple[str | None, dict[str, int]]:
     """The map whose room list matches the most reads."""
-    votes = {m: sum(match(r, load_rooms(m))[0] is not None for r in reads)
-             for m in (maps or available_maps())}
+    def same_floor(read, room):
+        # for picking the map, a read that clearly names a floor must match a room on that
+        # floor ("B Server Room" isn't Kanal's "2F Server Room": that picked the wrong map
+        # once). Not used for rooms within a known map: there OCR floor misreads are common
+        # and the cross-floor match is usually right.
+        fl = PREFIX_RE.match(clean(read))
+        return not fl or room.split(" ", 1)[0] == fl.group(0)
+    votes = {}
+    for m in (maps or available_maps()):
+        rooms = load_rooms(m)
+        votes[m] = sum(1 for r in reads if (n := match(r, rooms)[0]) is not None and same_floor(r, n))
     if not votes or max(votes.values()) == 0:
         return None, votes
     return max(votes, key=votes.get), votes
