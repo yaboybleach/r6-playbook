@@ -11,3 +11,7 @@ samples/
 out/
 export/
 overlay.png
+
+datasets/
+runs/
+*.pt

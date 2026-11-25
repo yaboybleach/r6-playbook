@@ -130,6 +130,8 @@ def _last_layout():
 class LiveSession:
     def __init__(self, source, layout=None, out: str | None = None, map_name=None, use_ocr: bool = True,
                  log=print):
+        from .guard import enter_live
+        enter_live()            # this process is live from now on: player detection is blocked (r6hud.guard)
         self.source, self.layout, self.map_name, self.use_ocr, self.log = source, layout, map_name, use_ocr, log
         stamp = datetime.now().strftime("%Y-%m-%d_%H-%M")
         self.out = Path(out or f"out/live/{stamp}")

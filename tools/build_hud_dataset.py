@@ -1,0 +1,222 @@
+"""Build a YOLO training set for HUD elements from scanned recordings, labelled automatically
+by what the current readers already decided (no hand labelling).
+
+    python tools/build_hud_dataset.py out/batch out/demo --out datasets/hud --per-video 600
+
+For each recording (a scan's <prefix>_frames.csv + the video named in <prefix>_meta.json) a
+sample of frames is saved with YOLO labels:
+  popup_*      each score pop-up entry ("+10" over "Enemy Identified"): the reader's text says
+               what it is, the bright text lines in the pop-up area say where. A frame whose
+               lines don't pair up exactly with the text read is left out (unclean label).
+  death_card   the "KILLED BY" card
+  drone_bar    the drone/camera selector bar (Q ... E) at the bottom
+  enemy_unknown / enemy_known / enemy_dead   the five enemy roster slots
+Frames with nothing are kept too (negatives), so the model learns what isn't there.
+The recording of the last folder given (default: the demo export) goes to 'val' only: the
+model is checked on a video it never saw.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import random
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from r6hud.layout import crop, load_layout  # noqa: E402
+
+CLASSES = ["popup_kill", "popup_headshot", "popup_assist", "popup_enemy_identified", "popup_reinforced",
+           "popup_camera_destroyed", "popup_drone_destroyed", "popup_gadget_destroyed", "popup_other",
+           "death_card", "drone_bar", "enemy_unknown", "enemy_known", "enemy_dead"]
+POPUP_CLASS = {"Kill": "popup_kill", "Head Shot": "popup_headshot", "Assist": "popup_assist",
+               "Enemy Identified": "popup_enemy_identified", "Reinforced": "popup_reinforced",
+               "Camera Destroyed": "popup_camera_destroyed", "Drone Destroyed": "popup_drone_destroyed",
+               "Gadget Destroyed": "popup_gadget_destroyed"}
+SLOT_CLASS = {"U": "enemy_unknown", "K": "enemy_known", "D": "enemy_dead"}
+
+
+def text_bands(roi, thresh=200, min_rows=2):
+    """(y0, y1, x0, x1) of each horizontal band of bright text in a region, top to bottom."""
+    g = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) > thresh
+    rows = g.sum(1) >= 2
+    bands, y = [], 0
+    while y < len(rows):
+        if rows[y]:
+            y0 = y
+            while y < len(rows) and rows[y]:
+                y += 1
+            if y - y0 >= min_rows:
+                cols = np.nonzero(g[y0:y].any(0))[0]
+                bands.append((y0, y, int(cols.min()), int(cols.max()) + 1))
+        y += 1
+    return bands
+
+
+def blue_bars(roi):
+    """(column x0, x1, [(y0, y1), ...]) of the blue bar at the right edge of the pop-up
+    entries (one segment per entry), or None. The bar is light blue (BGR about 209,177,106);
+    the voice-chat indicator above the pop-ups has a white bar, and backgrounds rarely match."""
+    b, g, r = (roi[..., i].astype(int) for i in range(3))
+    blue = (b > 170) & (b - r > 70) & (g > 110) & (g < b)
+    cols = blue.sum(0)
+    if cols.max(initial=0) < 6:
+        return None
+    best = int(cols.argmax())
+    xs = [x for x in range(max(0, best - 4), min(roi.shape[1], best + 5)) if cols[x] >= cols[best] * 0.5]
+    rows = blue[:, xs].any(1)
+    segs, y = [], 0
+    while y < len(rows):
+        if rows[y]:
+            y0 = y
+            while y < len(rows) and (rows[y] or (y + 1 < len(rows) and rows[y + 1])):
+                y += 1
+            if y - y0 >= 6:
+                segs.append((y0, y))
+        y += 1
+    return (min(xs), max(xs) + 1, segs) if segs else None
+
+
+def popup_boxes(frame, layout, labels: list[str]):
+    """[(class, x0, y0, x1, y1)] for the pop-up entries, or None when the entries found (one
+    per blue bar segment) don't match the labels read, one for one, top to bottom."""
+    h, w = frame.shape[:2]
+    X0, Y0, X1, Y1 = layout.box("popups", w, h)
+    roi = frame[Y0:Y1, X0:X1]
+    bars = blue_bars(roi)
+    if not labels or bars is None or len(bars[2]) != len(labels):
+        return None
+    bx0, bx1, segs = bars
+    bright = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) > 200
+    reach = int(0.16 * h)               # entries are at most this wide, left of the bar
+    out = []
+    for lab, (y0, y1) in zip(labels, segs):
+        band = bright[y0:y1, max(0, bx0 - reach):bx0]
+        cols = np.nonzero(band.sum(0) >= 1)[0]
+        left = (max(0, bx0 - reach) + int(cols.min())) if len(cols) else bx0 - reach // 2
+        out.append((POPUP_CLASS.get(lab, "popup_other"), X0 + left - 2, Y0 + y0 - 1, X0 + bx1 + 1, Y0 + y1 + 1))
+    return out
+
+
+def frame_labels(frame, layout, row) -> list[tuple] | None:
+    h, w = frame.shape[:2]
+    out = []
+    pops = [p for p in (row.get("popups") or "").split("|") if p]
+    if pops:
+        boxes = popup_boxes(frame, layout, pops)
+        if boxes is None:
+            return None                 # unclean: skip the frame
+        out += boxes
+    if row.get("death"):
+        out.append(("death_card", *layout.box("death", w, h)))
+    if row.get("drone_view") == "1":
+        out.append(("drone_bar", *layout.box("drone_keys", w, h)))
+    enemies = row.get("enemies") or ""
+    if len(enemies) == 5 and row.get("clock_s"):
+        for s, b in zip(enemies, layout.slots("enemy", w, h)):
+            if s in SLOT_CLASS:
+                out.append((SLOT_CLASS[s], *b))
+    return out
+
+
+def yolo_line(c, x0, y0, x1, y1, w, h) -> str:
+    x0, x1 = max(0, x0), min(w, x1)
+    y0, y1 = max(0, y0), min(h, y1)
+    return f"{CLASSES.index(c)} {(x0 + x1) / 2 / w:.6f} {(y0 + y1) / 2 / h:.6f} {(x1 - x0) / w:.6f} {(y1 - y0) / h:.6f}"
+
+
+def pick(rows, n, rng):
+    """A sample that over-represents what's rare: every pop-up/death/drone-lost frame (thinned
+    to one per 0.5 s), then drone views, then the rest."""
+    def key(r):
+        return round(float(r["video_s"]) * 2)
+    seen, special = set(), []
+    for r in rows:
+        if (r.get("popups") or r.get("death") or r.get("drone_lost") == "1") and key(r) not in seen:
+            seen.add(key(r))
+            special.append(r)
+    drone = [r for r in rows if r.get("drone_view") == "1" and r not in special]
+    rest = [r for r in rows if r not in special and r.get("drone_view") != "1"]
+    rng.shuffle(special), rng.shuffle(drone), rng.shuffle(rest)
+    take = special[:int(n * 0.55)]
+    take += drone[:int(n * 0.15)]
+    take += rest[:n - len(take)]
+    return sorted(take, key=lambda r: float(r["video_s"]))
+
+
+def recordings(folders):
+    for folder in folders:
+        for frames in sorted(Path(folder).glob("*_frames.csv")):
+            prefix = str(frames)[:-len("_frames.csv")]
+            if prefix.endswith(("_m1", "_m2", "_m3")):
+                continue        # a multi-match recording: its whole-recording frames file is used
+            meta = Path(prefix + "_meta.json")
+            if not meta.exists():
+                meta = Path(prefix + "_m1_meta.json")
+            video = json.loads(meta.read_text(encoding="utf-8")).get("video") if meta.exists() else None
+            if video and Path(video).exists():
+                yield folder, frames, video
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("folders", nargs="+")
+    ap.add_argument("--out", default="datasets/hud")
+    ap.add_argument("--per-video", type=int, default=600)
+    ap.add_argument("--layout", default="3x2_stretched")
+    a = ap.parse_args(argv)
+    layout = load_layout(a.layout)
+    out = Path(a.out)
+    for split in ("train", "val"):
+        (out / "images" / split).mkdir(parents=True, exist_ok=True)
+        (out / "labels" / split).mkdir(parents=True, exist_ok=True)
+    rng = random.Random(7)
+    counts = {c: 0 for c in CLASSES}
+    totals = {"train": 0, "val": 0}
+    skipped = 0
+    for folder, frames_csv, video in recordings(a.folders):
+        split = "val" if folder == a.folders[-1] else "train"
+        rows = list(csv.DictReader(open(frames_csv, encoding="utf-8")))
+        sample = pick(rows, a.per_video, rng)
+        cap = cv2.VideoCapture(video)
+        fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+        pos = 0
+        name = Path(video).stem.replace(" ", "_")
+        for r in sample:
+            want = int(round(float(r["video_s"]) * fps))
+            if want < pos or want - pos > 600:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, want)
+                pos = want
+            while pos < want and cap.grab():
+                pos += 1
+            ok, frame = cap.read()
+            pos += 1
+            if not ok:
+                continue
+            labels = frame_labels(frame, layout, r)
+            if labels is None:
+                skipped += 1
+                continue
+            h, w = frame.shape[:2]
+            stem = f"{name}_{float(r['video_s']):08.2f}"
+            cv2.imwrite(str(out / "images" / split / f"{stem}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            (out / "labels" / split / f"{stem}.txt").write_text(
+                "\n".join(yolo_line(*lab, w, h) for lab in labels), encoding="utf-8")
+            for lab in labels:
+                counts[lab[0]] += 1
+            totals[split] += 1
+        cap.release()
+        print(f"{Path(video).name}: {split}, {len(sample)} picked")
+    (out / "hud.yaml").write_text(
+        f"path: {out.resolve().as_posix()}\ntrain: images/train\nval: images/val\nnames:\n"
+        + "".join(f"  {i}: {c}\n" for i, c in enumerate(CLASSES)), encoding="utf-8")
+    print(f"images: {totals}; skipped (pop-up lines didn't pair up): {skipped}")
+    print("labels: " + ", ".join(f"{c} {n}" for c, n in counts.items()))
+
+
+if __name__ == "__main__":
+    main()
