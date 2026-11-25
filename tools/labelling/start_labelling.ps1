@@ -11,6 +11,10 @@ $ls = "F:\dev\labelstudio-venv\Scripts\label-studio.exe"
 
 $env:LABEL_STUDIO_LOCAL_FILES_SERVING_ENABLED = "true"
 $env:LABEL_STUDIO_LOCAL_FILES_DOCUMENT_ROOT = "$root"
+# Label Studio refuses model URLs on this PC (127.0.0.1). Drop only that from its block list
+# so it can reach the SAM backend; LAN, link-local and other private ranges stay blocked.
+$env:USE_DEFAULT_BANNED_SUBNETS = "false"
+$env:USER_ADDITIONAL_BANNED_SUBNETS = "0.0.0.0/8,10.0.0.0/8,100.64.0.0/10,169.254.0.0/16,172.16.0.0/12,192.168.0.0/16,224.0.0.0/4,240.0.0.0/4,fc00::/7,fe80::/10"
 
 $sam = Start-Process -FilePath "$root\.venv\Scripts\python.exe" `
     -ArgumentList "`"$root\tools\labelling\sam_backend.py`"" -WorkingDirectory "$root" `
