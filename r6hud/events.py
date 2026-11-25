@@ -43,6 +43,32 @@ def _clock(r):
     return r["clock_s"] if r.get("clock_s") is not None else r.get("clock_est")
 
 
+MAX_FIRE_RATE = 15   # rounds per second: no gun empties a magazine faster than this
+RELOAD_S = 5.0       # a reload refills the magazine within this
+
+
+def chambered_reloads(rr: list[dict], key: str) -> int:
+    """Reloading early, the game shows just the round in the chamber ("1") until the new
+    magazine is in: 21 -> 18 -> 1 -> 21 is 3 shots and a reload, not 20 shots. A drop to exactly
+    1 that's faster than any gun can fire, with the magazine refilled within RELOAD_S, is that
+    display: the reading is set back to the last count. Returns how many readings were fixed."""
+    n, last, last_t = 0, None, None
+    for i, r in enumerate(rr):
+        v = r.get(key)
+        if v is None:
+            continue
+        if v == 1 and last is not None and last > 2:
+            dt = max(r["video_s"] - last_t, 0.01)
+            refill = next((x for x in rr[i + 1:] if x["video_s"] - r["video_s"] <= RELOAD_S
+                           and x.get(key) is not None and x[key] > 1), None)
+            if (last - 1) > MAX_FIRE_RATE * dt + 1 and refill is not None:
+                r[key] = last          # hold the count: no shots, the reload shows when it refills
+                n += 1
+                continue
+        last, last_t = v, r["video_s"]
+    return n
+
+
 EST_GAP = 15   # seconds: how far a missing clock may be worked out from the nearest reading
 
 
@@ -133,6 +159,9 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         for r, v in zip(rr, stable([r.get("room") for r in rr], 2)):
             r["room_stable"] = v
 
+    for rr in by_round.values():
+        for k in ("ammo_1", "ammo_2"):
+            chambered_reloads(rr, k)
     for k in ("unique", "secondary", "drones", "callout", "health", "ammo_1", "ammo_2"):
         for rr in by_round.values():   # each round starts fresh (health, ammo, gadgets reset)
             for r, v in zip(rr, stable([r.get(k) for r in rr], 2)):

@@ -193,7 +193,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
     utility = score_utility(events, fights, dict(rounds), loadouts)
     intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
-             + score_holds(rows, events) + score_site_found(events, dict(rounds)) + score_callouts(events))
+             + score_holds(rows, events) + score_site_found(events, dict(rounds))
+             + score_callouts(events, fights))
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
     totals = round_totals(fights, rounds, intel + utility)

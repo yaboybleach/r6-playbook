@@ -219,19 +219,55 @@ def callout_parts(e: dict) -> dict[str, str]:
     return {k: v.replace("|", ", ") for k, v in parts.items() if v}
 
 
-def score_callouts(events: list[dict]) -> list[dict]:
-    """The player's own callouts (mic), both sides: 1 point per part (operator, location,
-    action, health; 4 for "Ash inside Hookah pushing Bar, half"). A call that only points at a
-    ping ("on my ping", "caution ping") is listed with 0: it says something's there, not who
-    or where."""
+USEFUL_S = 15.0         # a callout is useful when what it warned about happens within this
+
+
+def call_outcome(e: dict, fights: list[dict], events: list[dict]) -> str:
+    """What followed a callout within USEFUL_S s in the same round, '' if nothing: the player
+    fought in a room it named ('site' = the round's bomb site rooms), or an enemy died. (Which
+    enemy, and fights with the named operator, need enemy operator icons: not read yet.)"""
+    t, rnd = e["video_s"], e.get("round")
+    rooms = {x for x in (e.get("rooms") or "").split("|") if x}
+    site = "site" in (e.get("locations") or "").split("|")
+    for f in fights:
+        if f["round"] != rnd or not t < f["start_s"] <= t + USEFUL_S or not f.get("room"):
+            continue
+        if f["room"] in rooms or (site and f["room"] in (f.get("site") or "").split("|")):
+            return f"fight #{f['fight']} in {f['room']} {f['start_s'] - t:.0f} s later"
+    down = next((x for x in events if x.get("round") == rnd and x["event"] == "enemy_down"
+                 and t < x["video_s"] <= t + USEFUL_S), None)
+    if down:
+        return f"an enemy died {down['video_s'] - t:.0f} s later"
+    return ""
+
+
+def score_callouts(events: list[dict], fights: list[dict] | None = None) -> list[dict]:
+    """Callouts, both sides, 1 point per part (operator, location, action, health; 4 for "Ash
+    inside Hookah pushing Bar, half").
+    - The player's own (mic track): scored by their parts; whether they were useful is noted.
+    - Calls on a single mixed track (an edited export: whose voice is unknown): scored for the
+      team only when the call was useful (call_outcome), else listed with 0.
+    A call that only points at a ping ("on my ping", "caution ping") is listed with 0: it says
+    something's there, not who or where."""
+    fights = fights or []
     out = []
     for e in events:
-        if (e["event"] != "callout" or e.get("source") != "mic" or e.get("kind") != "call"
+        if (e["event"] != "callout" or e.get("source") not in ("mic", "mix") or e.get("kind") != "call"
                 or str(e.get("live", True)) == "False"):
-            continue        # not the player's call, or said between rounds
+            continue        # a teammate's (scored as intel before your fights), or between rounds
         parts = callout_parts(e)
         said = f'"{e["text"]}"' if e.get("text") else e.get("value", "")
         when = "in prep" if e.get("phase") == "prep" else f"at {_mmss(e.get('clock_s'))}"
+        if e["source"] == "mix":
+            if not parts:
+                continue
+            useful = call_outcome(e, fights, events)
+            what = ", ".join(f"{k} {v}" for k, v in parts.items())
+            out.append({"round": e["round"], "video_s": e["video_s"], "clock": e.get("clock_s"),
+                        "item": "team callout", "score": len(parts) * WEIGHTS["callout_part"] if useful else 0,
+                        "parts": "|".join(parts),
+                        "reasons": f"{when}: {what}: " + (f"useful, {useful}" if useful else "nothing followed it")})
+            continue
         if not parts:
             if e.get("ping") and not e.get("self"):
                 out.append({"round": e["round"], "video_s": e["video_s"], "clock": e.get("clock_s"),
@@ -242,7 +278,8 @@ def score_callouts(events: list[dict]) -> list[dict]:
         out.append({"round": e["round"], "video_s": e["video_s"], "clock": e.get("clock_s"), "item": "callout",
                     "score": len(parts) * WEIGHTS["callout_part"], "parts": "|".join(parts),
                     "reasons": f"{said} {when}: " + ", ".join(f"{k} {v}" for k, v in parts.items())
-                               + (f" (missing {', '.join(missing)})" if missing else " (all four parts)")})
+                               + (f" (missing {', '.join(missing)})" if missing else " (all four parts)")
+                               + (f"; useful: {u}" if (u := call_outcome(e, fights, events)) else "")})
     return out
 
 

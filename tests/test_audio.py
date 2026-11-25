@@ -160,3 +160,22 @@ def test_opinions_and_picks_are_not_callouts():
 
 def test_short_words_need_an_exact_match():
     assert parts("all of them are playing kitchen")["operators"] == []
+
+
+def test_a_call_from_an_unknown_voice_scores_when_it_was_useful():
+    mix = [dict(e, source="mix") for e in callout_events(find_calls(words("Twitch pushing kitchen"), "mix", ROOMS), ROWS)]
+    assert mix[0]["operators"] == "twitch"
+    fight = {"round": 3, "fight": 4, "start_s": 108.0, "room": "1F Kitchen", "site": ""}
+    items = score_callouts(mix, [fight])
+    assert items[0]["item"] == "team callout" and items[0]["score"] == 3
+    assert "useful, fight #4 in 1F Kitchen 8 s later" in items[0]["reasons"]
+    items = score_callouts(mix + [{"round": 3, "video_s": 111.0, "event": "enemy_down"}], [])
+    assert items[0]["score"] == 3 and "an enemy died 11 s later" in items[0]["reasons"]
+    items = score_callouts(mix, [dict(fight, start_s=130.0)])                # 30 s later: too late
+    assert items[0]["score"] == 0 and "nothing followed it" in items[0]["reasons"]
+
+
+def test_your_calls_note_when_they_were_useful():
+    e = event("Twitch in kitchen")
+    items = score_callouts([e], [{"round": 3, "fight": 2, "start_s": 105.0, "room": "1F Kitchen"}])
+    assert items[0]["score"] == 2 and items[0]["reasons"].endswith("useful: fight #2 in 1F Kitchen 5 s later")

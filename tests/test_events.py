@@ -119,3 +119,17 @@ def test_ammo_off_the_hud_is_not_shots():
                      "callout_raw": "", "death": "", "popups": "", "map_name": ""})
     _, events = build(rows, "attack")
     assert not [e for e in events if e["event"] == "shots"]
+
+
+def test_reloading_early_shows_the_chambered_round():
+    from r6hud.events import chambered_reloads
+    seq = [(0.0, 21), (0.25, 19), (0.5, 18), (0.75, 1), (1.0, 1), (1.5, None), (1.75, 21)]
+    rr = [{"video_s": t, "ammo_1": v} for t, v in seq]
+    assert chambered_reloads(rr, "ammo_1") == 2
+    assert [r["ammo_1"] for r in rr] == [21, 19, 18, 18, 18, None, 21]
+    # firing down to the last round over a few seconds, then reloading: real shots
+    rr = [{"video_s": t, "ammo_1": v} for t, v in [(0.0, 6), (0.5, 4), (1.0, 2), (1.5, 1), (3.0, 21)]]
+    assert chambered_reloads(rr, "ammo_1") == 0
+    # down to 1 with no reload after: left alone
+    rr = [{"video_s": t, "ammo_1": v} for t, v in [(0.0, 20), (0.25, 1), (9.0, 1)]]
+    assert chambered_reloads(rr, "ammo_1") == 0
