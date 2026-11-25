@@ -341,15 +341,18 @@ def auto_loadouts(rows: list[dict]) -> tuple[dict, dict[int, list[str | None]]]:
 def round_enemies(rows: list[dict]) -> dict[int, list[str | None]]:
     """Round -> the enemy team's operators by roster slot, from their icons (most common read
     per slot over the round; None where never matched). Single reads can confuse similar icons
-    (Smoke read as Mute once), so it's a vote."""
-    from collections import Counter
+    (Smoke read as Mute once), so it's a vote. Reads of an operator from your own side that
+    round are dropped."""
+    d = load()
+    own = {"attack": set(d["attackers"]) - set(d["defenders"]),
+           "defense": set(d["defenders"]) - set(d["attackers"])}
     votes: dict = {}
     for r in rows:
         ops = r.get("enemy_ops")
         if not ops or not r.get("round") or r.get("phase") != "action":
             continue
         for i, s in enumerate(ops.split(",")[:5]):
-            if s:
+            if s and s not in own.get(r.get("side"), ()):     # an enemy can't be on your side
                 votes.setdefault(r["round"], [Counter() for _ in range(5)])[i][s] += 1
     out = {}
     for rnd, slots in votes.items():

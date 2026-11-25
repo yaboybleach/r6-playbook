@@ -109,3 +109,12 @@ def test_round_enemies_vote_and_no_duplicates():
     got = round_enemies(rows)[2]
     assert got[0] == "twitch" and got[1] == "ash"           # slot 2's twitch loses to slot 1's 4 votes
     assert got[2] == "finka" and got.count("twitch") == 1
+
+
+def test_round_enemies_drops_own_side_operators():
+    from r6hud.lineup import round_enemies
+    # you're defending, so the enemies attack: a Mute read in slot 1 is a misread
+    rows = [{"round": 1, "phase": "action", "side": "defense", "enemy_ops": e} for e in
+            ["mute,finka,,,", "mute,finka,,,", "ash,finka,,,"]]
+    got = round_enemies(rows)[1]
+    assert got[0] == "ash" and got[1] == "finka"
