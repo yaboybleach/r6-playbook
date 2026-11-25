@@ -1,0 +1,43 @@
+"""The live page's data and server (r6hud.live), from hand-made frame rows: no screen or video."""
+import json
+import urllib.request
+
+from r6hud.live import LiveSession, serve, view_state
+from r6hud.pipeline import compute_match
+from tests.test_fights import attack_round as _round
+
+
+def attack_round():
+    """test_fights' round with the room as raw OCR text too (the full analysis reads rooms from it)."""
+    return [{**r, "callout_raw": r.get("callout") or ""} for r in _round()]
+
+
+def test_view_state_from_a_match():
+    m = compute_match(attack_round(), "outback", log=lambda *_: None)
+    s = view_state(m)
+    assert s["now"]["round"] == 1 and s["now"]["side"] == "attack" and s["now"]["map"] == "Outback"
+    assert len(s["plays"]) == 1 and s["plays"][0]["stages"]["utility"] == 2 and s["plays"][0]["room"] == "1F Kitchen"
+    assert any(e["text"] == "you died (enemyguy)" for e in s["recent"])
+    assert s["rounds"][0]["round"] == 1 and s["match_total"] == s["rounds"][0]["total"]
+
+
+class _Src:
+    label, fps = "test", 2.0
+
+    def __iter__(self):
+        return iter(())
+
+
+def test_the_page_serves_the_state(tmp_path):
+    session = LiveSession(_Src(), out=str(tmp_path / "t"), log=lambda *_: None)
+    session.rows = attack_round()
+    session.analyse()
+    srv = serve(session, "127.0.0.1", 0)
+    try:
+        port = srv.server_address[1]
+        state = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/state").read())
+        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read().decode()
+    finally:
+        srv.shutdown()
+    assert state["now"]["side"] == "attack" and state["status"]["source"] == "test"
+    assert "r6hud live" in page

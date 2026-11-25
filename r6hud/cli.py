@@ -13,20 +13,19 @@ import cv2
 from . import detectors as d
 from . import ocr
 from .calibrate import detect_layout
-from .callouts import available_maps, resolve_rows, round_sites
+from .callouts import available_maps, resolve_rows
 from .events import build
-from .audio import callout_events, load_callouts
+from .pipeline import compute_match
+from .audio import load_callouts
 from .fights import find_fights
 from .operators import loadout
-from .plays import STAGES, build_plays
-from .score import (round_totals, score_callouts, score_defense, score_holds, score_roster, score_site_found,
-                    score_utility)
+from .plays import STAGES
 from .detectors import is_lion_scan
 from .layout import available_layouts, load_layout
 from .motion import fill_motion
 from .report import write_report
 from .reader import FrameReader, densify, fill_column, mark_drone_losses
-from .lineup import LineupReader, ObjectiveReader, auto_loadouts, footage_sides, gadget_templates, read_icons
+from .lineup import LineupReader, ObjectiveReader, gadget_templates, read_icons
 from .roster_icons import read_team, templates as operator_templates
 from .source import VideoSource
 
@@ -156,48 +155,18 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
 
 
 def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None):
-    """Everything after reading frames: room names, rounds, events, fights, scores; writes CSVs."""
-    map_name = resolve_rows(rows, map_name)
-    rows, events = build(rows, side)
-    if side is None:   # the operator played settles the side where the HUD guess disagrees
-        fix = {rnd: s for rnd, s in footage_sides(rows).items()
-               if s != next((r["side"] for r in rows if r["round"] == rnd), None)}
-        if fix:
-            print("side from the operator played: " + ", ".join(f"R{k} {v}" for k, v in sorted(fix.items())))
-            rows, events = build(rows, side, fix)
-    if callouts:
-        heard = callout_events(callouts, rows)
-        events = sorted(events + heard, key=lambda e: e["video_s"])
-        print(f"{len(heard)} callouts heard ({sum(e['source'] == 'mic' for e in heard)} yours, "
-              f"{sum(e['source'] == 'team' for e in heard)} team, {sum(e['source'] == 'game' for e in heard)} announcer)")
-    auto, lineups = auto_loadouts(rows)
-    loadouts = {**auto, **(loadouts or {})}      # --operator / --loadouts override the footage
-    for rnd in sorted(set(lineups) | set(loadouts)):
-        lo = loadouts.get(rnd)
-        src = "given" if lo and lo is not auto.get(rnd) else "footage"
-        team = ", ".join(s or "?" for s in lineups.get(rnd, [])) or "not seen"
-        print(f"R{rnd} loadout: " + (f"{lo.name} ({lo.gadget or 'gadget ?'}, {src})" if lo else "unknown")
-              + f"; team: {team}")
-    fights = find_fights(rows, events)
-    sites = round_sites(rows, map_name)
-    for f in fights:
-        f["site"] = "|".join(sites.get(f["round"], ())) if f.get("side") == "defense" else ""
-    for rnd, site in sorted(sites.items()):
-        print(f"R{rnd} objective: {' / '.join(site)}")
-    plays = build_plays(rows, events, fights, loadouts)     # also scores each fight
-    rounds = sorted({(r["round"], r["side"]) for r in rows if r["round"]})
+    """Everything after reading frames (r6hud.pipeline), then the CSVs and the report."""
+    m = compute_match(rows, map_name, side, loadouts, callouts)
+    map_name, rows, events, fights, plays = m["map_name"], m["rows"], m["events"], m["fights"], m["plays"]
+    rounds, totals, loadouts, lineups = m["rounds"], m["totals"], m["loadouts"], m["lineups"]
+    items = m["items"]
     out = Path(out)
     write_csv(out.with_name(out.name + "_frames.csv"), rows)
     write_csv(out.with_name(out.name + "_events.csv"), events)
     write_csv(out.with_name(out.name + "_fights.csv"), fights)
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
-    utility = score_utility(events, fights, dict(rounds), loadouts)
-    intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
-             + score_holds(rows, events) + score_site_found(events, dict(rounds))
-             + score_callouts(events, fights))
     # scored things that aren't fights (prep intel, wasted utility), in time order
-    write_csv(out.with_name(out.name + "_items.csv"), sorted(intel + utility, key=lambda u: u["video_s"]))
-    totals = round_totals(fights, rounds, intel + utility)
+    write_csv(out.with_name(out.name + "_items.csv"), items)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     meta_path = out.with_name(out.name + "_meta.json")
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
@@ -208,7 +177,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     meta["total"] = sum(t["total"] for t in totals if t["total"] is not None)
     meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
-                          items=sorted(intel + utility, key=lambda u: u["video_s"]), totals=totals, rows=rows,
+                          items=items, totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
                           lineups=lineups, plays=plays)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
@@ -223,7 +192,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
             p = next(p for p in plays if p["fight"] == f["fight"])
             stages = " ".join(f"{s}={p['score_' + s]:+d}" for s in STAGES if p["score_" + s] is not None)
             print(f"        play {p['play']} score {f['score']:+d} ({stages}): {f['reasons']}")
-    for u in sorted(intel + utility, key=lambda u: u["video_s"]):
+    for u in items:
         print(f"  R{u['round']} {u['score']:+d}: {u['reasons']}")
     print("round totals: " + ", ".join(
         f"R{t['round']} {t['side'] or '?'} " + (f"{t['total']:+d} ({t['scored']} scored)" if t["total"] is not None
@@ -274,6 +243,19 @@ def cmd_analyze(a):
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
     callouts = load_callouts(Path(a.prefix + "_callouts.csv"))
     analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts)
+
+
+def cmd_live(a):
+    """Read the HUD live (screen, or a recording replayed in real time) with a live web page."""
+    from .live import ReplaySource, ScreenSource, run
+    if a.replay:
+        source = ReplaySource(a.replay, a.fps, a.speed, a.start, a.duration)
+    else:
+        region = tuple(int(x) for x in a.region.split(",")) if a.region else None
+        source = ScreenSource(a.fps, region)
+    layout = load_layout(a.layout) if a.layout else None
+    run(source, layout, a.out, a.map, "0.0.0.0" if a.lan else "127.0.0.1", a.port,
+        open_page=not a.no_browser, keep_serving=not a.exit_at_end, use_ocr=ocr.AVAILABLE)
 
 
 def cmd_listen(a):
@@ -407,6 +389,22 @@ def main(argv=None):
     o.set_defaults(func=cmd_overlay)
 
     sub.add_parser("layouts", help="list HUD profiles").set_defaults(func=cmd_layouts)
+
+    lv = sub.add_parser("live", help="read the HUD live (screen or a replayed recording) with a live web page")
+    lv.add_argument("--replay", help="play this recording back in real time instead of capturing the screen")
+    lv.add_argument("--speed", type=float, default=1.0, help="replay speed (default 1 = real time)")
+    lv.add_argument("--start", type=float, default=0.0, help="replay from this many seconds in")
+    lv.add_argument("--duration", type=float, help="replay only this many seconds")
+    lv.add_argument("--fps", type=float, default=2.0, help="frames read per second (default 2)")
+    lv.add_argument("--region", help="screen region x,y,width,height (default: the main screen)")
+    lv.add_argument("--layout", choices=available_layouts(), help="HUD profile (default: auto-detect)")
+    lv.add_argument("--map", choices=available_maps())
+    lv.add_argument("--out", help="output prefix (default out/live/<date>_<time>)")
+    lv.add_argument("--port", type=int, default=8765)
+    lv.add_argument("--lan", action="store_true", help="serve the page to other devices on your network too")
+    lv.add_argument("--no-browser", action="store_true", help="don't open the page")
+    lv.add_argument("--exit-at-end", action="store_true", help="quit when a replay ends (don't keep the page up)")
+    lv.set_defaults(func=cmd_live)
 
     li = sub.add_parser("listen", help="callouts from the recording's audio (your mic, team voice, announcer)")
     li.add_argument("prefix", help="the --out prefix of an earlier scan")
