@@ -73,17 +73,23 @@ All 11 review clips score in the same direction as your verdicts
   Across all 9 matches, 66% of enemy slots are named. The rest showed the game's own "?" (the
   enemy was never revealed), not failed matches: in a 120-slot sample, every visible icon was
   matched correctly, including dead ones.
-- **Tests:** 233 passing.
+- **Tests:** 243 passing.
 
 ## Not done or known limits
 
-- **Kill feed:** read, but not used. Exactly right about 55% of the time a few seconds after
-  a death. When it has the right number of entries, the sides are right 97% of the time, so the
-  problem is entries being missed or detected twice, not wrong sides. v3 (sides from the
-  rosters) wasn't better and lost the planted-defuser detection, so v2 stays in use. Counts
-  come from the rosters instead.
-- **Enemy roster:** its dead marks sometimes lag. The banner corrects them when it's read
-  (3 of 16 deaths).
+- **Kill feed:** each entry is now followed across frames (r6hud/killfeed.py). On 9 matches it
+  finds 82% of roster deaths, and 86% of its entries are real deaths. The side is wrong 8% of the
+  time. Most misses happen while you're spectating, where the model sees no entries.
+  - That isn't accurate enough to count deaths on its own, so it's used as a second witness:
+    a banner reading that says more have died than the roster shows needs the kill feed to agree,
+    or must be read the same 4 frames in a row.
+  - That rejects the Bank R1 misread, where "2 VS 5" was read as 2v3.
+- **Players who left the match:** shown as a grey plug tile with no X. They're now read as out
+  (roster letter L), as the game's banner counts them.
+  - That was the main source of "roster lag": with it, the enemy roster matches 71 of 72
+    banner readings, and the one left is a misread banner.
+  - Dead marks now reset each round even when the roster never shows all-unknown (match
+    8-4-41 had two enemies leave).
 - **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
   ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
 - **Player detection** (recordings only): not started. Needs labelled data too.

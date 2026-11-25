@@ -27,6 +27,7 @@ ROW = 0.03               # one feed row, as a share of the frame height
 MIN_CONF = 0.45          # weaker boxes are ignored (junk on walls, prep-phase messages)
 MIN_SEEN = 3             # an entry stays ~5 s: 10+ frames at 2 fps; 1-2 sightings are glitches
 SURE_CONF = 0.8          # and at least one box this sure (real entries: 0.85-0.93; junk at round start: 0.6-0.75)
+SURE_TWICE = 0.88         # twice is enough when one box is this sure (spectating is read at ~1 fps)
 MAX_LIFE = 6.0           # s: an entry stays 5-5.5 s (107 tracks, 9 matches). Longer = a new entry
                          # took the same row with the same width (same killer, similar names)
 SLIDING = 0.995          # x1 at the screen edge: the entry is still sliding in (width not final)
@@ -48,7 +49,7 @@ class Track:
 
     @property
     def real(self) -> bool:
-        return self.seen >= MIN_SEEN and self.best >= SURE_CONF
+        return self.best >= SURE_CONF and (self.seen >= MIN_SEEN or (self.seen >= 2 and self.best >= SURE_TWICE))
 
 
 def _merge(boxes: list) -> list:

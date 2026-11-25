@@ -44,6 +44,8 @@ def _clock(r):
 
 
 KF_WITNESS_S = 2.0   # a kill feed entry up to this long after a banner still backs it up
+BANNER_SURE = 4      # a banner read the same this many frames in a row needs no witness (the
+                     # misreads seen were 2 frames; real banners stay ~2 s)
 
 
 def apply_versus(rows: list[dict], kf: list[dict] | None = None) -> None:
@@ -54,8 +56,9 @@ def apply_versus(rows: list[dict], kf: list[dict] | None = None) -> None:
     OCR can misread the banner the same way twice (Bank R1: "2 VS 5" read as 2v3, which wiped
     out two enemies who were alive). So where kill feed entries are known (kf, from
     r6hud.killfeed), a banner that has more dead on a side than that side's roster shows is
-    only taken when the kill feed has that many deaths too. Without kill feed data, the
-    banner is taken as read, as before."""
+    only taken when the kill feed (plus players who left) has that many deaths too, or when it
+    was read the same BANNER_SURE frames in a row. Without kill feed data, the banner is taken
+    as read, as before."""
     import re
     rnd, cap, start = None, None, None
     for i, r in enumerate(rows):
@@ -64,9 +67,14 @@ def apply_versus(rows: list[dict], kf: list[dict] | None = None) -> None:
         m = re.fullmatch(r"([0-5])v([0-5])", r.get("versus") or "")
         if m and i + 1 < len(rows) and rows[i + 1].get("versus") == r["versus"]:   # read twice: trusted
             n, k = int(m.group(1)), int(m.group(2))
-            if kf is not None:
+            run = 1
+            while i + run < len(rows) and rows[i + run].get("versus") == r["versus"]:
+                run += 1
+            if kf is not None and run < BANNER_SURE:
                 t = r["video_s"]
                 seen = {s: sum(1 for x in kf if x["side"] == s and start <= x["video_s"] <= t + KF_WITNESS_S) for s in "EA"}
+                seen["E"] += (r.get("enemies_stable") or "").count("L")       # players who left: out, no kill
+                seen["A"] += (r.get("team_roster") or "").count("L")
                 team_dead = 5 - r["team_alive"] if r.get("team_alive") is not None else 0
                 enemy_dead = 5 - r["enemies_alive"] if r.get("enemies_alive") is not None else 0
                 if 5 - n > max(team_dead, seen["A"]):
@@ -263,8 +271,14 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
     # an all-unknown roster means a new round and clears them.
     # A player who left the match (L, the plug icon) is out too: the game's banner counts them
     # out. They stay out for the round, like the dead.
-    last, prev, dead, gone = None, None, set(), set()
+    # A new round (its number, or an all-unknown roster) clears them; with players who left,
+    # a new round's roster starts "UUULL", never "UUUUU".
+    last, prev, dead, gone, rnd = None, None, set(), set(), None
     for i, r in enumerate(rows):
+        if r.get("round") != rnd and r.get("round") is not None:
+            rnd = r.get("round")
+            dead.clear()
+            gone.clear()
         if i and r["enemies"] == rows[i - 1]["enemies"]:
             last = r["enemies"]
             if last == "UUUUU":
