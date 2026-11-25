@@ -10,9 +10,10 @@ are the report's numbers. Every ANALYZE_S s the whole match so far is analysed a
 background (a few hundred ms); the page asks for the newest state every second. When you stop
 (Ctrl+C), or a replay ends, the full report is written.
 
-Not live yet (the report after a scan has them): fights re-read at 4 fps, the player's motion
-(holding too long) and voice callouts. Screen capture uses Pillow's ImageGrab: a game in
-exclusive fullscreen may capture as black, so play borderless (windowed fullscreen).
+Fights are read at 4 fps (6 s after a shot, hit or kill pop-up) and movement is measured from
+a second frame 0.1 s after each one, like a scan does. Not live yet: voice callouts.
+Screen capture uses Pillow's ImageGrab: a game in exclusive fullscreen may capture as black, so
+play borderless (windowed fullscreen).
 """
 from __future__ import annotations
 
@@ -30,6 +31,7 @@ import numpy as np
 ANALYZE_S = 5.0          # re-analyse the match this often
 FIGHT_FPS = 4.0          # read this often while a fight is on (timing: who shot first, clean kills)
 FIGHT_HOLD_S = 6.0       # ... for this long after the last shot, hit or kill pop-up
+MOTION_GAP = 0.1         # movement: each frame against one this much later (r6hud.motion)
 CALIB_FRAMES = 12        # frames looked at to recognise the HUD layout (a sliding window)
 LAST_LAYOUT = Path("out/live/layout.txt")   # the layout found last time: tried first next time
 SAVE_S = 60.0            # write the frames so far this often (a crash loses at most this much)
@@ -59,6 +61,11 @@ class ScreenSource:
     def boost(self, t: float, hold: float = FIGHT_HOLD_S) -> None:
         """A fight is on at t (seconds since start): read at FIGHT_FPS for `hold` s."""
         self.boost_until = max(self.boost_until, t + hold)
+
+    def next_frame(self, gap: float = MOTION_GAP):
+        """The screen `gap` s after the frame just yielded (for movement)."""
+        time.sleep(max(0.0, gap - 0.02))
+        return self.grab()
 
     def __iter__(self):
         t0 = time.monotonic()
@@ -92,9 +99,23 @@ class ReplaySource:
     def boost(self, t: float, hold: float = FIGHT_HOLD_S) -> None:
         self.boost_until = max(self.boost_until, t + hold)
 
+    def next_frame(self, gap: float = MOTION_GAP):
+        """The video `gap` s after the frame just yielded (for movement)."""
+        cap = getattr(self, "_cap", None)
+        if cap is None:
+            return None
+        for _ in range(max(0, int(round(gap * self.video_fps)) - 1)):
+            if not cap.grab():
+                return None
+            self._pos += 1
+        ok, f = cap.read()
+        self._pos += 1
+        return f if ok else None
+
     def __iter__(self):
         cap = cv2.VideoCapture(self.path)
-        pos = int(self.start * self.video_fps)
+        self._cap = cap
+        self._pos = pos = int(self.start * self.video_fps)
         cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
         t0 = time.monotonic()
         end = min(self.length, self.start + self.duration) if self.duration else self.length
@@ -109,6 +130,7 @@ class ReplaySource:
                 if due_video >= end:
                     return
                 want = int(due_video * self.video_fps)
+                pos = self._pos
                 if want - pos > 300 or want < pos:
                     cap.set(cv2.CAP_PROP_POS_FRAMES, want)
                     pos = want
@@ -116,6 +138,7 @@ class ReplaySource:
                     pos += 1
                 ok, frame = cap.read()
                 pos += 1
+                self._pos = pos
                 if not ok:
                     return
                 yield round(due_video, 2), frame
@@ -188,6 +211,7 @@ class LiveSession:
                     continue
                 a = time.perf_counter()
                 row = {"video_s": t, **reader.read(frame)}
+                row["motion"] = self._motion(frame, row)
                 self.read_s = (self.read_s + [time.perf_counter() - a])[-20:]
                 with self.lock:
                     prev = self.rows[-1] if self.rows else None
@@ -207,6 +231,20 @@ class LiveSession:
         finally:
             self.stop.set()
             self.finish()
+
+    def _motion(self, frame, row) -> str:
+        """Still / turning / moving, from this frame and one MOTION_GAP s later (the
+        'holding too long' check needs it); 'drone' on a drone or camera."""
+        if row.get("drone_view"):
+            return "drone"
+        nxt = self.source.next_frame() if hasattr(self.source, "next_frame") else None
+        if nxt is None or nxt.shape != frame.shape:
+            return "unclear"
+        from .motion import estimate
+        try:
+            return estimate(frame, nxt, self.layout).state
+        except Exception:
+            return "unclear"
 
     def _calibrate(self, calib):
         """The HUD layout: given (--layout); else the one found last time, as soon as a frame

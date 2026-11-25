@@ -136,8 +136,8 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   the same network; `--replay <video>` plays a recording back in real time to test without
   playing. Ctrl+C writes the full report. Play Siege borderless: exclusive fullscreen can
   capture as black. Reads 4x a second for 6 s after a shot, hit or kill pop-up; the HUD model
-  is loaded and warmed up before capture; the page shows "you v them". Not live yet: motion
-  (holds) and voice callouts.
+  is loaded and warmed up before capture; the page shows "you v them". Movement (for holding too long) is measured
+  from a second frame 0.1 s later. Not live yet: voice callouts.
 - **Callouts from audio** (`r6hud/audio.py`, `r6hud listen <prefix>` -> `<prefix>_callouts.csv`,
   then `analyze` uses them; `pip install -e .[audio,gpu]`). Recordings have three audio tracks:
   the mix, game + teammates' voice + announcer, and the player's own mic. Both voice tracks are
