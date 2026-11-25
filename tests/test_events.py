@@ -179,3 +179,15 @@ def test_team_roster_counts_your_team():
     downs = [e for e in events if e["event"] == "ally_down"]
     assert [e["detail"] for e in downs] == ["slot 2, 4 alive", "slot 5, 3 alive"]
     assert rows[-1]["team_alive"] == 3 and rows[0]["team_alive"] is None
+
+
+def test_quick_damage_with_single_readings_counts():
+    from r6hud.events import confirm_health_drops
+    rr = [{"video_s": t, "health": h, "health_stable": 100} for t, h in
+          [(0.0, 100), (0.25, 100), (0.5, 63), (0.75, None), (1.0, 37), (1.25, 37)]]
+    confirm_health_drops(rr)
+    assert [r["health_stable"] for r in rr] == [100, 100, 63, 63, 37, 37]
+    # a single low misread followed by full health again isn't damage
+    rr = [{"video_s": t, "health": h, "health_stable": 100} for t, h in [(0.0, 100), (0.25, 12), (0.5, 100), (0.75, 100)]]
+    confirm_health_drops(rr)
+    assert [r["health_stable"] for r in rr] == [100, 100, 100, 100]

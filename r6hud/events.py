@@ -43,6 +43,31 @@ def _clock(r):
     return r["clock_s"] if r.get("clock_s") is not None else r.get("clock_est")
 
 
+HEALTH_CONFIRM_S = 2.0   # a lower health reading is confirmed by the next reading within this
+
+
+def confirm_health_drops(rr: list[dict]) -> None:
+    """Health after a hit is often readable only once or twice, and each reading differs (the
+    number turns red and keeps falling: 100 -> 63 -> 37). Requiring two equal readings in a
+    row then hides the damage. Health only goes down in a fight, so a lower reading counts once
+    the next reading within HEALTH_CONFIRM_S s is no higher; it then holds until a higher value
+    is confirmed the usual way (a heal)."""
+    cur, st_then = None, None
+    for i, r in enumerate(rr):
+        st, raw = r.get("health_stable"), r.get("health")
+        if cur is not None and st is not None and st != st_then and st > cur:
+            cur = None                                  # a new higher value confirmed: healed
+        if raw is not None and (cur if cur is not None else st) is not None and raw < (cur if cur is not None else st):
+            nxt = next((x.get("health") for x in rr[i + 1:] if x.get("health") is not None
+                        and x["video_s"] - r["video_s"] <= HEALTH_CONFIRM_S), None)
+            if nxt is not None and nxt <= raw:
+                if cur is None:
+                    st_then = st                        # the (lagging) value before the drop
+                cur = raw
+        if cur is not None:
+            r["health_stable"] = min(cur, st) if st is not None else cur
+
+
 MAX_FIRE_RATE = 15   # rounds per second: no gun empties a magazine faster than this
 RELOAD_S = 5.0       # a reload refills the magazine within this
 
@@ -166,6 +191,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
         for rr in by_round.values():   # each round starts fresh (health, ammo, gadgets reset)
             for r, v in zip(rr, stable([r.get(k) for r in rr], 2)):
                 r[k + "_stable"] = v
+    for rr in by_round.values():
+        confirm_health_drops(rr)
 
     events: list[dict] = []
 

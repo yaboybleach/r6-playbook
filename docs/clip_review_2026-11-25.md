@@ -69,3 +69,27 @@ because the app has no rule for them yet.
 **Two clips (6 and 10) produced no play.** Each clip starts mid-round, and the round and
 side detection probably needs more of the round than the clip contains. Worth fixing so
 short clips score on their own.
+
+## After the rules from your notes (2026-11-25, later)
+
+Rules built from your notes: the re-frag rules, low-HP entry with the numbers, cameras on
+defense, reload discipline, and a teammate's Lion scan as info. Plus three fixes:
+- health is read when it turns red;
+- quick drops of single readings count as damage;
+- clips that start late in a round are no longer taken for prep.
+
+Every clip's score now points the same way as your verdict:
+
+| # | Your verdict | App's play score | Decided by |
+|---|---|---|---|
+| 1 | Kill good, re-peek bad | +5, then −2 | "re-peeked 1F Main Stairs 9 s after your kill there" |
+| 2 | Good | +2 | shot first, won |
+| 3 | Kill good, push bad | −1 (one fight) | "pushed on after your kill and died 1 s later" −2 |
+| 4 | Mixed: no information, swung after the kill | 0 | "entered 2F Study with no info" −2, "pushed on after your kill and took damage" −2, utility +2, kills |
+| 5 | Bad | −5 | died without returning fire, stun too early |
+| 6 | Bad | −6 | "took the entry on 20 HP while up 5v2" −2, died |
+| 7 | Very good | +5 | clean kill |
+| 8 | Good | +9 | 2 clean kills, "rotated after your kill and took the next fight cleanly" +1 |
+| 9 | Good | +6 | "checked cameras in the 15 s before" +1 |
+| 10 | Mostly good | +2 | utility first, won, damage taken |
+| 11 | Good | +6 | "reloaded before taking the fight" +1 |
