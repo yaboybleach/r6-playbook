@@ -92,6 +92,8 @@ def _entries(fights, items, action_start=None, plays=None):
         n = play_no.get(f["fight"])
         what = (f"Play {n} · " if n else "") + f"Fight #{f['fight']} · {f['room'] or 'room unknown'}"
         detail = f"{f['outcome']}" + (f" · {f['kills']} kill(s)" if f.get("kills") else "")
+        if f.get("team_alive") not in (None, "") and f.get("enemies_alive") not in (None, ""):
+            detail += f" · {f['team_alive']}v{f['enemies_alive']}"          # the numbers going in
         clock = f["clock"]
         if clock in (None, "") and f.get("after_plant_s") not in (None, ""):
             clock = f"plant +{int(f['after_plant_s'])}s"     # the defuser icon replaces the clock
