@@ -376,7 +376,7 @@ main{max-width:1100px;margin:0 auto;padding:18px 16px 40px}h1{font-size:20px;mar
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .now{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-top:14px}
-.tile .v{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}.tile .k{color:var(--mut);font-size:12.5px}
+.tile .v{font-size:24px;font-weight:650;font-variant-numeric:tabular-nums}.tile .v.sm{font-size:16px;line-height:1.25;padding-top:4px}.tile .k{color:var(--mut);font-size:12.5px}
 .pts{font-weight:650;font-variant-numeric:tabular-nums}.pos{color:var(--pos)}.neg{color:var(--neg)}.zero,.na{color:var(--zero)}
 .row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}.row .c{color:var(--mut);min-width:44px;font-variant-numeric:tabular-nums}
 .row .pts{min-width:34px;text-align:right;margin-left:auto}.sub{color:var(--mut);font-size:12.5px}
@@ -400,7 +400,7 @@ function draw(s){const st=s.status||{},n=s.now||{};
 document.getElementById("st").innerHTML=`<span class="dot ${st.phase=="live"?"live":""}"></span>${E(st.phase)} · ${E(st.source)}`+
  (st.frames?` · ${st.frames} frames · read ${st.read_ms} ms`+(st.fps&&st.max_fps<st.fps?` (can keep up with ${st.max_fps}/s)`:""):"")+
  (st.report?` · <a href="/report" target="_blank">report</a>`:"");
-const t=(v,k)=>`<div class="card tile"><div class="v">${v??"–"}</div><div class="k">${k}</div></div>`;
+const t=(v,k)=>`<div class="card tile"><div class="v${String(v??"").replace(/<[^>]*>/g,"").length>9?" sm":""}">${v??"–"}</div><div class="k">${k}</div></div>`;
 document.getElementById("now").innerHTML=t(P(s.match_total),"match score")+t(n.round?`R${n.round}`:"–",E(n.side||"round"))+
  t(E(n.clock),E(n.phase||"clock"))+t(E(n.numbers),"you v them")+t(n.health,"health")+t(n.ammo,"ammo")+t(E(n.on_drone?"on drone":n.room),"room")+
  t(E(n.operator),E(n.map||"operator"));
