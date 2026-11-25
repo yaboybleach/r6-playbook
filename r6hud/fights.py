@@ -20,7 +20,8 @@ import re
 
 FIGHT_GAP = 8.0       # seconds between signals that still count as the same fight
 INFO_WINDOW = 15.0    # look-back for drone/camera/spot info (agreed with the team)
-UTILITY_WINDOW = 10.0  # look-back for utility use (agreed with the team)
+UTILITY_WINDOW = 5.0   # look-back for utility use: most fights are shorter than this, so utility
+                       # thrown earlier (a flash that has worn off) gives the enemy time to respond
 MOVE_WINDOW = 5.0     # a room change this soon before the fight = walked into it
 TRADE_WINDOW = 2.0    # clean kill: no damage this long before/after; unanswered death: no shots
 

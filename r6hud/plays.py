@@ -5,7 +5,7 @@ while after it:
 
     lead-up                       fight                     after
     |-- intel before (15 s) --|                              |
-               |-- utility (10 s) --|== shots/damage/kills ==|-- intel after (10 s) --|
+               |- utility (5 s) -|== shots/damage/kills ==|-- intel after (10 s) --|
 
 The play's span is cut where the neighbouring plays start or end in the same round, so every
 event of the round belongs to at most one play.
@@ -19,7 +19,7 @@ report pick up new checks and stages on their own.
 Stages:
   intel_before  info gathered in the 15 s before the fight (attack): drone/camera on the room,
                 spots, info gadgets, cameras shot, own drone destroyed
-  utility       pre-fight utility (entry/clear) in the 10 s before (attack)
+  utility       pre-fight utility (entry/clear) in the 5 s before (attack)
   fight         the outcome: engagement (clean kills, unanswered deaths), who shot first, result
   intel_after   info gathered in the AFTER_WINDOW s after the fight, before the next one:
                 droning or using cameras, spots, info gadgets. A bonus only, never a penalty.

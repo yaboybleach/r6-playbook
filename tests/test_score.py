@@ -90,6 +90,9 @@ def test_wasted_grenades():
     # thrown right before a fight: judged in the fight, not here
     fights = [{"round": 1, "start_s": 15, "fight": 1}]
     assert score_utility(events[:1], fights, {1: "attack"}, lo)[0]["score"] == 0
+    # thrown 8 s before the fight: worn off by then, too early to count
+    late = score_utility(events[:1], [{"round": 1, "start_s": 18, "fight": 1}], {1: "attack"}, lo)[0]
+    assert late["score"] == -1 and "fight #1 came 8 s later: too early to help it" in late["reasons"]
     # never judged: defense, no loadout, or a smoke
     assert score_utility(events, [], {1: "defense"}, lo) == []
     assert score_utility(events, [], {1: "attack"}, None) == []

@@ -27,8 +27,9 @@ ends, -4 each if the player dies with it.
 
 Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
-             gadget destroyed, ...) and no fight within UTILITY_WINDOW s after.
-  utility    did they use pre-fight utility (entry/clear) in the 10 s before, if they had some?
+             gadget destroyed, ...) within PAYOFF_WINDOW s and no fight within the
+             utility window (5 s): thrown too early for the fight that followed counts as wasted.
+  utility    did they use pre-fight utility (entry/clear) in the 5 s before, if they had some?
   engagement was the fight a good one to take? A kill with no damage taken within 2 s either
              side is the best result there is (+3 per kill); dying without firing a shot in
              the 2 s before is the worst (-3). Both sides.
@@ -37,6 +38,7 @@ Utility on its own (attack):
 """
 from __future__ import annotations
 
+from .fights import UTILITY_WINDOW
 from .operators import Loadout, load as load_ops
 
 WEIGHTS = {
@@ -132,11 +134,17 @@ def score_utility(events: list[dict], fights: list[dict], sides: dict[int, str],
         when = f"{clock // 60}:{clock % 60:02d}" if clock is not None else "?"
         pops = [x["detail"] for x in events if x["round"] == rnd and t <= x["video_s"] <= t + PAYOFF_WINDOW
                 and x["event"] == "popup" and x["detail"] not in NO_PAYOFF_POPUPS]
-        fight = next((f for f in fights if f["round"] == rnd and t <= f["start_s"] <= t + PAYOFF_WINDOW), None)
+        fight = next((f for f in fights if f["round"] == rnd and t <= f["start_s"] <= t + UTILITY_WINDOW), None)
+        late = next((f for f in fights if f["round"] == rnd and t + UTILITY_WINDOW < f["start_s"] <= t + PAYOFF_WINDOW),
+                    None)
         if pops:
             pts, why = 0, f"{lo.gadget} at {when}: paid off ({', '.join(dict.fromkeys(pops))})"
         elif fight:
             pts, why = 0, f"{lo.gadget} at {when}: used before fight #{fight['fight']} (scored there)"
+        elif late:
+            pts, why = WEIGHTS["utility_wasted"], (f"{lo.gadget} at {when} wasted: fight #{late['fight']} came "
+                                                   f"{late['start_s'] - t:.0f} s later: too early to help it "
+                                                   f"(within {UTILITY_WINDOW:.0f} s counts)")
         else:
             pts, why = WEIGHTS["utility_wasted"], (f"{lo.gadget} at {when} wasted: no pop-up and no fight "
                                                    f"within {PAYOFF_WINDOW:.0f} s")

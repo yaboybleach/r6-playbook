@@ -106,14 +106,14 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   died, survived, destroyed drone/camera/gadget, no contact), and the context before it: drone
   time and drone rooms in the 15 s before, spots, cameras/drones destroyed (Destroyed pop-ups
   count as info, not as a fight), the player's own drone destroyed while watching it (red X on
-  its ring in the switcher: an enemy was right there), and utility used in the 10 s before.
+  its ring in the switcher: an enemy was right there), and utility used in the 5 s before.
 - **Scores** (`r6hud/score.py`): engagement, the heaviest check, on both sides: +3 per clean
   kill (no damage taken within 2 s either side), -3 for dying without firing in the 2 s before.
   Attack fights also get info +2/+1/-2 and utility +2/-1. Both sides: initiative +1/-1, outcome +1/0/-1 (kept small: decisions matter more than results). Every
   check is met, missed or n/a with a reason. No penalty for tools the player didn't have
   (loadout from `--operator`/`--loadouts`, gadget categories in `r6hud/data/operators.json`),
-  when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up and
-  no fight within 10 s is wasted (-1; needs the loadout). Prep intel: at the start of the
+  when holding a position, or with under 20 s left. A frag/stun/EMP thrown with no pop-up in 10 s and
+  no fight within 5 s is wasted (-1; needs the loadout). Prep intel: at the start of the
   action phase, +1 per enemy operator known on the roster and -1 per unknown one (-5..+5).
   Defense: +1 per attacker identified during the round (no penalty for unknowns: attackers
   can't be seen in prep), +1 per secondary gadget placed in prep or the first 15 s of the
