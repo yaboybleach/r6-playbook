@@ -338,6 +338,33 @@ def auto_loadouts(rows: list[dict]) -> tuple[dict, dict[int, list[str | None]]]:
     return {rnd: loadout(op, gadgets.get(rnd)) for rnd, op in own.items()}, team
 
 
+def round_enemies(rows: list[dict]) -> dict[int, list[str | None]]:
+    """Round -> the enemy team's operators by roster slot, from their icons (most common read
+    per slot over the round; None where never matched). Single reads can confuse similar icons
+    (Smoke read as Mute once), so it's a vote."""
+    from collections import Counter
+    votes: dict = {}
+    for r in rows:
+        ops = r.get("enemy_ops")
+        if not ops or not r.get("round") or r.get("phase") != "action":
+            continue
+        for i, s in enumerate(ops.split(",")[:5]):
+            if s:
+                votes.setdefault(r["round"], [Counter() for _ in range(5)])[i][s] += 1
+    out = {}
+    for rnd, slots in votes.items():
+        # a team can't have an operator twice: where two slots vote for the same one, the slot
+        # with more votes keeps it and the other falls back to its next choice
+        picks: list = [None] * 5
+        taken: dict = {}
+        order = sorted(((n, i, s) for i, c in enumerate(slots) for s, n in c.items()), reverse=True)
+        for n, i, s in order:
+            if picks[i] is None and s not in taken:
+                picks[i], taken[s] = s, i
+        out[rnd] = picks
+    return out
+
+
 def footage_sides(rows: list[dict]) -> dict[int, str]:
     """Round -> 'attack'/'defense' from the player's own operator, where one was read."""
     from .operators import load

@@ -100,3 +100,12 @@ def test_roster_icon_read_twice_keeps_the_stronger_slot():
     rows = [_row(10, 1, team="frost,frost,,,thorn"), _row(11, 1, team="frost,frost,,,thorn"),
             _row(12, 1, team=",frost,,,thorn")]
     assert round_operators(rows)[1] == [None, "frost", None, None, "thorn"]
+
+
+def test_round_enemies_vote_and_no_duplicates():
+    from r6hud.lineup import round_enemies
+    rows = [{"round": 2, "phase": "action", "enemy_ops": e} for e in
+            ["twitch,,finka,,", "twitch,,finka,,", "twitch,twitch,finka,,", "twitch,ash,,,", "mute,,smoke,,", ",,smoke,,"]]
+    got = round_enemies(rows)[2]
+    assert got[0] == "twitch" and got[1] == "ash"           # slot 2's twitch loses to slot 1's 4 votes
+    assert got[2] == "finka" and got.count("twitch") == 1

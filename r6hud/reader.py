@@ -25,6 +25,7 @@ class FrameReader:
         self.layout, self.use_ocr, self.hud_model = layout, use_ocr, hud_model
         self._callout_mask, self._callout_text = None, ""
         self._label_mask, self._label_text = None, ""
+        self._enemy_key, self._enemy_ops, self._frames = None, "", 0
         self._lineup = LineupReader()
         self._objective = ObjectiveReader()
         self.ocr_calls = 0
@@ -46,6 +47,19 @@ class FrameReader:
         self.ocr_calls += 1
         self._callout_text = "|".join(d.read_callout(frame, self.layout)) if m.mean() > 0.01 else ""
         return self._callout_text
+
+    def enemy_ops(self, frame, r) -> str:
+        """The enemy roster's operator icons ('slug,,slug,...'; '' where unknown or unmatched).
+        A read takes ~100 ms, so it's redone only when the enemy roster changes (an enemy
+        identified or killed) and every 10th frame; otherwise the last read is repeated."""
+        self._frames += 1
+        if r.get("clock_s") is None:
+            return ""
+        key = r.get("enemies")
+        if key != self._enemy_key or self._frames % 10 == 0:
+            self._enemy_key = key
+            self._enemy_ops = read_team(frame, self.layout, "enemy")
+        return self._enemy_ops
 
     def round_label(self, frame) -> str:
         """'ROUND 3', 'MATCH POINT'... under the clock. It changes a few times a match, so it's
@@ -132,6 +146,7 @@ class FrameReader:
             r["killfeed"] = killfeed_code(m["killfeed"])
         r.update(read_icons(frame, lay))   # secondary-gadget icons (template match, no OCR)
         r["team"] = read_team(frame, lay) if r.get("clock_s") is not None else ""   # own roster icons
+        r["enemy_ops"] = self.enemy_ops(frame, r)
         return r
 
 

@@ -100,7 +100,7 @@ def refine_fights(a, rows, layout, use_ocr, hud_model=None):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "team_roster", "versus", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
+RAW_STR = ("enemies", "team_roster", "versus", "enemy_ops", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
            "killfeed",
            "icon_upper", "icon_lower", "team")
 
@@ -191,7 +191,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
                           items=items, totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
-                          lineups=lineups, plays=plays)
+                          lineups=lineups, plays=plays, enemies=m.get("enemies"))
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -270,6 +270,20 @@ def cmd_analyze(a):
             n = fill_column(a.video, todo, "versus",
                             lambda f: d.read_versus(f) if d.versus_present(f) else "")
             print(f'"N VS M" banner checked on {n} frames: {sum(bool(r.get("versus")) for r in todo)} read')
+        if rows and rows[0].get("enemy_ops") is None:       # scans from before enemy operator icons
+            from .roster_icons import read_team as _read_team
+            todo = [r for i, r in enumerate(rows) if r.get("clock_s") is not None
+                    and (i % 10 == 0 or r.get("enemies") != rows[i - 1].get("enemies"))]
+            for r in rows:
+                r["enemy_ops"] = ""
+            n = fill_column(a.video, todo, "enemy_ops", lambda f: _read_team(f, layout, "enemy"))
+            last, read_ids = "", {id(r) for r in todo}       # carry each read forward, like the reader
+            for r in rows:
+                if id(r) in read_ids:
+                    last = r["enemy_ops"]
+                elif r.get("clock_s") is not None:
+                    r["enemy_ops"] = last
+            print(f"enemy operator icons read on {n} frames")
         if rows and rows[0].get("team_roster") is None:     # scans from before the team roster
             n = fill_column(a.video, rows, "team_roster", lambda f: d.read_roster(f, layout, "own"))
             print(f"own team roster read on {n} frames")

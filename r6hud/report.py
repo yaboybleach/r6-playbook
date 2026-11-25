@@ -240,6 +240,13 @@ def _lo_txt(lo) -> str:
     return f"{lo.name} ({lo.gadget})" if lo.gadget else lo.name
 
 
+def _names_txt(slugs) -> str:
+    """['twitch', None, 'finka'] -> 'Twitch, ?, Finka'."""
+    from .operators import load
+    d = load()
+    return ", ".join((d["attackers"].get(s) or d["defenders"].get(s) or {}).get("name", s) if s else "?" for s in slugs)
+
+
 def _team_txt(team) -> str:
     """Lineup slugs -> 'Thunderbird, Vigil, ?, Caveira, Goyo (you)'."""
     from .operators import load
@@ -250,7 +257,7 @@ def _team_txt(team) -> str:
 
 
 def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None,
-                 lineups=None, plays=None) -> str:
+                 lineups=None, plays=None, enemies=None) -> str:
     action_start = {}
     for r in rows:
         if r.get("phase") == "action":
@@ -325,6 +332,10 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
         team = (lineups or {}).get(rnd)
         if team:
             h.append(f'<div class="dim" style="font-size:13px;margin:-4px 0 8px">Team: {_e(_team_txt(team))}</div>')
+        foes = (enemies or {}).get(rnd)
+        if foes and any(foes):
+            h.append(f'<div class="dim" style="font-size:13px;margin:-4px 0 8px">Enemies seen: '
+                     f'{_e(_names_txt(foes))}</div>')
         h.append(_timeline(rnd, rows, events, fights))
         h.append('<table><tr><th>Clock</th><th>What</th><th class="num">Points</th></tr>')
         for e in (e for e in entries if e["round"] == rnd):

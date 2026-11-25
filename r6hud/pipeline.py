@@ -7,7 +7,7 @@ from .audio import callout_events
 from .callouts import resolve_rows, round_sites
 from .events import build
 from .fights import find_fights
-from .lineup import auto_loadouts, footage_sides
+from .lineup import auto_loadouts, footage_sides, round_enemies
 from .plays import build_plays
 from .score import (round_totals, score_callouts, score_defense, score_holds, score_roster, score_site_found,
                     score_utility)
@@ -52,6 +52,9 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
              + score_callouts(events, fights))
     items = sorted(intel + utility, key=lambda u: u["video_s"])
     totals = round_totals(fights, rounds, items)
-    return {"map_name": map_name, "rows": rows, "events": events, "fights": fights, "plays": plays,
+    enemies = round_enemies(rows)
+    for rnd, ops in sorted(enemies.items()):
+        log(f"R{rnd} enemies: " + ", ".join(o or "?" for o in ops))
+    return {"map_name": map_name, "rows": rows, "events": events, "fights": fights, "plays": plays, "enemies": enemies,
             "items": items, "rounds": rounds, "totals": totals, "loadouts": loadouts, "lineups": lineups,
             "sites": sites}
