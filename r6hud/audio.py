@@ -22,8 +22,8 @@ says there's something there, but not who or exactly where. A phrase with a ping
 is a ping-only call (scored 0). A phrase that starts with "I"/"we" and names no operator is
 the speaker talking about themselves ("I'm holding Bar"), not a callout.
 
-An export with a single (mixed) audio track gives source "mix": calls are listed, but whose
-they are is unknown, so they aren't scored. Kept per phrase: its parts, and its words only for the player's own mic. Teammates' words are
+An export with a single (mixed) audio track gives source "mix": whose voice it is can't be told,
+and its calls are scored by their parts like the player's own. Kept per phrase: its parts, and its words only for the player's own mic. Teammates' words are
 never stored (personal data). Announcer lines: site_found ("your drone has located a bomb":
 site_found_own), last_standing.
 

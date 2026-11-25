@@ -18,7 +18,7 @@ CHECK_NAMES = {
     "info": "Info before entering", "utility": "Utility before fights", "engagement": "Engagement",
     "initiative": "Shot first", "outcome": "Fight result", "intel_after": "Intel after fights",
     "health": "Pushing while hurt", "site found": "Site found by your drone",
-    "callout": "Callouts", "team callout": "Team callouts (useful)", "prep intel": "Prep intel (attack)",
+    "callout": "Callouts", "prep intel": "Prep intel (attack)",
     "intel": "Attackers identified", "setup": "Setup (prep)", "unique": "Unique gadget",
     "unused": "Unused gadgets", "wasted": "Wasted utility", "stale hold": "Holding too long",
 }
