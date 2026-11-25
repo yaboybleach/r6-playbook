@@ -36,3 +36,22 @@ def test_recording_starting_mid_action():
     rows = rows_from([(0, None), (1, 101), (2, 100), (3, 99)])
     segment(rows)
     assert [(r["round"], r["phase"]) for r in rows] == [(None, None), (1, "action"), (1, "action"), (1, "action")]
+
+
+def test_rounds_take_the_games_numbers_when_started_mid_match():
+    from r6hud.rounds import segment
+    rows = []
+    t = 0.0
+    for label in ("ROUND 4", "MATCH POINT", "ROUND 6"):
+        for c in list(range(45, 30, -1)) + list(range(180, 160, -1)):       # prep, then action
+            rows.append({"video_s": t, "clock_s": c, "round_label": label})
+            t += 1
+        t += 20                                                                # scoreboard gap
+    segment(rows)
+    assert sorted({r["round"] for r in rows}) == [4, 5, 6]
+    # labels that disagree on the offset: keep our own numbers
+    rows[-1]["round_label"] = "ROUND 9"
+    for r in rows[-35:]:
+        r["round_label"] = "ROUND 9"
+    segment(rows)
+    assert sorted({r["round"] for r in rows}) == [1, 2, 3]

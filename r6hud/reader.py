@@ -22,6 +22,7 @@ class FrameReader:
     def __init__(self, layout: Layout, use_ocr: bool = True):
         self.layout, self.use_ocr = layout, use_ocr
         self._callout_mask, self._callout_text = None, ""
+        self._label_mask, self._label_text = None, ""
         self._lineup = LineupReader()
         self._objective = ObjectiveReader()
         self.ocr_calls = 0
@@ -43,6 +44,20 @@ class FrameReader:
         self.ocr_calls += 1
         self._callout_text = "|".join(d.read_callout(frame, self.layout)) if m.mean() > 0.01 else ""
         return self._callout_text
+
+    def round_label(self, frame) -> str:
+        """'ROUND 3', 'MATCH POINT'... under the clock. It changes a few times a match, so it's
+        re-read only when its white text pixels change."""
+        m = _white(self._roi(frame, "round_label"))
+        prev = self._label_mask
+        if prev is not None and prev.shape == m.shape:
+            union = (m | prev).sum()
+            if union == 0 or (m & prev).sum() / union >= 0.85:
+                return self._label_text
+        self._label_mask = m
+        self.ocr_calls += 1
+        self._label_text = d.read_round_label(frame, self.layout) if m.mean() > 0.01 else ""
+        return self._label_text
 
     def death(self, frame) -> str:
         if _white(self._roi(frame, "death")).mean() < 0.03:
@@ -76,6 +91,7 @@ class FrameReader:
                      health=d.read_health(frame, lay),
                      **self.ammo(frame))
         if self.use_ocr:
+            r["round_label"] = self.round_label(frame) if r.get("clock_s") is not None else ""
             r.update(callout_raw=self.callout(frame), death=self.death(frame),
                      popups="|".join(self.popups(frame)))
             # operator select has no round clock; it names the map

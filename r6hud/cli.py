@@ -89,7 +89,7 @@ def refine_fights(a, rows, layout, use_ocr):
 
 
 RAW_INT = ("drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2")
-RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective",
+RAW_STR = ("enemies", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label",
            "icon_upper", "icon_lower", "team")
 
 

@@ -21,6 +21,28 @@ def _agrees(a: tuple[float, int], b: tuple[float, int]) -> bool:
     return abs((ca - (tb - ta)) - cb) <= SLACK
 
 
+def game_round_numbers(rows: list[dict]) -> dict[int, int]:
+    """Our round numbers -> the game's, from the "ROUND N" label under the clock. A recording
+    or live session started mid-match counts its first round as 1; the label says which it
+    really is. Used only when every labelled round agrees on the same offset (rounds showing
+    "MATCH POINT" have no number and follow their neighbours). {} when there's nothing to go
+    on or the labels disagree."""
+    import re
+    from collections import Counter
+    seen: dict[int, Counter] = {}
+    for r in rows:
+        m = re.fullmatch(r"ROUND (\d{1,2})", r.get("round_label") or "")
+        if m and r.get("round"):
+            seen.setdefault(r["round"], Counter())[int(m.group(1))] += 1
+    offsets = {n - rnd for rnd, c in seen.items() for n, k in c.items() if k == max(c.values())}
+    if len(offsets) != 1:
+        return {}
+    off = offsets.pop()
+    if off == 0:
+        return {}
+    return {rnd: rnd + off for rnd in {r["round"] for r in rows if r.get("round")}}
+
+
 def segment(rows: list[dict]) -> None:
     """Adds 'round' (1, 2, ...) and 'phase' ('prep'/'action', or None before the first clock)."""
     clocks = [(i, r["video_s"], r["clock_s"]) for i, r in enumerate(rows) if r.get("clock_s") is not None]
@@ -52,3 +74,7 @@ def segment(rows: list[dict]) -> None:
     for i, r in enumerate(rows):
         cur = starts.get(i, cur)
         r["round"], r["phase"] = cur
+    renumber = game_round_numbers(rows)     # started mid-match: use the game's own numbers
+    for r in rows:
+        if r["round"] in renumber:
+            r["round"] = renumber[r["round"]]
