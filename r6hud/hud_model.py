@@ -38,6 +38,9 @@ class HudModel:
             except ImportError:
                 device = "cpu"
         self.device, self.imgsz = device, imgsz
+        # the first run on the GPU takes seconds (CUDA start-up): do it now, not on a real frame
+        import numpy as np
+        self.detect(np.zeros((720, 1280, 3), np.uint8))
 
     def detect(self, frame) -> list[tuple[str, float, tuple[int, int, int, int]]]:
         """[(class, confidence, (x0, y0, x1, y1))] in frame pixels."""

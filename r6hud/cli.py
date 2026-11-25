@@ -247,6 +247,17 @@ def cmd_analyze(a):
                 r["team"] = None
             n = fill_column(a.video, rows, "team", lambda f: read_team(f, layout))
             print(f"own-team roster icons read on {n} frames")
+        meta_path = Path(a.prefix + "_meta.json")
+        meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        if not meta.get("health_red_read"):     # scans from before red health digits were read
+            todo = [r for r in rows if r.get("health") is None and r.get("clock_s") is not None]
+            for r in todo:
+                r["health"] = None
+            n = fill_column(a.video, todo, "health", lambda f: d.read_health(f, layout))
+            got = sum(r.get("health") is not None for r in todo)
+            print(f"health re-read on {n} in-game frames without it: {got} read (red after damage)")
+            meta["health_red_read"] = True
+            meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
         if rows and rows[0].get("team_roster") is None:     # scans from before the team roster
             n = fill_column(a.video, rows, "team_roster", lambda f: d.read_roster(f, layout, "own"))
             print(f"own team roster read on {n} frames")

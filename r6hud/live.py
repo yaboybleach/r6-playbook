@@ -28,6 +28,8 @@ import cv2
 import numpy as np
 
 ANALYZE_S = 5.0          # re-analyse the match this often
+FIGHT_FPS = 4.0          # read this often while a fight is on (timing: who shot first, clean kills)
+FIGHT_HOLD_S = 6.0       # ... for this long after the last shot, hit or kill pop-up
 CALIB_FRAMES = 12        # frames looked at to recognise the HUD layout (a sliding window)
 LAST_LAYOUT = Path("out/live/layout.txt")   # the layout found last time: tried first next time
 SAVE_S = 60.0            # write the frames so far this often (a crash loses at most this much)
@@ -45,6 +47,7 @@ class ScreenSource:
     def __init__(self, fps: float = 2.0, region: tuple[int, int, int, int] | None = None):
         from PIL import ImageGrab       # noqa: F401  (fails early if Pillow is missing)
         self.fps = fps
+        self.boost_until = -1.0         # (seconds since start) read at FIGHT_FPS until then
         self.bbox = (region[0], region[1], region[0] + region[2], region[1] + region[3]) if region else None
         self.label = "screen" + (f" {region}" if region else "")
 
@@ -53,18 +56,21 @@ class ScreenSource:
         img = ImageGrab.grab(bbox=self.bbox)
         return cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
 
+    def boost(self, t: float, hold: float = FIGHT_HOLD_S) -> None:
+        """A fight is on at t (seconds since start): read at FIGHT_FPS for `hold` s."""
+        self.boost_until = max(self.boost_until, t + hold)
+
     def __iter__(self):
         t0 = time.monotonic()
-        n = 0
+        due = t0
         while True:
-            due = t0 + n / self.fps
             now = time.monotonic()
             if now < due:
                 time.sleep(due - now)
-            else:
-                n = int((now - t0) * self.fps)      # behind: skip to now
-            yield round(time.monotonic() - t0, 2), self.grab()
-            n += 1
+            t = round(time.monotonic() - t0, 2)
+            yield t, self.grab()
+            rate = max(self.fps, FIGHT_FPS) if t < self.boost_until else self.fps
+            due = max(due + 1 / rate, time.monotonic() - 0.5 / rate)   # behind: drop frames, don't pile up
 
 
 class ReplaySource:
@@ -81,23 +87,25 @@ class ReplaySource:
         self.length = cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.video_fps
         cap.release()
         self.label = f"replay of {Path(path).name}" + (f" at {speed:g}x" if speed != 1 else "")
+        self.boost_until = -1.0         # (video seconds) read at FIGHT_FPS until then
+
+    def boost(self, t: float, hold: float = FIGHT_HOLD_S) -> None:
+        self.boost_until = max(self.boost_until, t + hold)
 
     def __iter__(self):
         cap = cv2.VideoCapture(self.path)
         pos = int(self.start * self.video_fps)
         cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
         t0 = time.monotonic()
-        n = 0
         end = min(self.length, self.start + self.duration) if self.duration else self.length
+        due_video = self.start
         try:
             while True:
-                due_video = self.start + n / self.fps
                 wall_video = self.start + (time.monotonic() - t0) * self.speed
                 if wall_video < due_video:
                     time.sleep((due_video - wall_video) / self.speed)
                 else:
-                    n = int((wall_video - self.start) * self.fps)
-                    due_video = self.start + n / self.fps
+                    due_video = wall_video          # behind: drop frames, catch up to now
                 if due_video >= end:
                     return
                 want = int(due_video * self.video_fps)
@@ -111,7 +119,8 @@ class ReplaySource:
                 if not ok:
                     return
                 yield round(due_video, 2), frame
-                n += 1
+                rate = max(self.fps, FIGHT_FPS) if due_video < self.boost_until else self.fps
+                due_video += 1 / rate
         finally:
             cap.release()
 
@@ -123,6 +132,20 @@ def _last_layout():
     except OSError:
         return None
     return load_layout(name) if name in available_layouts() else None
+
+
+def fight_signal(prev: dict | None, row: dict) -> bool:
+    """A shot (a magazine count dropped), a hit (health dropped) or a kill pop-up between two
+    frames: the moments worth reading faster."""
+    if "Kill" in (row.get("popups") or ""):
+        return True
+    if prev is None:
+        return False
+    for k in ("ammo_1", "ammo_2", "health"):
+        a, b = prev.get(k), row.get(k)
+        if a is not None and b is not None and b < a:
+            return True
+    return False
 
 
 # ---- the session ------------------------------------------------------------------------------
@@ -148,7 +171,11 @@ class LiveSession:
     # reading -----------------------------------------------------------------------------------
     def run(self):
         """Read frames until the source ends or stop() is set; then write the report."""
-        from .reader import FrameReader
+        from .reader import FrameReader, load_hud_model
+        # load the HUD model before capturing: loading takes seconds, and frames would be lost
+        self._model = load_hud_model(self.log) if self.use_hud_model else None
+        if self._model is not None:
+            self.log("HUD model: pop-ups and kill feed read by the trained detector")
         threading.Thread(target=self._analyse_loop, daemon=True).start()
         reader, calib, last_save = None, [], time.time()
         try:
@@ -163,7 +190,10 @@ class LiveSession:
                 row = {"video_s": t, **reader.read(frame)}
                 self.read_s = (self.read_s + [time.perf_counter() - a])[-20:]
                 with self.lock:
+                    prev = self.rows[-1] if self.rows else None
                     self.rows.append(row)
+                if fight_signal(prev, row) and hasattr(self.source, "boost"):
+                    self.source.boost(t)
                 if time.time() - last_save > SAVE_S:
                     self._save_frames()
                     last_save = time.time()
@@ -209,11 +239,7 @@ class LiveSession:
             except OSError:
                 pass
             self._set_status("live")
-        from .reader import load_hud_model
-        model = load_hud_model(self.log) if self.use_hud_model else None
-        if model is not None:
-            self.log("HUD model: pop-ups and kill feed read by the trained detector")
-        return FrameReader(self.layout, self.use_ocr, model)
+        return FrameReader(self.layout, self.use_ocr, getattr(self, "_model", None))
 
     def _set_status(self, phase):
         with self.lock:

@@ -56,3 +56,14 @@ def test_menus_before_the_hud_dont_stop_the_session(tmp_path, monkeypatch):
     session.run()
     assert session.layout is None and "error" not in session.state
     assert session.state["status"]["phase"] in ("waiting for the in-game HUD", "finished")
+
+
+def test_fights_are_read_faster():
+    from r6hud.live import ScreenSource, fight_signal
+    assert fight_signal({"ammo_1": 30, "health": 100}, {"ammo_1": 27, "health": 100})
+    assert fight_signal({"health": 100}, {"health": 60})
+    assert fight_signal(None, {"popups": "Kill"})
+    assert not fight_signal({"ammo_1": 27}, {"ammo_1": 30})          # a reload isn't a fight
+    s = ScreenSource(2.0)
+    s.boost(10.0)
+    assert s.boost_until == 16.0
