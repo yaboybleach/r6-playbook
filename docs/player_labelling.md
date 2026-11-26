@@ -35,7 +35,7 @@ The HUD is left as it is, because the model will see real frames. The Bank match
      - **body:** downed or dead.
    - **No players in view:** just Submit. Empty frames teach the model too, so don't skip them.
    - **Smoke, flash, heavy blur, or can't tell:** tick **skip**.
-   - **Don't box:** your own gun or hands, drones, gadgets, or players seen only through a camera or drone feed.
+   - **Don't box:** your own gun or hands, drones, or gadgets. Players on a drone or camera feed *do* get boxed. Batch 1 is on-foot frames, so few will show up; feed frames get a batch of their own later.
    - **One-click boxes:** turn on **Auto-Annotation**, pick a label under the second row of labels, then click the player. A box comes back in about 2 s. If it only took part of the player, drag the edges, or draw the box yourself with the first row.
    - **Speed:** about 10–20 s a frame. Many fight frames have nobody in view.
 
