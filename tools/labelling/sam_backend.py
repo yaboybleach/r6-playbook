@@ -6,7 +6,8 @@ on the GPU and answers with a polygon (docs/scene_labelling.md).
 In Label Studio: Settings > Model > Connect Model, URL http://localhost:9090, and turn on
 "Interactive preannotations". In the labelling screen, turn on Auto-Annotation, pick a label
 under "click" (or "box"), and click the object. Alt+click adds a negative point (not this part).
-The outline comes back as a normal polygon of that label, which you can then edit.
+The outline comes back as a normal polygon of that label, which you can then edit. In the
+player project (player_label_config.xml, click tool "pclick") the answer is a box instead.
 
 Everything stays on this PC: it listens on localhost only and reads frames from the project
 folder (the same paths Label Studio serves with local files). The weights (sam2.1_b.pt,
@@ -79,11 +80,15 @@ def mask_to_polygons(mask: np.ndarray) -> list[list[list[float]]]:
     return out
 
 
+BOX_PROMPTS = ("pclick",)   # click tools whose answer is a box (players), not an outline (scene)
+
+
 def prompts(context: dict):
-    """(label, points [[x, y]], point labels [1/0], box or None, from_name) from the clicks."""
-    pts, lab, box, label = [], [], None, None
+    """(label, points [[x, y]], point labels [1/0], box or None, want a box?) from the clicks."""
+    pts, lab, box, label, as_box = [], [], None, None, False
     for r in context.get("result", []):
         v = r.get("value", {})
+        as_box = as_box or r.get("from_name") in BOX_PROMPTS
         W, H = r.get("original_width"), r.get("original_height")
         if r.get("type") == "keypointlabels":
             pts.append([v["x"] * W / 100, v["y"] * H / 100])
@@ -92,11 +97,11 @@ def prompts(context: dict):
         elif r.get("type") == "rectanglelabels":
             box = [v["x"] * W / 100, v["y"] * H / 100, (v["x"] + v["width"]) * W / 100, (v["y"] + v["height"]) * H / 100]
             label = (v.get("rectanglelabels") or [label])[0]
-    return label, pts, lab, box
+    return label, pts, lab, box, as_box
 
 
 def predict(task: dict, context: dict) -> dict:
-    label, pts, lab, box = prompts(context or {})
+    label, pts, lab, box, as_box = prompts(context or {})
     if not label or (not pts and box is None):
         return {"result": [], "score": 0}
     img = load(image_path(task["data"]["image"]))
@@ -116,6 +121,17 @@ def predict(task: dict, context: dict) -> dict:
     mask = res.masks.data[0].cpu().numpy() > 0.5
     if mask.shape != small.shape[:2]:
         mask = cv2.resize(mask.astype(np.uint8), small.shape[1::-1], interpolation=cv2.INTER_NEAREST) > 0
+    if as_box:                              # players: the mask's bounding box
+        ys, xs = np.nonzero(mask)
+        if not len(xs):
+            return {"result": [], "score": 0}
+        H, W = mask.shape
+        x0, x1, y0, y1 = xs.min() / W * 100, (xs.max() + 1) / W * 100, ys.min() / H * 100, (ys.max() + 1) / H * 100
+        return {"result": [{"from_name": "label", "to_name": "image", "type": "rectanglelabels",
+                            "original_width": w, "original_height": h, "image_rotation": 0,
+                            "value": {"x": round(x0, 3), "y": round(y0, 3), "width": round(x1 - x0, 3),
+                                      "height": round(y1 - y0, 3), "rotation": 0, "rectanglelabels": [label]}}],
+                "score": 1.0, "model_version": MODEL_NAME}
     result = [{"from_name": "label", "to_name": "image", "type": "polygonlabels",
                "original_width": w, "original_height": h, "image_rotation": 0,
                "value": {"points": poly, "polygonlabels": [label], "closed": True}}

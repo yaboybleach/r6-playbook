@@ -1,0 +1,22 @@
+<!-- Label Studio labelling interface for player detection (docs/player_labelling.md).
+     A box per player in view. SAM-assisted: with Auto-Annotation on, pick a label under "click"
+     and click the player: the box comes back (tools/labelling/sam_backend.py, tool "pclick").
+     Recordings only: player detection never runs live (r6hud/guard.py). -->
+<View>
+  <Header value="Box every player in view: enemy, teammate, or a downed/dead body. No players? Just submit."/>
+  <Image name="image" value="$image" zoom="true" zoomControl="true"/>
+  <RectangleLabels name="label" toName="image" strokeWidth="2" opacity="0.25">
+    <Label value="enemy" background="#e74c3c" hint="An enemy, whole or any visible part (a head over cover counts)"/>
+    <Label value="teammate" background="#3498db" hint="A teammate (name tag, blue outline)"/>
+    <Label value="body" background="#7f8c8d" hint="A downed or dead player, either team"/>
+  </RectangleLabels>
+  <KeyPointLabels name="pclick" toName="image" smart="true" smartOnly="true">
+    <Label value="enemy" background="#e74c3c"/>
+    <Label value="teammate" background="#3498db"/>
+    <Label value="body" background="#7f8c8d"/>
+  </KeyPointLabels>
+  <Choices name="frame" toName="image" choice="single" showInline="true">
+    <Choice value="skip" hint="Smoke, flash, blur, or can't tell: leave this frame out"/>
+  </Choices>
+  <Text name="why" value="picked for: $why ($map, $recording at $video_s s)"/>
+</View>

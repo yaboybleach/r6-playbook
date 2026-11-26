@@ -92,7 +92,10 @@ All 11 review clips score in the same direction as your verdicts
     8-4-41 had two enemies leave).
 - **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
   ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
-- **Player detection** (recordings only): not started. Needs labelled data too.
+- **Player detection** (recordings only, blocked live by r6hud/guard.py): 1,891 frames sampled
+  from fights, kills and spots. Batch 1 (260 frames, 60 of them from the held-out Bank match) is
+  ready to box in Label Studio, with one-click SAM boxes (docs/player_labelling.md). After it, a first
+  model drafts the rest.
 - **Live:** voice callouts aren't live yet. Motion is: holding too long works live, from a second
   frame 0.1 s later.
 - **Depth baseline 2 (93 fights):** "died after looking at nearer things" held up on new
