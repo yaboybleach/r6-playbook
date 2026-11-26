@@ -63,7 +63,7 @@ All 11 review clips score in the same direction as your verdicts
 
 ## Verified
 
-- **Team counts:** your team's roster matched the game's banner 12 of 12 times.
+- **Team and enemy counts:** against 41 clearly read "N VS M" banners on 9 matches, both rosters were right 40 of 41 times (each checked 1 s after the banner, without using that banner). Before the health-bar fix, your team was right 33 of 41.
 - **HUD model v2:** mAP50 0.976 on a video it never saw. It agrees with the readers 94–100%,
   and where they differ on pop-ups the model is usually the one that's right.
 - **Health:** reading red digits recovered 412 readings, and damage events went from 23 to 56.

@@ -354,9 +354,17 @@ def slot_dead_score(slot) -> float:
     bg = np.median(v, axis=1, keepdims=True)
     c0, c1 = int(strip.shape[1] * 0.25), int(strip.shape[1] * 0.75)
     s, v = s[:, c0:c1], v[:, c0:c1]
-    return float(((s > 60) & (v > bg + 50) & (v > 120)).mean())
+    mark = (s > 60) & (v > bg + 50) & (v > 120)
+    # The X is tall (it fills >= 50% of the strip's height); the health bar under a live
+    # player's icon can be coloured too (blue, like your team's X) but is a thin line (~15%).
+    # It scored just over the threshold and marked live teammates dead (2026-11-21 5-20-48 R2).
+    rows = np.nonzero(mark.any(axis=1))[0]
+    if len(rows) == 0 or (rows[-1] - rows[0] + 1) / mark.shape[0] < DEAD_MIN_HEIGHT:
+        return 0.0
+    return float(mark.mean())
 
 
+DEAD_MIN_HEIGHT = 0.4
 DEAD_THRESHOLD = 0.06
 UNKNOWN_THRESHOLD = 0.62   # '?' scores >= 0.72, other icons <= 0.50 on the samples
 
