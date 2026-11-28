@@ -418,8 +418,10 @@ def test_every_mic_phrase_is_kept_whole():
     assert got[0]["video_s"] == 10.0 and got[0]["end_s"] == 11.1 and got[1]["words"] == 3
 
 
-def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, tmp_path):
+def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, tmp_path, monkeypatch):
+    from r6hud import dissect
     from tests.test_replays import make_match
+    monkeypatch.setattr(dissect, "available", lambda: False)                # synthetic headers: no decoder
     srv, port = server
     src = tmp_path / "MatchReplay"
     make_match(src / "Match-2026-11-27_20-02-00-1", [(0, 0), (1, 0), (2, 0), (3, 0)], world=446546313105,
@@ -538,3 +540,30 @@ def test_tip_examples_link_to_their_match(tmp_path, monkeypatch):
     con.close()
     got = svc.tips_summary(db)["tips"][0]["bad"]
     assert got == [{"text": "Bank 2026-11-27 R1 0:00", "id": 1, "t": 12.5}]
+
+
+def test_match_page_round_intel_places_events_and_checks_recorded_rounds(tmp_path):
+    import csv as _csv
+    from tests.test_dissect import fb, raw_round
+    from r6hud import dissect
+    pre = str(tmp_path / "m")
+    with open(pre + "_frames.csv", "w", newline="") as f:
+        w = _csv.DictWriter(f, ["video_s", "round", "phase", "clock_s"])
+        w.writeheader()
+        for v, c in [(100, 180), (130, 150), (160, 120)]:
+            w.writerow({"video_s": v, "round": 2, "phase": "action", "clock_s": c})
+    with open(pre + "_fights.csv", "w", newline="") as f:
+        w = _csv.DictWriter(f, ["round", "kills", "outcome"])
+        w.writeheader()
+        w.writerow({"round": 2, "kills": 1, "outcome": "won"})
+    with open(pre + "_rounds.csv", "w", newline="") as f:
+        w = _csv.DictWriter(f, ["round", "side"])
+        w.writeheader()
+        w.writerow({"round": 2, "side": "defense"})
+    intel = dissect.match_intel({"rounds": [raw_round(0, [fb("Kill", "me", "bad1", t=170)]),
+                                            raw_round(1, [fb("Kill", "me", "bad2", t=140)])], "stats": []})
+    got = svc._intel({"intel": intel}, pre)
+    assert [r["round"] for r in got["intel"]] == [1, 2]
+    assert got["intel"][1]["events"][0]["video_s"] == 140.0 and got["intel"][0]["events"][0]["video_s"] is None
+    assert [c["round"] for c in got["checks"]] == [2] and got["checks"][0]["ok"]   # round 1 wasn't recorded
+    assert svc._intel({"intel": None}, pre) == {"intel": [], "team_stats": [], "checks": []}

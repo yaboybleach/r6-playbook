@@ -26,6 +26,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from . import dissect
+
 STORE = Path(__file__).resolve().parents[1] / "out" / "replays"
 IDLE_S = 10 * 60                 # a match folder untouched this long has finished
 HEADER_BYTES = 400_000           # the header is a few KB at the start of each file
@@ -260,7 +262,8 @@ def import_all(folder: Path | None, game_running: bool, store: Path = STORE, log
             files = {f.name: f.stat().st_mtime for f in m.glob("*.rec")}
             if not files or not finished(m, game_running):
                 continue
-            if dest.exists() and json.loads(dest.read_text(encoding="utf-8")).get("files") == files:
+            old = json.loads(dest.read_text(encoding="utf-8")) if dest.exists() else None
+            if old is not None and old.get("files") == files and ("intel" in old or not dissect.available()):
                 continue
             got = read_match(m, learned)
         except (OSError, ValueError) as e:
@@ -268,9 +271,22 @@ def import_all(folder: Path | None, game_running: bool, store: Path = STORE, log
             continue
         if got is None:
             continue
+        got["intel"] = decode_intel(m, log)
         dest.write_text(json.dumps(got, indent=1), encoding="utf-8")
         out.append(got)
     return out
+
+
+def decode_intel(folder: Path, log=print) -> dict | None:
+    """Round intel (r6hud.dissect) for a finished match; None when the decoder isn't built or
+    can't read it (kept as None, so it isn't tried again until the folder changes)."""
+    if not dissect.available():
+        return None
+    raw = dissect.decode(folder)
+    intel = dissect.match_intel(raw) if raw else None
+    if intel is None:
+        log(f"replay {folder.name}: the round intel couldn't be decoded")
+    return intel
 
 
 def stored(store: Path = STORE) -> list[dict]:

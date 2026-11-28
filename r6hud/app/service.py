@@ -530,7 +530,8 @@ class Service:
                            "reasons": r.get("reasons")} for r in _csv(prefix + "_items.csv")],
                 "video": bool(m["video"] and Path(m["video"]).exists()),
                 "report": Path(prefix + "_report.html").exists(),
-                "limited": False, "result": _result(rep), "replay": _replay_rounds(rep)}
+                "limited": False, "result": _result(rep), "replay": _replay_rounds(rep),
+                **_intel(rep, prefix)}
 
     def match_file(self, match_id: int, kind: str) -> Path | None:
         """The match's report or video, only for matches in the history."""
@@ -598,7 +599,8 @@ class Service:
 
     def _links(self, rows: list[dict]) -> tuple[dict, list[dict]]:
         """({scanned match id: its replay}, replays with no recording). A replay belongs to the
-        recording it started in (from 2 min before the recording to its end); a recording split
+        recording it started in (from 2 min before the recording, 10 min on the same map, to its
+        end); a recording split
         into matches (_m1, _m2) takes the replay of the same map. Teaches the replay store map ids
         it doesn't know from the scan's map."""
         from .. import replays
@@ -616,8 +618,10 @@ class Service:
                 if r["key"] in taken:
                     continue
                 dt = (datetime.fromisoformat(r["started"]) - start).total_seconds()
-                if -120 <= dt <= dur:
-                    same = bool(r.get("map")) and map_title(r["map"]) == map_title(m.get("map"))
+                same = bool(r.get("map")) and map_title(r["map"]) == map_title(m.get("map"))
+                # a recording that started late (the match before it ran on) still has its replay:
+                # on the same map, the replay may start up to 10 min before the recording
+                if (-600 if same else -120) <= dt <= dur:
                     cands.append((not same, abs(dt), r))
             if cands:
                 _, _, r = min(cands, key=lambda c: (c[0], c[1]))
@@ -641,7 +645,7 @@ class Service:
         if r is None:
             return None
         row = _replay_row(r)
-        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r),
+        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **_intel(r, None),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
                 "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None}
                            for x in r["rounds"]]}
@@ -788,6 +792,28 @@ def _replay_rounds(r: dict | None) -> list[dict]:
     return [{"round": x["round"], "won": x["won"], "side": x["side"], "my_operator": x["my_operator"],
              "score_after": x["score_after"], "team_operators": x["team_operators"],
              "enemy_operators": x["enemy_operators"]} for x in r["rounds"]]
+
+
+def _intel(r: dict | None, prefix: str | None) -> dict:
+    """The replay's round intel for a match page. With a scan (prefix): each event's time in the
+    recording, and the scan's kills and deaths checked against the replay's, round by round."""
+    from .. import dissect
+    intel = (r or {}).get("intel")
+    if not intel:
+        return {"intel": [], "team_stats": [], "checks": []}
+    rounds = [dict(x, events=[dict(e) for e in x["events"]]) for x in intel["rounds"]]
+    checks = []
+    if prefix:
+        rows = _csv(prefix + "_frames.csv")
+        by_round: dict = {}
+        for row in rows:
+            by_round.setdefault(str(row.get("round") or ""), []).append(row)
+        for x in rounds:
+            for e, v in zip(x["events"], dissect.place(x["events"], by_round.get(str(x["round"]), []))):
+                e["video_s"] = v
+        checks = dissect.check(intel["rounds"], _csv(prefix + "_fights.csv"),
+                               scanned=[r.get("round") for r in _csv(prefix + "_rounds.csv")])
+    return {"intel": rounds, "team_stats": intel.get("team_stats") or [], "checks": checks}
 
 
 def _replay_row(r: dict) -> dict:

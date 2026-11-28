@@ -137,6 +137,14 @@ button.chip{font:inherit;font-size:12.5px;cursor:pointer}button.chip:hover{borde
 video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;display:block}
 .dhead{display:flex;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap}
 .dhead .big{font-size:30px;font-weight:750;display:flex;align-items:center;gap:12px}
+.intel{display:grid;gap:10px}
+.iround{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.iround .hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ev{display:flex;gap:12px;padding:3px 6px;border-radius:6px;font-size:14px}
+.ev.click{cursor:pointer}.ev.click:hover{background:var(--line)}.ev.me{font-weight:650}
+.ev .ck{color:var(--mut);min-width:40px;font-variant-numeric:tabular-nums}
+.ev .us,.iround .us{color:var(--pos)}.ev .them,.iround .them{color:var(--neg)}
+.chk-bad{color:var(--acc);margin-top:4px}
 .drounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .drounds .rnd{padding:10px 12px}.drounds .rnd .v{font-size:22px;margin:6px 0 0}
 iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
@@ -232,6 +240,10 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <div class="card hidden" id="d-lrounds-card" style="margin-top:0"><h2>Rounds</h2><div class="rounds" id="d-lrounds"></div></div>
   <div id="d-plays-wrap"><h2>Plays</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
    <tbody id="d-plays"></tbody></table></div></div>
+  <div id="d-intel-wrap" class="hidden"><h2>Round intel <small>from the game's replay file<span id="d-intel-hint"></span></small></h2>
+   <div class="card hidden" id="d-checks" style="margin-bottom:10px"></div>
+   <div class="intel" id="d-intel"></div>
+   <div class="card hidden" id="d-tstats" style="padding:6px 8px;margin-top:10px"></div></div>
   <div id="d-team-wrap" class="hidden"><h2>Your team <small>operators by round, from the game's replay</small></h2>
    <div class="card" style="padding:6px 8px"><table class="tbl team"><thead><tr><th>Player</th><th>Operators</th></tr></thead><tbody id="d-team"></tbody></table></div></div>
   <div class="card hidden" id="d-report-card" style="margin-top:16px;padding:0"><iframe id="d-iframe" title="Full report"></iframe></div>
@@ -454,7 +466,7 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
    <div class="f">vs ${E((r.enemy_operators||[]).join(", "))}</div></div>`).join("");
   $("d-team").innerHTML=(d.team||[]).map(p=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':""}</td>
    <td class="ops">${Object.entries(p.operators).map(([k,v])=>`R${E(k)} ${E(v)}`).join(" · ")}</td></tr>`).join("");
-  $("d-video").removeAttribute("src");window.scrollTo({top:0});current=d;return}
+  renderIntel(d);$("d-video").removeAttribute("src");window.scrollTo({top:0});current=d;return}
  const v=$("d-video");if(d.video){v.classList.remove("hidden");if(!v.src.endsWith("/video/"+id))v.src="/video/"+id;$("d-novideo").textContent=""}
  else{v.removeAttribute("src");v.load();v.classList.add("hidden");$("d-novideo").textContent="The recording isn't on this PC any more."}
  $("d-report").disabled=!d.report;$("d-report").onclick=()=>{$("d-iframe").src="/report/"+id;$("d-report-card").classList.remove("hidden");$("d-report-card").scrollIntoView({behavior:"smooth"})};
@@ -463,7 +475,26 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
  $("d-plays").innerHTML=d.plays.map(p=>`<tr class="click" data-r="${E(p.round)}" data-t="${p.start_s??""}"><td>R${E(p.round)}</td><td>${E(p.clock)}</td><td>${E(p.room)}</td><td>${E(p.outcome)}</td>
   <td class="n">${P(p.score)}</td><td class="why">${E(p.reasons)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">no plays</td></tr>';
  document.querySelectorAll("#d-plays tr[data-t]").forEach(tr=>tr.onclick=()=>{if(d.video)seek(parseFloat(tr.dataset.t))});
- filterRound(round);if(report&&d.report)$("d-report").click();else if(t!=null&&d.video)seek(+t);else window.scrollTo({top:0})}
+ renderIntel(d);filterRound(round);if(report&&d.report)$("d-report").click();else if(t!=null&&d.video)seek(+t);else window.scrollTo({top:0})}
+// the replay's round intel (r6hud.dissect): kill feed, plant/defuse, how the round was won,
+// your kills and deaths checked against the scan; events with a time in the recording jump to it
+const WHO=(n,team)=>n?`<span class="${team||""}">${E(n)}</span>`:"someone";
+function evText(e){if(e.type=="plant")return `${WHO(e.by,e.by_team)} planted the defuser`;
+ if(e.type=="defuse")return `${WHO(e.by,e.by_team)} defused`;if(e.type=="death")return `${WHO(e.target,e.target_team)} died`;
+ return `${WHO(e.by,e.by_team)} ${e.type=="down"?"downed":"killed"} ${WHO(e.target,e.target_team)}${e.headshot?' <span class="sub">headshot</span>':""}`}
+function renderIntel(d){const I=d.intel||[];$("d-intel-wrap").classList.toggle("hidden",!I.length);if(!I.length)return;
+ const ck=d.checks||[],bad=ck.filter(c=>!c.ok);$("d-checks").classList.toggle("hidden",!ck.length);
+ $("d-intel-hint").textContent=d.video&&!d.limited?" · click an event to jump to it":"";
+ $("d-checks").innerHTML=ck.length?`<b>Scan vs replay:</b> your kills and deaths agree in ${bad.length?`${ck.length-bad.length} of ${ck.length}`:`all ${ck.length}`} rounds`+
+  bad.map(c=>`<div class="sub chk-bad">Round ${E(c.round)}: ${E(c.note)}</div>`).join(""):"";
+ $("d-intel").innerHTML=I.map(r=>{const fb=r.first_blood,me=r.me||{};
+  return `<div class="iround"><div class="hd"><b>Round ${E(r.round)}</b>${WL(r.won)}${SIDE(r.role)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span></div>
+   <div class="sub" style="margin:6px 0">${fb?`First blood: ${WHO(fb.by,fb.by_team)} on ${WHO(fb.target,fb.target_team)} · `:""}You: ${me.kills} kill${me.kills==1?"":"s"}${me.headshots?` (${me.headshots} headshot${me.headshots==1?"":"s"})`:""}, ${me.died?"died":"survived"}</div>
+   ${r.events.map(e=>`<div class="ev${e.video_s!=null&&d.video&&!d.limited?" click":""}${e.by_me||e.on_me?" me":""}" data-t="${e.video_s??""}"><span class="ck">${E(e.clock||"")}</span><span>${evText(e)}</span></div>`).join("")}</div>`}).join("");
+ document.querySelectorAll("#d-intel .ev.click").forEach(x=>x.onclick=()=>seek(parseFloat(x.dataset.t)));
+ const ts=d.team_stats||[];$("d-tstats").classList.toggle("hidden",!ts.length);
+ $("d-tstats").innerHTML=ts.length?`<table class="tbl"><thead><tr><th>Your team this match</th><th class="n">Kills</th><th class="n">Deaths</th><th class="n">Assists</th><th class="n">Headshots</th></tr></thead><tbody>${
+  ts.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.kills??""}</td><td class="n">${p.deaths??""}</td><td class="n">${p.assists??""}</td><td class="n">${p.headshotPercentage!=null?Math.round(p.headshotPercentage)+"%":""}</td></tr>`).join("")}</tbody></table>`:""}
 function backToList(){const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden")}
 $("m-back").onclick=()=>{backToList();matches()};
 ["m-search","m-show","m-sort"].forEach(x=>$(x).addEventListener("input",showMatches));

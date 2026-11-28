@@ -1,0 +1,71 @@
+diff --git a/dissect/reader.go b/dissect/reader.go
+index da6343f..112567b 100644
+--- a/dissect/reader.go
++++ b/dissect/reader.go
+@@ -253,8 +253,11 @@ func (r *Reader) Read() (err error) {
+ 	for match := range channel {
+ 		matches = append(matches, match)
+ 	}
+-	sort.Slice(matches, func(i, j int) bool {
+-		return matches[i].offset < matches[j].offset
++	sort.Slice(matches, func(i, j int) bool { // r6hud: ties in a fixed order too
++		if matches[i].offset != matches[j].offset {
++			return matches[i].offset < matches[j].offset
++		}
++		return matches[i].listenerIndex < matches[j].listenerIndex
+ 	})
+ 	log.Debug().Int("matches", len(matches)).Msg("calling listeners")
+ 	for _, entry := range matches {
+diff --git a/dissect/scoreboard.go b/dissect/scoreboard.go
+index 219aa76..4be89b4 100644
+--- a/dissect/scoreboard.go
++++ b/dissect/scoreboard.go
+@@ -1,6 +1,7 @@
+ package dissect
+ 
+ import (
++	"sort"
+ 	"encoding/hex"
+ 
+ 	"github.com/rs/zerolog/log"
+@@ -382,6 +383,9 @@ func (r *Reader) reconcileKillsFromScoreboard() {
+ 	if len(overCredited) == 0 || len(underCredited) == 0 {
+ 		return
+ 	}
++	// r6hud: map order is random in Go; walk players in a fixed order so a replay always decodes the same
++	sort.Slice(overCredited, func(i, j int) bool { return overCredited[i].idx < overCredited[j].idx })
++	sort.Slice(underCredited, func(i, j int) bool { return underCredited[i].idx < underCredited[j].idx })
+ 
+ 	for ui := range underCredited {
+ 		underIdx := underCredited[ui].idx
+diff --git a/dissect/time.go b/dissect/time.go
+index 214d9bc..1f2b30c 100644
+--- a/dissect/time.go
++++ b/dissect/time.go
+@@ -71,8 +71,11 @@ func (r *Reader) roundEnd() {
+ 		u := &r.MatchFeedback[i]
+ 		switch u.Type {
+ 		case Kill:
+-			ti := r.Header.Players[r.PlayerIndexByUsername(u.Target)].TeamIndex
+-			deaths[ti] = deaths[ti] + 1
++			// r6hud: a target missing from the player list (left the match) panicked here
++			if pi := r.PlayerIndexByUsername(u.Target); pi >= 0 {
++				ti := r.Header.Players[pi].TeamIndex
++				deaths[ti] = deaths[ti] + 1
++			}
+ 			// fix killer username
+ 			if len(u.usernameFromScoreboard) > 0 {
+ 				log.Debug().
+@@ -84,8 +87,10 @@ func (r *Reader) roundEnd() {
+ 			}
+ 			break
+ 		case Death:
+-			ti := r.Header.Players[r.PlayerIndexByUsername(u.Username)].TeamIndex
+-			deaths[ti] = deaths[ti] + 1
++			if pi := r.PlayerIndexByUsername(u.Username); pi >= 0 {
++				ti := r.Header.Players[pi].TeamIndex
++				deaths[ti] = deaths[ti] + 1
++			}
+ 			break
+ 		case DefuserPlantComplete:
+ 			planter = r.PlayerIndexByUsername(u.Username)

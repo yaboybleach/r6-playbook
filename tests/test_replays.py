@@ -5,7 +5,15 @@ import struct
 import time
 from pathlib import Path
 
-from r6hud import replays
+import pytest
+
+from r6hud import dissect, replays
+
+
+@pytest.fixture(autouse=True)
+def _no_decoder(monkeypatch):
+    """Synthetic headers only: the real decoder (r6hud/bin) isn't run on them."""
+    monkeypatch.setattr(dissect, "available", lambda: False)
 
 
 def kv(k, v):
