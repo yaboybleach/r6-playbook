@@ -1,5 +1,5 @@
 # Start a labelling session: Label Studio (http://localhost:8080) and the SAM one-click outline
-# backend (http://localhost:9090), both local only. Close this window (or Ctrl+C) to stop both.
+# backend (http://127.0.0.1:9090), both local only. Close this window (or Ctrl+C) to stop both.
 #
 #     powershell -ExecutionPolicy Bypass -File tools\labelling\start_labelling.ps1
 #

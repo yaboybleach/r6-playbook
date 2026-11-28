@@ -1,9 +1,9 @@
 """One-click outlines for Label Studio: a local ML backend that runs Segment Anything (SAM 2.1)
 on the GPU and answers with a polygon (docs/scene_labelling.md).
 
-    .venv\\Scripts\\python tools\\labelling\\sam_backend.py            # http://localhost:9090
+    .venv\\Scripts\\python tools\\labelling\\sam_backend.py            # http://127.0.0.1:9090
 
-In Label Studio: Settings > Model > Connect Model, URL http://localhost:9090, and turn on
+In Label Studio: Settings > Model > Connect Model, URL http://127.0.0.1:9090, and turn on
 "Interactive preannotations". In the labelling screen, turn on Auto-Annotation, pick a label
 under "click" (or "box"), and click the object. Alt+click adds a negative point (not this part).
 The outline comes back as a normal polygon of that label, which you can then edit. In the

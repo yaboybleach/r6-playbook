@@ -26,7 +26,7 @@ The HUD is left as it is, because the model will see real frames. The Bank match
    - **Labeling Interface:** choose Code and paste `tools/labelling/player_label_config.xml`.
    - **Settings → Cloud Storage → Add Source Storage → Local files:** set the path to `F:\dev\R6 Analytics\datasets\players`. Leave "Treat every bucket object as a source file" off. Add it, but don't sync it.
    - **Data Import:** upload `datasets/players/labelstudio_tasks.json`. That's 200 training frames and 60 from the test match. Kill and spot frames come first.
-   - **Settings → Model → Connect Model:** URL `http://localhost:9090`, with "Interactive preannotations" on.
+   - **Settings → Model → Connect Model:** URL `http://127.0.0.1:9090`, with "Interactive preannotations" on.
 
 3. Label:
    - Box **every player in view**:

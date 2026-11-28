@@ -15,7 +15,7 @@ Installed on 2026-11-25:
    ```
 
    - Label Studio opens at http://localhost:8080. Sign up there: the account is local to this PC.
-   - The outline backend runs at http://localhost:9090.
+   - The outline backend runs at http://127.0.0.1:9090.
    - Both listen on this PC only. Close the window to stop both.
 
 2. In the browser:
@@ -23,7 +23,7 @@ Installed on 2026-11-25:
    - **Labeling Interface:** choose Code and paste `tools/labelling/scene_label_config.xml`.
    - **Settings → Cloud Storage → Add Source Storage → Local files:** set the path to `F:\dev\R6 Analytics\datasets\scene`. Leave "Treat every bucket object as a source file" off. Add it, but don't sync it: the tasks file brings the frames in.
    - **Data Import:** upload `datasets/scene/labelstudio_tasks.json`. That's 400 frames spread over 6 maps; Chalet is kept aside for testing.
-   - **Settings → Model → Connect Model:** URL `http://localhost:9090`, with "Interactive preannotations" on.
+   - **Settings → Model → Connect Model:** URL `http://127.0.0.1:9090`, with "Interactive preannotations" on.
 
 ## One-click outlines
 
