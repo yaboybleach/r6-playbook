@@ -158,15 +158,24 @@ def read_chunk(job: tuple) -> list[dict]:
     from .layout import load_layout
     from .priority import lower
     from .source import VideoSource
-    video, fps, start, end, layout_name, use_ocr, use_model = job
+    video, fps, start, end, layout_name, use_ocr, use_model = job[:7]
+    progress_path = job[7] if len(job) > 7 else None          # r6hud.progress: this part's file
+    from .progress import Progress
     lower("below_normal")
     model = load_hud_model(lambda *_: None) if use_model else None
     reader = FrameReader(load_layout(layout_name), use_ocr, model)
-    return [{"video_s": t, **reader.read(frame)} for t, frame in VideoSource(video, fps, start, end)]
+    prog = Progress(progress_path, "reading", int((end - start) * fps) + 1)
+    rows = []
+    for t, frame in VideoSource(video, fps, start, end):
+        rows.append({"video_s": t, **reader.read(frame)})
+        prog.step()
+    prog.done = prog.total
+    prog._flush()
+    return rows
 
 
 def scan_parallel(video: str, fps: float, start: float, end: float, layout_name: str, use_ocr: bool,
-                  use_model: bool, jobs: int) -> list[dict]:
+                  use_model: bool, jobs: int, progress: str | None = None) -> list[dict]:
     """The scan split into `jobs` consecutive parts read at once (one process each; a 28-min
     recording reads in a fraction of the time on a many-core CPU). Part boundaries sit on the
     sampling grid, so the rows are the same frames a single pass would read."""
@@ -174,8 +183,11 @@ def scan_parallel(video: str, fps: float, start: float, end: float, layout_name:
     step = 1.0 / fps
     n_samples = int((end - start) / step) + 1
     cuts = [start + round(k * n_samples / jobs) * step for k in range(jobs)] + [end + step]
+    from .progress import part_path
     parts = [(video, fps, round(a, 4), round(b - step / 2, 4), layout_name, use_ocr, use_model)
              for a, b in zip(cuts, cuts[1:]) if b - step / 2 >= a]
+    if progress:
+        parts = [p + (part_path(progress, i),) for i, p in enumerate(parts)]
     with ProcessPoolExecutor(len(parts)) as pool:
         chunks = list(pool.map(read_chunk, parts))
     rows = [r for c in chunks for r in c]

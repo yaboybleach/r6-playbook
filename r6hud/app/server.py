@@ -59,6 +59,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, devices_fn())
             if path == "/api/matches":
                 return self._send(200, service.matches())
+            if path == "/api/scans":
+                return self._send(200, service.scan_list())
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].isdigit():
                 d = service.match_detail(int(parts[2]))
@@ -133,6 +135,13 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/recorder/stop":
                 service.stop_recorder()
                 return self._send(200, {"stopping": True})
+            if path == "/api/scans/queue":
+                names = body.get("names") or []
+                if not isinstance(names, list):
+                    return self._send(400, {"error": "names must be a list"})
+                return self._send(200, {"queued": service.queue_names([str(n) for n in names])})
+            if path == "/api/scans/cancel":
+                return self._send(200, {"cancelled": service.cancel_scan(str(body.get("name") or ""))})
             if path == "/api/matches/refresh":
                 return self._send(200, {"added": service.sync_history()})
             if path == "/api/settings":

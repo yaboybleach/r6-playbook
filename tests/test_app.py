@@ -254,3 +254,96 @@ def test_processes_the_app_starts_end_with_it(tmp_path):
         out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
         return str(pid) in out
     assert wait_for(lambda: not alive(child), 10), "the child outlived the app"
+
+
+def _replays(service, tmp_path, names):
+    folder = tmp_path / "replays"
+    folder.mkdir(exist_ok=True)
+    service.settings["replays"] = str(folder)
+    service.scans_dir.mkdir(parents=True, exist_ok=True)
+    for i, n in enumerate(names):
+        f = folder / f"{n}.mp4"
+        f.write_bytes(b"x" * 10)
+        import os
+        os.utime(f, (1_800_000_000 + i, 1_800_000_000 + i))      # later names are newer
+    return folder
+
+
+def test_scan_list_shows_each_recordings_status(service, tmp_path):
+    import sys
+    folder = _replays(service, tmp_path, ["a_done", "b_failed", "c_new", "d_running", "e_queued"])
+    (service.scans_dir / "a_done_fights.csv").write_text("round\n")
+    (service.scans_dir / "b_failed_scan.failed").write_text("x")
+    (service.scans_dir / "b_failed_scan.log").write_text("reading\nRuntimeError: could not recognise the HUD layout\n")
+    service._game_running = lambda: True                 # Siege open: queued scans wait
+    service._scan_cmd = lambda video, out: [sys.executable, "-c", "import time; time.sleep(60)"]
+    service.scan(str(folder / "d_running.mp4"))
+    (service.scans_dir / "d_running_progress.json").write_text('{"stage": "reading", "done": 0, "total": 0}')
+    (service.scans_dir / "d_running_progress.json.p0").write_text('{"stage": "reading", "done": 50, "total": 100}')
+    service.queue_scan(str(folder / "e_queued.mp4"))
+    d = service.scan_list()
+    st = {r["name"]: r for r in d["recordings"]}
+    assert [r["name"] for r in d["recordings"]][0] == "e_queued.mp4"            # newest first
+    assert st["a_done.mp4"]["status"] == "scanned"
+    assert st["b_failed.mp4"]["status"] == "failed" and "HUD layout" in st["b_failed.mp4"]["why"]
+    assert st["c_new.mp4"]["status"] == "not scanned"
+    assert st["d_running.mp4"]["status"] == "scanning" and st["d_running.mp4"]["progress"]["percent"] == 41
+    assert st["e_queued.mp4"]["status"] == "queued" and d["held"] is True
+    service.stop_scans()
+
+
+def test_chosen_recordings_are_queued_and_can_be_cancelled(service, tmp_path):
+    folder = _replays(service, tmp_path, ["a", "b", "c"])
+    (service.scans_dir / "b_scan.failed").write_text("x")
+    service._game_running = lambda: True
+    assert service.queue_names(["a.mp4", "b.mp4", "../../secret.mp4", "nope.mp4", "a.mp4"]) == 2
+    assert [Path(v).name for v in service.waiting_scans] == ["a.mp4", "b.mp4"]
+    assert not (service.scans_dir / "b_scan.failed").exists()           # retried on request
+    assert service.cancel_scan("a.mp4") is True
+    assert [Path(v).name for v in service.waiting_scans] == ["b.mp4"]
+    assert (service.scans_dir / "a_scan.skip").exists()
+    assert "a.mp4" not in [Path(v).name for v in service.unscanned()]   # not picked up again on its own
+    assert service.queue_names(["a.mp4"]) == 1 and not (service.scans_dir / "a_scan.skip").exists()
+    assert service.cancel_scan(r"..\..\x.mp4") is False
+    service.stop_scans()
+
+
+def test_cancelling_a_running_scan_stops_it(service, tmp_path):
+    import sys
+    folder = _replays(service, tmp_path, ["a"])
+    service._scan_cmd = lambda video, out: [sys.executable, "-c", "import time; time.sleep(60)"]
+    job = service.scan(str(folder / "a.mp4"))
+    assert service.cancel_scan("a.mp4") is True
+    assert wait_for(lambda: job["proc"].poll() is not None, 10)
+    assert wait_for(lambda: any("scan cancelled" in line for line in service.status()["log"]), 5)
+    assert service.scan_list()["recordings"][0]["status"] == "not scanned"
+
+
+def test_scans_api(server, service, tmp_path):
+    srv, port = server
+    _replays(service, tmp_path, ["a"])
+    service._game_running = lambda: True
+    assert json.loads(_req(port, "/api/scans")[1])["recordings"][0]["status"] == "not scanned"
+    assert _req(port, "/api/scans/queue", {"names": ["a.mp4"]})[0] == 403              # needs the token
+    code, body = _req(port, "/api/scans/queue", {"names": ["a.mp4"]}, token=srv.token)
+    assert json.loads(body)["queued"] == 1
+    assert json.loads(_req(port, "/api/scans")[1])["recordings"][0]["status"] == "queued"
+    code, body = _req(port, "/api/scans/cancel", {"name": "a.mp4"}, token=srv.token)
+    assert json.loads(body)["cancelled"] is True
+
+
+def test_progress_files_add_up(tmp_path):
+    from r6hud import progress
+    path = str(tmp_path / "x_progress.json")
+    p = progress.Progress(path, "starting")
+    assert progress.overall(path)["percent"] == 0
+    p.set("reading")
+    a, b = progress.Progress(progress.part_path(path, 0), "reading", 100), progress.Progress(progress.part_path(path, 1), "reading", 100)
+    a.done = 100; a._flush()
+    b.done = 50; b._flush()
+    o = progress.overall(path)
+    assert o["stage"] == "reading the HUD" and o["percent"] == round(100 * (0.02 + 0.78 * 0.75))
+    p.set("analysis")
+    assert progress.overall(path)["percent"] == 97
+    progress.clear(path)
+    assert progress.overall(path) is None and not list(tmp_path.glob("x_progress*"))

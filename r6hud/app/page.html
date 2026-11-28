@@ -31,10 +31,13 @@ label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}select,inp
 video{width:100%;border-radius:8px;background:#000;aspect-ratio:16/9}
 .rounds{display:flex;gap:8px;flex-wrap:wrap}.rnd{border:1px solid var(--line);border-radius:10px;padding:6px 10px;text-align:center;min-width:72px}
 iframe{width:100%;height:80vh;border:0;border-radius:12px;background:#fff}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:4px;min-width:140px}.bar>i{display:block;height:100%;background:var(--accent)}
+.st-scanned{color:var(--pos)}.st-failed{color:var(--neg)}.st-queued{color:var(--accent)}
+button.link{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:0 4px}
 </style></head><body>
 <header><h1>r6hud</h1><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="tips">Tips</button>
-<button data-tab="matches">Matches</button><button data-tab="settings">Settings</button></nav>
+<button data-tab="matches">Matches</button><button data-tab="scans">Scans</button><button data-tab="settings">Settings</button></nav>
 <span class="sub" id="conn" style="margin-left:auto"></span></header>
 <main>
 <section id="home"><div class="grid">
@@ -64,6 +67,15 @@ iframe{width:100%;height:80vh;border:0;border-radius:12px;background:#fff}
    <tbody id="d-plays"></tbody></table></div>
   <div class="card hidden" id="d-report-card" style="margin-top:14px;padding:0"><iframe id="d-iframe" title="Full report"></iframe></div>
  </div></section>
+<section id="scans" class="hidden"><div class="card">
+ <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Recordings</h2>
+  <span class="sub" id="sc-note"></span>
+  <button class="b primary" id="sc-go" style="margin-left:auto" disabled>Scan selected</button></div>
+ <table class="tbl"><thead><tr><th style="width:28px"><input type="checkbox" id="sc-all" title="Select all"></th>
+  <th>Recording</th><th>Saved</th><th class="n">Size</th><th>Status</th><th></th></tr></thead><tbody id="sc-rows"></tbody></table>
+ <div class="sub" id="sc-empty"></div>
+ <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
+</div></section>
 <section id="settings" class="hidden"><div class="grid"><div class="card"><h2>Recording</h2>
  <label>Files</label><select id="s-mode"><option value="match">One file per match (menus and queue left out)</option>
   <option value="session">One file for the whole time Siege is open</option></select>
@@ -139,5 +151,28 @@ async function openMatch(id){const d=await (await fetch("/api/match/"+id,{cache:
 $("m-back").onclick=()=>{const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden");matches()};
 $("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();$("m-empty").textContent=r.added?`added ${r.added}`:($("m-rows").children.length?"":"No matches yet.")};
 document.querySelector('nav button[data-tab="matches"]').addEventListener("click",matches);
+const picked=new Set();let scanTimer=null;
+async function scans(){let d;try{d=await (await fetch("/api/scans",{cache:"no-store"})).json()}catch(e){return}
+ $("sc-note").textContent=d.held?"Siege is open: queued scans wait until you close it (Settings can change that).":d.auto_scan?"New recordings are scanned automatically.":"";
+ const names=new Set(d.recordings.map(r=>r.name));[...picked].forEach(n=>{if(!names.has(n))picked.delete(n)});
+ $("sc-rows").innerHTML=d.recordings.map(r=>{const busy=r.status=="scanning"||r.status=="queued";
+  const st=r.status=="scanning"?`scanning: ${E(r.progress.stage)} ${r.progress.percent}%<div class="bar"><i style="width:${r.progress.percent}%"></i></div>`:
+   r.status=="queued"?(d.held?"waiting for Siege to close":`queued (#${r.place})`):r.status=="failed"?`failed<div class="sub">${E(r.why)}</div>`:E(r.status);
+  const act=busy?`<button class="link" data-cancel="${E(r.name)}">${r.status=="scanning"?"Stop":"Remove"}</button>`:
+   r.matches.length?r.matches.map((id,i)=>`<button class="link" data-open="${id}">Open${r.matches.length>1?" match "+(i+1):" match"}</button>`).join(""):"";
+  return `<tr><td><input type="checkbox" data-pick="${E(r.name)}" ${busy?"disabled":""} ${picked.has(r.name)?"checked":""}></td><td>${E(r.name)}</td>
+   <td>${E(r.saved.replace("T"," "))}</td><td class="n">${r.size_gb} GB</td><td class="st-${r.status.replace(" ","-")}">${st}</td><td>${act}</td></tr>`}).join("");
+ $("sc-empty").textContent=d.recordings.length?"":"No recordings in the replays folder yet.";
+ document.querySelectorAll("[data-pick]").forEach(c=>c.onchange=()=>{c.checked?picked.add(c.dataset.pick):picked.delete(c.dataset.pick);upd()});
+ document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=async()=>{await post("/api/scans/cancel",{name:b.dataset.cancel});scans()});
+ document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{document.querySelector('nav button[data-tab="matches"]').click();openMatch(b.dataset.open)});
+ upd()}
+function upd(){$("sc-go").disabled=!picked.size;$("sc-go").textContent=picked.size?`Scan selected (${picked.size})`:"Scan selected";
+ const boxes=[...document.querySelectorAll("[data-pick]:not(:disabled)")];$("sc-all").checked=boxes.length&&boxes.every(c=>c.checked)}
+$("sc-all").onchange=()=>{document.querySelectorAll("[data-pick]:not(:disabled)").forEach(c=>{c.checked=$("sc-all").checked;
+ c.checked?picked.add(c.dataset.pick):picked.delete(c.dataset.pick)});upd()};
+$("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...picked]});picked.clear();scans()};
+document.querySelectorAll("nav button").forEach(b=>b.addEventListener("click",()=>{clearInterval(scanTimer);
+ if(b.dataset.tab=="scans"){scans();scanTimer=setInterval(scans,2000)}}));
 tick();tips();setInterval(tick,1000);setInterval(tips,60000);
 </script></body></html>

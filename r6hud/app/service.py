@@ -86,7 +86,8 @@ class Service:
         self._thread: threading.Thread | None = None
         self._record_fn = record_fn
         self._scan_cmd = scan_cmd or (lambda video, out: [sys.executable, "-m", "r6hud.cli", "scan", video,
-                                                          "--out", out, "--jobs", "2"])
+                                                          "--out", out, "--jobs", "2",
+                                                          "--progress", out + "_progress.json"])
         self.listeners: list = []            # called with no arguments when the state changes
         self.waiting_scans: list[str] = []
         self._scheduler = None
@@ -203,7 +204,8 @@ class Service:
         log = open(out + "_scan.log", "w", encoding="utf-8")
         p = subprocess.Popen(self._scan_cmd(video, out), stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        job = {"video": video, "out": out, "started": datetime.now().isoformat(timespec="seconds"), "proc": p}
+        job = {"video": video, "out": out, "started": datetime.now().isoformat(timespec="seconds"), "proc": p,
+               "progress": out + "_progress.json"}
         with self.lock:
             self.scans.append(job)
         self._log(f"scanning {Path(video).name}")
@@ -211,7 +213,9 @@ class Service:
         def done():
             code = p.wait()
             log.close()
-            if job.get("stopped"):
+            if job.get("cancelled"):
+                self._log(f"scan cancelled: {Path(video).name}")
+            elif job.get("stopped"):
                 self._log(f"scan stopped: {Path(video).name} (it runs again next time the app starts)")
             elif code == 0:
                 n = self.sync_history(only=Path(out).name)
@@ -222,6 +226,102 @@ class Service:
             self._set(self.state, self.info)
         threading.Thread(target=done, name="r6hud-scan-watch", daemon=True).start()
         return job
+
+    # --- the Scans tab ----------------------------------------------------------------------
+    def scan_list(self) -> dict:
+        """Every recording in the replays folder with its scan status, newest first."""
+        from ..progress import overall
+        folder = Path(self.settings["replays"])
+        files = sorted(folder.glob("*.mp4"), key=lambda f: f.stat().st_mtime, reverse=True) if folder.exists() else []
+        with self.lock:
+            running = {str(Path(j["video"]).resolve()): j for j in self.scans if j["proc"].poll() is None}
+            waiting = [str(Path(v).resolve()) for v in self.waiting_scans]
+        by_video = {}
+        for m in self._history_matches():
+            if m["video"]:
+                by_video.setdefault(str(Path(m["video"]).resolve()), []).append(m["id"])
+        playing = self._game_running()
+        held = playing and not self.settings.get("scan_while_playing")
+        out = []
+        for f in files:
+            key, pre = str(f.resolve()), str(self.scans_dir / f.stem)
+            item = {"name": f.name, "size_gb": round(f.stat().st_size / 1e9, 2),
+                    "saved": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes"),
+                    "matches": by_video.get(key, [])}
+            if key in running:
+                item["status"] = "scanning"
+                item["progress"] = overall(running[key].get("progress") or pre + "_progress.json") or \
+                    {"stage": "starting", "percent": 0}
+            elif key in waiting:
+                item["status"] = "queued"
+                item["place"] = waiting.index(key) + 1
+            elif Path(pre + "_fights.csv").exists() or Path(pre + "_m1_fights.csv").exists():
+                item["status"] = "scanned"
+            elif Path(pre + "_scan.failed").exists():
+                item["status"] = "failed"
+                item["why"] = _last_error(pre + "_scan.log")
+            else:
+                item["status"] = "not scanned"
+            out.append(item)
+        return {"recordings": out, "siege_open": playing, "held": held,
+                "auto_scan": bool(self.settings.get("auto_scan"))}
+
+    def _replay(self, name: str) -> Path | None:
+        """A recording in the replays folder by file name (nothing outside it)."""
+        folder = Path(self.settings["replays"]).resolve()
+        f = (folder / Path(str(name)).name).resolve()
+        return f if f.parent == folder and f.suffix.lower() == ".mp4" and f.exists() else None
+
+    def queue_names(self, names: list[str]) -> int:
+        """Queue the chosen recordings (a scanned or failed one is scanned again)."""
+        n = 0
+        with self.lock:
+            busy = {str(Path(j["video"]).resolve()) for j in self.scans if j["proc"].poll() is None}
+            busy |= {str(Path(v).resolve()) for v in self.waiting_scans}
+        for name in names:
+            f = self._replay(name)
+            if f is None or str(f) in busy:
+                continue
+            Path(str(self.scans_dir / f.stem) + "_scan.failed").unlink(missing_ok=True)
+            Path(str(self.scans_dir / f.stem) + "_scan.skip").unlink(missing_ok=True)
+            self.queue_scan(str(f))
+            busy.add(str(f))
+            n += 1
+        return n
+
+    def cancel_scan(self, name: str) -> bool:
+        """Take a recording off the queue, or stop its scan if it's running."""
+        f = self._replay(name)
+        if f is None:
+            return False
+        self.scans_dir.mkdir(parents=True, exist_ok=True)
+        Path(str(self.scans_dir / f.stem) + "_scan.skip").write_text("cancelled in the app\n", encoding="utf-8")
+        with self.lock:
+            before = len(self.waiting_scans)
+            self.waiting_scans[:] = [v for v in self.waiting_scans if Path(v).resolve() != f]
+            removed = len(self.waiting_scans) != before
+            job = None if removed else next(
+                (j for j in self.scans if j["proc"].poll() is None and Path(j["video"]).resolve() == f), None)
+            if job is not None:
+                job["stopped"] = job["cancelled"] = True
+        if removed:
+            self._log(f"scan cancelled: {f.name}")      # outside the lock: _log takes it too
+            return True
+        if job is None:
+            Path(str(self.scans_dir / f.stem) + "_scan.skip").unlink(missing_ok=True)    # nothing was cancelled
+            return False
+        kill_tree(job["proc"].pid)
+        return True
+
+    def _history_matches(self) -> list[dict]:
+        from .. import history
+        if not self.db.exists():
+            return []
+        con = history.connect(self.db)
+        try:
+            return history.matches(con)
+        finally:
+            con.close()
 
     def stop_scans(self) -> int:
         """Stop running scans (with their worker processes) and forget queued ones. A stopped
@@ -244,7 +344,8 @@ class Service:
         for f in sorted(folder.glob("*.mp4"), key=lambda f: f.stat().st_mtime):
             pre = self.scans_dir / f.stem
             done = Path(str(pre) + "_fights.csv").exists() or Path(str(pre) + "_m1_fights.csv").exists()
-            if not done and not Path(str(pre) + "_scan.failed").exists():
+            skipped = Path(str(pre) + "_scan.failed").exists() or Path(str(pre) + "_scan.skip").exists()
+            if not done and not skipped:
                 out.append(str(f))
         return out
 
@@ -386,6 +487,18 @@ def _sides(prefix: str) -> str:
     from collections import Counter
     c = Counter(r.get("side") or "?" for r in _csv(prefix + "_rounds.csv"))
     return ", ".join(f"{n} {k}" for k, n in c.most_common())
+
+
+def _last_error(log: str) -> str:
+    """The last meaningful line of a scan log (why it failed)."""
+    try:
+        lines = [x.strip() for x in Path(log).read_text(encoding="utf-8", errors="replace").splitlines() if x.strip()]
+    except OSError:
+        return ""
+    for x in reversed(lines):
+        if "Error" in x or "error" in x:
+            return x[:300]
+    return lines[-1][:300] if lines else ""
 
 
 def kill_tree(pid: int) -> None:
