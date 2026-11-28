@@ -228,3 +228,5 @@ def test_report_builds():
     page = build_report(fights, items, [{"round": 1, "side": "attack", "total": 4}], rows, [], map_name="kanal")
     assert "<svg" in page and "Kanal" in page and "Fight #1" in page and "+4" in page
     assert "Frag Grenade at 2:40 wasted" in page
+    # every event carries its recording time, for the app's jump (15 s before it)
+    assert 'data-t="60.00"' in page and 'data-t="50.00"' in page and "r6hudSeek" in page

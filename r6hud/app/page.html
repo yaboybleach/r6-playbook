@@ -61,7 +61,7 @@ button.link{background:none;border:0;color:var(--accent);font:inherit;cursor:poi
    <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div></div>
    <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
   <div class="split"><div class="card vid"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
-   <div class="sub" style="margin-top:6px">Click a play to jump to it (3 s before the fight). The sound is the mix track.</div></div>
+   <div class="sub" style="margin-top:6px">Click a play, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
    <div class="card"><h2>Rounds</h2><div class="rounds" id="d-rounds"></div></div></div>
   <div class="card" style="margin-top:14px"><h2>Plays</h2><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
    <tbody id="d-plays"></tbody></table></div>
@@ -147,10 +147,14 @@ async function openMatch(id){const d=await (await fetch("/api/match/"+id,{cache:
  $("d-rounds").innerHTML=d.rounds.map(r=>`<div class="rnd"><div>R${E(r.round)}</div><div class="sub">${E(r.side||"?")}</div>${P(r.total)}</div>`).join("")||'<div class="sub">no rounds</div>';
  $("d-plays").innerHTML=d.plays.map(p=>`<tr class="click" data-t="${p.start_s??""}"><td>R${E(p.round)}</td><td>${E(p.clock)}</td><td>${E(p.room)}</td><td>${E(p.outcome)}</td>
   <td class="n">${P(p.score)}</td><td class="why">${E(p.reasons)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">no plays</td></tr>';
- document.querySelectorAll("#d-plays tr[data-t]").forEach(tr=>tr.onclick=()=>{const t=parseFloat(tr.dataset.t);if(!isNaN(t)&&d.video){v.currentTime=Math.max(0,t-3);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})}})}
+ document.querySelectorAll("#d-plays tr[data-t]").forEach(tr=>tr.onclick=()=>{const t=parseFloat(tr.dataset.t);if(!isNaN(t)&&d.video){v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})}})}
 $("m-back").onclick=()=>{const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden");matches()};
 $("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();$("m-empty").textContent=r.added?`added ${r.added}`:($("m-rows").children.length?"":"No matches yet.")};
 document.querySelector('nav button[data-tab="matches"]').addEventListener("click",matches);
+const JUMP_LEAD_S=15;   // a click on a play or a report event starts the video this long before it
+window.addEventListener("message",ev=>{if(ev.origin!==location.origin||ev.source!==$("d-iframe").contentWindow)return;
+ const t=ev.data&&ev.data.r6hudSeek,v=$("d-video");if(typeof t!=="number"||isNaN(t)||!v||!v.src)return;
+ v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})});
 const picked=new Set();let scanTimer=null;
 async function scans(){let d;try{d=await (await fetch("/api/scans",{cache:"no-store"})).json()}catch(e){return}
  $("sc-note").textContent=d.held?"Siege is open: queued scans wait until you close it (Settings can change that).":d.auto_scan?"New recordings are scanned automatically.":"";

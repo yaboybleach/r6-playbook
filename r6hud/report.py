@@ -30,6 +30,21 @@ def _e(s) -> str:
     return html.escape(str(s if s is not None else ""))
 
 
+def _t(t) -> str:
+    """data-t: the event's time in the recording, for jumping to it from the app."""
+    try:
+        return f' data-t="{float(t):.2f}"'
+    except (TypeError, ValueError):
+        return ""
+
+
+# Inside the app (the report in an iframe) a click on an event asks the app's player to jump to
+# it; the app decides how far before the event to start. Opened on its own, nothing happens.
+JUMP_JS = """if(window.parent!==window){document.body.classList.add("in-app");
+document.addEventListener("click",ev=>{if(ev.target.closest("a"))return;const el=ev.target.closest("[data-t]");
+if(el)window.parent.postMessage({r6hudSeek:parseFloat(el.dataset.t)},location.origin)})}"""
+
+
 def _clock(c, prep: bool = False) -> str:
     """Round clock as m:ss ('prep 0:12' in prep); '–' when the clock wasn't on screen
     (defuser planted, death screen, round over)."""
@@ -175,18 +190,19 @@ def _timeline(rnd, rows, events, fights) -> str:
     for e in ev:
         X = x(e["video_s"])
         tip = f'{_clock(e.get("clock_s"))} {e["event"].replace("_", " ")} {e.get("detail", "")}'
+        dt = _t(e["video_s"])
         if e["event"] == "secondary_gadget_used":
             s.append(f'<rect x="{X - 5:.1f}" y="{y3 - 5}" width="10" height="10" transform="rotate(45 {X:.1f} {y3})" '
-                     f'class="gadget"><title>{_e(tip)}</title></rect>')
+                     f'class="gadget"{dt}><title>{_e(tip)}</title></rect>')
         elif e["event"] == "unique_gadget_used":
-            s.append(f'<path d="M{X:.1f},{y3 - 6} L{X + 6:.1f},{y3 + 5} L{X - 6:.1f},{y3 + 5} Z" class="unique">'
+            s.append(f'<path d="M{X:.1f},{y3 - 6} L{X + 6:.1f},{y3 + 5} L{X - 6:.1f},{y3 + 5} Z" class="unique"{dt}>'
                      f'<title>{_e(tip)}</title></path>')
         elif e["event"] == "lion_scan":
-            s.append(f'<circle cx="{X:.1f}" cy="{y3}" r="6" class="scan"><title>{_e("Lion scan (" + e.get("detail", "") + ")")}</title></circle>')
+            s.append(f'<circle cx="{X:.1f}" cy="{y3}" r="6" class="scan"{dt}><title>{_e("Lion scan (" + e.get("detail", "") + ")")}</title></circle>')
         elif e["event"] == "drone_lost":
-            s.append(f'<text x="{X:.1f}" y="{lanes[1][1] + 4}" class="lost" text-anchor="middle">✕<title>drone destroyed</title></text>')
+            s.append(f'<text x="{X:.1f}" y="{lanes[1][1] + 4}" class="lost" text-anchor="middle"{dt}>✕<title>drone destroyed</title></text>')
         elif e["event"] == "death":
-            s.append(f'<text x="{X:.1f}" y="{lanes[0][1] + 5}" class="dead" text-anchor="middle">✕<title>{_e("you died: " + e.get("detail", ""))}</title></text>')
+            s.append(f'<text x="{X:.1f}" y="{lanes[0][1] + 5}" class="dead" text-anchor="middle"{dt}>✕<title>{_e("you died: " + e.get("detail", ""))}</title></text>')
     for f in (f for f in fights if f["round"] == rnd):
         X = x(f["start_s"])
         sc = f.get("score")
@@ -194,12 +210,13 @@ def _timeline(rnd, rows, events, fights) -> str:
         r = 7 if sc is None else min(13, 7 + abs(sc))
         tip = (f"Fight #{f['fight']} · {f['room'] or '?'} · {f['outcome']} · "
                + ("not scored" if sc is None else f"{sc:+d}"))
-        s.append(f'<circle cx="{X:.1f}" cy="{lanes[0][1]}" r="{r}" class="f {cls}"><title>{_e(tip)}</title></circle>')
+        s.append(f'<circle cx="{X:.1f}" cy="{lanes[0][1]}" r="{r}" class="f {cls}"{_t(f["start_s"])}><title>{_e(tip)}</title></circle>')
     s.append("</svg>")
     return "".join(s)
 
 
-CSS = """
+CSS = """.in-app [data-t]{cursor:pointer}.in-app tr[data-t]:hover,.in-app .play[data-t]:hover{background:rgba(127,127,127,.12)}
+
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mut:#5b6470;--line:#e3e6ea;--pos:#1f8a70;--neg:#c8553d;
 --zero:#8a929c;--accent:#3d5a80;--drone:#9bb7d4;--gadget:#e0a100;--scan:#7b5ea7;--prep:rgba(61,90,128,.06)}
 @media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1e23;--ink:#e8eaed;--mut:#9aa3ad;--line:#2b3038;
@@ -302,7 +319,7 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
         chips = "".join(f'<span class="chip {"pos" if p > 0 else "neg"}">{_e(CHECK_NAMES.get(c, c))} {p:+d}</span>'
                         for c, p, _ in e["checks"] if p)
         reason = "; ".join(t for _, p, t in e["checks"] if p) or (e["checks"][0][2] if e["checks"] else "")
-        return (f'<div class="play">{_pts(e["score"])}<div><div>{_e(e["what"])}</div>'
+        return (f'<div class="play"{_t(e["t"])}>{_pts(e["score"])}<div><div>{_e(e["what"])}</div>'
                 f'<div class="meta">Round {e["round"]} · {_clock(e["clock"], e["prep"])} · {_e(reason)}</div>'
                 f'<div class="chips">{chips}</div></div></div>')
 
@@ -340,7 +357,7 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
         h.append('<table><tr><th>Clock</th><th>What</th><th class="num">Points</th></tr>')
         for e in (e for e in entries if e["round"] == rnd):
             if e["score"] is None:
-                h.append(f'<tr class="dim"><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])} · {_e(e["detail"])}'
+                h.append(f'<tr class="dim"{_t(e["t"])}><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])} · {_e(e["detail"])}'
                          f'</td><td class="num">–</td></tr>')
                 continue
             def chip(c, p, txt):
@@ -352,7 +369,7 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                                 for s, p, cc in _stages(e["checks"]))
             else:
                 chips = f'<div class="chips">{"".join(chip(*c) for c in e["checks"])}</div>'
-            h.append(f'<tr><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])}'
+            h.append(f'<tr{_t(e["t"])}><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])}'
                      f'{" · " + _e(e["detail"]) if e["detail"] else ""}{chips}</td>'
                      f'<td class="num">{_pts(e["score"])}</td></tr>')
         h.append("</table></div>")
@@ -364,7 +381,7 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
     h.append(f'<div class="foot">Read from the HUD of one player\'s recording. {na} of {len(fights)} fights weren\'t '
              'scored (no contact, or a drone/camera shot). Utility checks need the loadout; gadget categories are a '
              'draft; player motion (holds) is a prototype. Generated by r6hud.</div>')
-    h.append("</main></body></html>")
+    h.append(f"</main><script>{JUMP_JS}</script></body></html>")
     return "".join(h)
 
 
