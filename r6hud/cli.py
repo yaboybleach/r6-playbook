@@ -193,7 +193,7 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
     return res
 
 
-def load_plans(out: Path, rows: list[dict]) -> list[dict]:
+def load_plans(out: Path, rows: list[dict], map_name: str | None = None) -> list[dict]:
     """The strategy calls in the recording's mic phrases (<recording>_phrases.csv; a split
     recording's parts share it), placed in this match's rounds (r6hud.strategy.round_plans)."""
     import csv as _csv
@@ -204,7 +204,7 @@ def load_plans(out: Path, rows: list[dict]) -> list[dict]:
         f = out.with_name(name + "_phrases.csv")
         if f.exists():
             with open(f, encoding="utf-8") as fh:
-                return round_plans(list(_csv.DictReader(fh)), rows)
+                return round_plans(list(_csv.DictReader(fh)), rows, map_name)
     return []
 
 
@@ -241,9 +241,9 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), items)
-    plans = load_plans(out, rows) if callouts_on else []
+    plans = load_plans(out, rows, map_name) if callouts_on else []
     write_csv(out.with_name(out.name + "_plans.csv"), plans,
-              fields=["round", "phase", "clock_s", "video_s", "kind", "who", "match", "text"])
+              fields=["round", "phase", "clock_s", "video_s", "kind", "who", "site", "detail", "match", "text"])
     round_outcomes(totals, (replay or {}).get("intel"), plans)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     meta_path = out.with_name(out.name + "_meta.json")
