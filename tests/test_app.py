@@ -30,7 +30,8 @@ def fake_record(root, stop, on_state, log, after, **kw):
 @pytest.fixture
 def service(tmp_path):
     s = svc.Service(settings_path=tmp_path / "settings.json", record_fn=fake_record,
-                    scans_dir=tmp_path / "recorded", db=tmp_path / "history.db")     # nothing in the real out/
+                    scans_dir=tmp_path / "recorded", db=tmp_path / "history.db",
+                    replay_store=tmp_path / "replay_store")                            # nothing in the real out/
     s.settings["replays"] = str(tmp_path / "replays")
     s.settings["auto_scan"] = False
     s._game_running = lambda: False                     # as if Siege were closed (scans wait for that)
@@ -415,3 +416,39 @@ def test_every_mic_phrase_is_kept_whole():
     got = mic_phrases(words)
     assert [p["text"] for p in got] == ["Let's hit B.", "Default and wait"]
     assert got[0]["video_s"] == 10.0 and got[0]["end_s"] == 11.1 and got[1]["words"] == 3
+
+
+def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, tmp_path):
+    from tests.test_replays import make_match
+    srv, port = server
+    src = tmp_path / "MatchReplay"
+    make_match(src / "Match-2026-11-27_20-02-00-1", [(0, 0), (1, 0), (2, 0), (3, 0)], world=446546313105,
+               when="2026-11-27-20-04-57")                                  # recorded below; map unknown to the lists
+    make_match(src / "Match-2026-11-27_21-34-00-1", [(0, 0), (0, 1), (1, 1), (1, 2)], world=413779563590,
+               when="2026-11-27-21-35-32")                                  # not recorded
+    service.settings["replay_folder"] = str(src)
+    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video.write_bytes(b"x")
+    fake_scan(service.scans_dir, video.stem, video, "house", 30)
+    service.sync_history()
+    assert service.sync_replays() == 2                                      # Siege "closed" in the fixture
+    ms = json.loads(_req(port, "/api/matches")[1])
+    assert [m["map"] for m in ms] == ["Bank", "House"]                      # newest first
+    bank, house = ms
+    assert bank["limited"] and bank["id"] == "rMatch-2026-11-27_21-34-00-1" and bank["result"]["won"] is False
+    assert not house["limited"] and house["result"] == {"won": True, "final": [3, 0], "match_type": "Ranked"}
+    d = json.loads(_req(port, "/api/match/" + bank["id"])[1])
+    assert d["limited"] and [r["won"] for r in d["replay"]] == [False, True, False] and d["team"][0]["me"]
+    assert _req(port, "/api/match/rMatch-../../etc")[0] == 404
+    h = json.loads(_req(port, "/api/home")[1])
+    assert h["match"]["limited"] and h["match"]["map"] == "Bank"            # the last match wasn't recorded
+    assert [x["map"] for x in h["session"]] == ["House", "Bank"] and h["session"][0]["score"] == 30
+    from r6hud import replays
+    assert replays.learned_maps(service.replay_store) == {"446546313105": "House"}
+
+
+def test_outplayed_recordings_are_named_by_their_end():
+    m = {"prefix": "out/batch/Rainbow 6 Siege_11-21-2026_6-16-45-988",
+         "video": "E:/x/Outplayed/Rainbow 6 Siege_11-21-2026_6-16-45-988.mp4"}
+    assert svc.ends_named(m) and svc.played_at(m) == datetime(2026, 11, 21, 6, 16, 45)
+    assert not svc.ends_named({"prefix": "out/recorded/r6hud_11-27-2026_22-31-57", "video": "replays/r6hud_11-27-2026_22-31-57.mp4"})

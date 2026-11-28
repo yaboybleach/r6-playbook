@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,6 +31,7 @@ DEFAULTS = {
     "auto_scan": True,                      # scan each recording when it's saved
     "mode": "match",                        # "match": one file per match; "session": one per Siege session
     "scan_while_playing": False,            # False: scans wait until Siege is closed
+    "replay_folder": None,                  # Siege's MatchReplay folder; None: found automatically
 }
 
 
@@ -64,6 +65,8 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = (str(v).strip() or None) if v else None
         elif k == "replays":
             s[k] = str(v).strip() or DEFAULTS["replays"]
+        elif k == "replay_folder":
+            s[k] = (str(v).strip() or None) if v else None
     return s
 
 
@@ -72,8 +75,12 @@ class Service:
     in tests)."""
 
     def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None,
-                 scans_dir: Path = None, db: Path = None):
+                 scans_dir: Path = None, db: Path = None, replay_store: Path = None):
+        from .. import replays
         self.settings_path = Path(settings_path)
+        self.replay_store = Path(replay_store or replays.STORE)
+        self._replay_stop = threading.Event()
+        self._durations: dict = {}
         self.scans_dir, self.db = Path(scans_dir or SCANS), Path(db or DB)
         self.settings = load_settings(self.settings_path)
         self.lock = threading.Lock()
@@ -384,28 +391,36 @@ class Service:
 
     def matches(self) -> list[dict]:
         from .. import history
-        if not self.db.exists():
-            return []
-        con = history.connect(self.db)
-        try:
-            rows = history.matches(con)
-        finally:
-            con.close()
+        rows = []
+        if self.db.exists():
+            con = history.connect(self.db)
+            try:
+                rows = history.matches(con)
+            finally:
+                con.close()
+        linked, alone = self._links(rows)
         out = []
         for m in rows:
             meta = _json(Path(m["prefix"] + "_meta.json"))
             out.append({"id": m["id"], "name": Path(m["prefix"]).name, "map": map_title(m["map"]),
-                        "played": m["played"], "rounds": meta.get("rounds"), "score": meta.get("total"),
+                        "played": m["played"],
+                        "at": (linked[m["id"]]["started"][:16] if m["id"] in linked
+                               else played_at(m).isoformat(timespec="minutes")),
+                        "rounds": meta.get("rounds"), "score": meta.get("total"),
                         "fights": m["fights"], "sides": _sides(m["prefix"]),
                         "video": bool(m["video"] and Path(m["video"]).exists()),
-                        "report": Path(m["prefix"] + "_report.html").exists()})
-        return out
+                        "report": Path(m["prefix"] + "_report.html").exists(),
+                        "result": _result(linked.get(m["id"])), "limited": False})
+        for r in alone:
+            out.append(_replay_row(r))
+        return sorted(out, key=lambda m: m["at"] or "", reverse=True)
 
     def match_detail(self, match_id: int) -> dict | None:
         m = self._match(match_id)
         if m is None:
             return None
         prefix = m["prefix"]
+        rep = self._links([m])[0].get(m["id"])
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
@@ -417,7 +432,8 @@ class Service:
                 "items": [{"round": r.get("round"), "video_s": _num(r.get("video_s")), "score": _num(r.get("score")),
                            "reasons": r.get("reasons")} for r in _csv(prefix + "_items.csv")],
                 "video": bool(m["video"] and Path(m["video"]).exists()),
-                "report": Path(prefix + "_report.html").exists()}
+                "report": Path(prefix + "_report.html").exists(),
+                "limited": False, "result": _result(rep), "replay": _replay_rounds(rep)}
 
     def match_file(self, match_id: int, kind: str) -> Path | None:
         """The match's report or video, only for matches in the history."""
@@ -440,43 +456,150 @@ class Service:
         finally:
             con.close()
 
+    # --- Match Replays (Siege's .rec files) ---------------------------------------------------
+    def replay_folder(self) -> Path | None:
+        from .. import replays
+        f = self.settings.get("replay_folder")
+        return Path(f) if f else replays.find_folder()
+
+    def sync_replays(self) -> int:
+        """Keep every finished match from Siege's replay folder in the app's own store (the game
+        only keeps 12). Read-only on the game's side."""
+        from .. import replays
+        got = replays.import_all(self.replay_folder(), self._game_running(), self.replay_store, log=self._log)
+        if got:
+            self._log(f"read {len(got)} match replay{'s' if len(got) != 1 else ''}")
+        self._links(self._history_matches())          # names maps the lists don't know
+        return len(got)
+
+    def watch_replays(self, every: float = 60.0) -> threading.Thread:
+        def loop():
+            while not self._replay_stop.is_set():
+                try:
+                    self.sync_replays()
+                except Exception as e:              # noqa: BLE001 - try again next time
+                    self._log(f"replays: {type(e).__name__}: {e}")
+                self._replay_stop.wait(every)
+        t = threading.Thread(target=loop, name="r6hud-replays", daemon=True)
+        t.start()
+        return t
+
+    def stop_watching_replays(self) -> None:
+        self._replay_stop.set()
+
+    def _duration(self, video: str | None) -> float:
+        if not video:
+            return 0.0
+        if video not in self._durations:
+            try:
+                import av
+                with av.open(video) as c:
+                    self._durations[video] = float(c.duration or 0) / 1e6
+            except Exception:                       # noqa: BLE001
+                self._durations[video] = 0.0
+        return self._durations[video]
+
+    def _links(self, rows: list[dict]) -> tuple[dict, list[dict]]:
+        """({scanned match id: its replay}, replays with no recording). A replay belongs to the
+        recording it started in (from 2 min before the recording to its end); a recording split
+        into matches (_m1, _m2) takes the replay of the same map. Teaches the replay store map ids
+        it doesn't know from the scan's map."""
+        from .. import replays
+        reps = replays.stored(self.replay_store)
+        if not reps:
+            return {}, []
+        taken, linked = set(), {}
+        for m in sorted(rows, key=lambda m: played_at(m)):
+            dur = self._duration(m.get("video")) or 3600.0
+            start = played_at(m)
+            if ends_named(m):                   # Outplayed names a recording by when it ended
+                start -= timedelta(seconds=dur)
+            cands = []
+            for r in reps:
+                if r["key"] in taken:
+                    continue
+                dt = (datetime.fromisoformat(r["started"]) - start).total_seconds()
+                if -120 <= dt <= dur:
+                    same = bool(r.get("map")) and map_title(r["map"]) == map_title(m.get("map"))
+                    cands.append((not same, abs(dt), r))
+            if cands:
+                _, _, r = min(cands, key=lambda c: (c[0], c[1]))
+                taken.add(r["key"])
+                linked[m["id"]] = r
+                if not r.get("map") and m.get("map") and r.get("map_id"):
+                    replays.learn_map(r["map_id"], map_title(m["map"]), self.replay_store)
+                    r["map"] = map_title(m["map"])
+        return linked, [r for r in reps if r["key"] not in taken]
+
+    def replay_detail(self, key: str) -> dict | None:
+        """A match known only from its replay: no recording, so limited data."""
+        import re
+        if not re.fullmatch(r"Match-[\w-]+", key or ""):
+            return None
+        f = self.replay_store / f"{key}.json"
+        if not f.exists():
+            return None
+        from .. import replays
+        r = next((x for x in replays.stored(self.replay_store) if x["key"] == key), None)
+        if r is None:
+            return None
+        row = _replay_row(r)
+        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r),
+                "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
+                "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None}
+                           for x in r["rounds"]]}
+
     # --- Home: the last match ------------------------------------------------------------
     def home(self) -> dict:
-        """The last match played and the session around it, for the Home tab."""
-        from .. import history
-        if not self.db.exists():
+        """The last match played and the session around it, for the Home tab. A match with only
+        a replay (not recorded) shows limited data."""
+        rows = self._history_matches()
+        linked, alone = self._links(rows)
+        items = [("scan", datetime.fromisoformat(linked[m["id"]]["started"]) if m["id"] in linked
+                  else played_at(m), m) for m in rows] + \
+                [("replay", datetime.fromisoformat(r["started"]), r) for r in alone]
+        if not items:
             return {"match": None}
-        con = history.connect(self.db)
-        try:
-            rows = history.matches(con)
-        finally:
-            con.close()
-        if not rows:
-            return {"match": None}
-        for m in rows:
-            m["at"] = played_at(m)
-        rows.sort(key=lambda m: m["at"])
-        last = rows[-1]
-        session = [last]                      # matches played back to back with it (gaps under 3 h)
-        for m in reversed(rows[:-1]):
-            if (session[0]["at"] - m["at"]).total_seconds() > SESSION_GAP_S:
+        items.sort(key=lambda x: x[1])
+        kind, at, last = items[-1]
+        session = [items[-1]]                 # matches played back to back with it (gaps under 3 h)
+        for x in reversed(items[:-1]):
+            if (session[0][1] - x[1]).total_seconds() > SESSION_GAP_S:
                 break
-            session.insert(0, m)
+            session.insert(0, x)
+
+        def sess(x):
+            k, t, m = x
+            if k == "scan":
+                return {"id": m["id"], "map": map_title(m["map"]), "at": t.isoformat(timespec="minutes"),
+                        "score": _json(Path(m["prefix"] + "_meta.json")).get("total"),
+                        "result": _result(linked.get(m["id"]))}
+            row = _replay_row(m)
+            return {"id": row["id"], "map": row["map"], "at": row["at"], "score": None, "result": row["result"]}
+        out_session = [sess(x) for x in session]
+        if kind == "replay":
+            row = _replay_row(last)
+            return {"match": {**row, "best": None, "fights": None},
+                    "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None,
+                                "won": x["won"], "operator": x["my_operator"], "best": False} for x in last["rounds"]],
+                    "moments": [], "calls": {"heard": False, "mine": 0, "team": 0, "complete": 0, "quotes": []},
+                    "session": out_session}
         d = self.match_detail(last["id"])
         moments = _moments(d["plays"], d["items"])
         best = next((x for x in moments if x["score"] > 0 and x["kind"] == "fight"), None)
         rounds = d["rounds"]
         top = max((r["total"] or 0 for r in rounds), default=0)
-        return {"match": {"id": d["id"], "map": d["map"], "at": last["at"].isoformat(timespec="minutes"),
+        rep = {str(x["round"]): x for x in (d.get("replay") or [])} if len(d.get("replay") or []) == len(rounds) else {}
+        return {"match": {"id": d["id"], "map": d["map"], "at": at.isoformat(timespec="minutes"),
                           "score": d["score"], "rounds": len(rounds), "fights": last["fights"],
                           "sides": _sides(last["prefix"]), "video": d["video"], "report": d["report"],
-                          "best": best},
-                "rounds": [{**r, "best": top > 0 and r["total"] == top} for r in rounds],
+                          "best": best, "limited": False, "result": d["result"]},
+                "rounds": [{**r, "best": top > 0 and r["total"] == top,
+                            "won": rep.get(str(r["round"]), {}).get("won"),
+                            "operator": rep.get(str(r["round"]), {}).get("my_operator")} for r in rounds],
                 "moments": moments,
                 "calls": _calls(last["prefix"] + "_callouts.csv"),
-                "session": [{"id": m["id"], "map": map_title(m["map"]),
-                             "score": _json(Path(m["prefix"] + "_meta.json")).get("total"),
-                             "at": m["at"].isoformat(timespec="minutes")} for m in session]}
+                "session": out_session}
 
     def thumbnail(self, match_id: int, t: float) -> Path | None:
         """A still from the match's recording at t seconds (cached), for the Home card."""
@@ -555,6 +678,31 @@ def _sides(prefix: str) -> str:
 SESSION_GAP_S = 3 * 3600
 
 
+def _result(r: dict | None) -> dict | None:
+    """The match result from its replay: won/lost, the final score (yours first), the type."""
+    if not r:
+        return None
+    return {"won": r.get("won"), "final": r.get("final"), "match_type": r.get("match_type")}
+
+
+def _replay_rounds(r: dict | None) -> list[dict]:
+    if not r:
+        return []
+    return [{"round": x["round"], "won": x["won"], "side": x["side"], "my_operator": x["my_operator"],
+             "score_after": x["score_after"], "team_operators": x["team_operators"],
+             "enemy_operators": x["enemy_operators"]} for x in r["rounds"]]
+
+
+def _replay_row(r: dict) -> dict:
+    """A replay-only match as a row of the match list."""
+    from collections import Counter
+    sides = Counter(x["side"] or "?" for x in r["rounds"])
+    return {"id": "r" + r["key"], "name": r["key"], "map": r.get("map") or "Unknown map",
+            "played": r["started"][:10], "at": r["started"][:16], "rounds": len(r["rounds"]), "score": None,
+            "fights": None, "sides": ", ".join(f"{n} {k}" for k, n in sides.most_common()),
+            "video": False, "report": False, "limited": True, "result": _result(r)}
+
+
 def map_title(slug) -> str:
     """'calypsocasino' -> 'Calypso Casino' (the game's spelling when it's a known map)."""
     from ..callouts import MAP_NAMES, map_slug
@@ -564,12 +712,19 @@ def map_title(slug) -> str:
 MULTI = {1: "Kill", 2: "Double kill", 3: "Triple kill", 4: "Four kills", 5: "Ace"}
 
 
+def ends_named(m: dict) -> bool:
+    """Outplayed names its recordings by the time they ended ("Rainbow 6 Siege_11-21-2026_6-16-45-988"
+    holds the match that started at 5:53); r6hud's own are named by their start."""
+    v = str(m.get("video") or "")
+    return "outplayed" in v.lower() or Path(v or m["prefix"]).stem.startswith("Rainbow 6 Siege_")
+
+
 def played_at(m: dict) -> datetime:
     """When a match was played: from the recording's name (r6hud_MM-DD-YYYY_HH-MM-SS), else the
     video's time, else the day in the history."""
     import re
     name = Path(m.get("video") or m["prefix"]).stem
-    x = re.search(r"(\d\d)-(\d\d)-(\d{4})_(\d\d)-(\d\d)-(\d\d)", name)
+    x = re.search(r"(\d{1,2})-(\d{1,2})-(\d{4})_(\d{1,2})-(\d{1,2})-(\d{1,2})", name)
     if x:
         mo, d, y, h, mi, se = map(int, x.groups())
         try:

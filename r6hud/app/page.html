@@ -142,6 +142,15 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .tip{padding:18px 0;border-top:1px solid var(--line)}.tip:first-of-type{border-top:0;padding-top:4px}
 .tip h3{font-size:17px;margin:0 0 6px}.tip ul{margin:10px 0 0;padding-left:18px;color:var(--mut);font-size:13px}
 .hometip .tip{padding:0;border:0}
+.limited{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:14px;margin-bottom:16px;
+ background:linear-gradient(135deg,rgba(90,169,255,.12),rgba(90,169,255,.03));border:1px solid rgba(90,169,255,.35)}
+.limited b{display:block;color:var(--def);letter-spacing:1px;text-transform:uppercase;font-size:12.5px;margin-bottom:2px}
+.tagx{font-size:11px;font-weight:700;letter-spacing:.6px;padding:2px 7px;border-radius:6px;background:rgba(90,169,255,.12);color:var(--def);margin-left:6px;vertical-align:middle}
+.wl{font-size:11px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:6px}
+.wl.w{background:rgba(61,220,151,.15);color:var(--pos)}.wl.l{background:rgba(255,107,91,.14);color:var(--neg)}
+.res{font-weight:700}.res.w{color:var(--pos)}.res.l{color:var(--neg)}
+.rnd .op{font-size:12.5px;color:var(--mut);margin-top:2px}
+.team td.ops{color:var(--mut);font-size:13px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><nav>
@@ -164,6 +173,8 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
  <div id="h-empty" class="card welcome hidden"><div class="map">No matches yet</div>
   <p class="sub">Play with the recorder watching, and your last match shows up here once it's scanned.</p></div>
  <div id="h-main" class="hidden">
+  <div class="limited hidden" id="h-limited"><div><b>Limited Match Data</b>
+   <span class="sub">Your last match wasn't recorded, so this is only what the game's replay file holds: the result, each round and your operators.</span></div></div>
   <section class="hero">
    <div class="info">
     <div class="eyebrow" id="h-when"></div>
@@ -191,17 +202,22 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 <section id="matches" class="hidden">
  <div id="m-list"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">All matches</h2>
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
-  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Rounds</th><th class="n">Fights</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
+  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Result</th><th>Rounds</th><th class="n">Fights</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
   <div class="empty" id="m-empty"></div></div></div>
  <div id="m-detail" class="hidden">
   <div class="dhead"><button class="b" id="m-back">&larr; All matches</button>
    <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div></div>
    <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
-  <div class="split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
+  <div class="limited hidden" id="d-limited"><div><b>Limited Match Data</b>
+   <span class="sub">There's no recording of this match, so this is only what the game's own replay file holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
+  <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
    <div class="sub" style="margin:8px 4px 0">Click a play, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
    <div class="card"><h2>Rounds <small id="d-filter"></small></h2><div class="drounds" id="d-rounds"></div></div></div>
-  <h2>Plays</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
-   <tbody id="d-plays"></tbody></table></div>
+  <div class="card hidden" id="d-lrounds-card" style="margin-top:0"><h2>Rounds</h2><div class="rounds" id="d-lrounds"></div></div>
+  <div id="d-plays-wrap"><h2>Plays</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
+   <tbody id="d-plays"></tbody></table></div></div>
+  <div id="d-team-wrap" class="hidden"><h2>Your team <small>operators by round, from the game's replay</small></h2>
+   <div class="card" style="padding:6px 8px"><table class="tbl team"><thead><tr><th>Player</th><th>Operators</th></tr></thead><tbody id="d-team"></tbody></table></div></div>
   <div class="card hidden" id="d-report-card" style="margin-top:16px;padding:0"><iframe id="d-iframe" title="Full report"></iframe></div>
  </div></section>
 
@@ -223,6 +239,8 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
  <label>Frame rate</label><select id="s-fps"><option value="60">60 fps</option><option value="30">30 fps (smaller files, lighter)</option></select>
  <label>Quality (15 = best and biggest, 35 = smallest)</label><input type="number" id="s-quality" min="15" max="35">
  <label>Replays folder</label><input type="text" id="s-replays">
+ <label>Siege's Match Replay folder (empty: found automatically)</label><input type="text" id="s-replay_folder" placeholder="found automatically">
+ <div class="sub" style="margin-top:6px">Read only, after each match. The game keeps its last 12 matches; the app keeps what it reads in its own files.</div>
  <div class="check"><input type="checkbox" id="s-watch"><span>Watch for Siege when the app starts</span></div>
  <div class="check"><input type="checkbox" id="s-auto_scan"><span>Scan each recording when it's saved</span></div>
  <div class="check"><input type="checkbox" id="s-scan_while_playing"><span>Scan while Siege is open (off: scans wait until you close it)</span></div>
@@ -238,6 +256,8 @@ const hms=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return (
 const sgn=n=>n==null?"–":(n>0?"+":n<0?"−":"")+Math.abs(n);
 const P=n=>n==null?'<span class="zero">–</span>':`<span class="${n>0?"pos":n<0?"neg":"zero"}">${sgn(n)}</span>`;
 const PTS=n=>`<span class="pts ${n>0?"p":n<0?"n":"z"}">${sgn(n)}</span>`;
+const RES=r=>!r||r.won==null?"":`<span class="res ${r.won?"w":"l"}">${r.won?"Won":"Lost"} ${r.final?r.final.join("–"):""}</span>`;
+const WL=w=>w==null?"":`<span class="wl ${w?"w":"l"}">${w?"W":"L"}</span>`;
 const SIDE=s=>s=="defense"?'<span class="side d">DEF</span>':s=="attack"?'<span class="side a">ATK</span>':'<span class="side">?</span>';
 function when(iso){if(!iso)return"";const d=new Date(iso),now=new Date(),t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
  const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()),dd=new Date(d.getFullYear(),d.getMonth(),d.getDate()),diff=(day-dd)/864e5;
@@ -279,30 +299,33 @@ $("stop").onclick=()=>post("/api/recorder/stop").then(tick);
 let homeKey="";
 async function home(){let h;try{h=await (await fetch("/api/home",{cache:"no-store"})).json()}catch(e){return}
  const m=h.match;$("h-empty").classList.toggle("hidden",!!m);$("h-main").classList.toggle("hidden",!m);if(!m)return;
+ $("h-limited").classList.toggle("hidden",!m.limited);
  const key=JSON.stringify(h);if(key==homeKey)return;homeKey=key;
  $("h-when").textContent="Last match · "+when(m.at);$("h-map").textContent=m.map;
  $("h-meta").innerHTML=[`${m.rounds} round${m.rounds==1?"":"s"}`,m.sides,`${m.fights} fights`].filter(Boolean).map(x=>`<span>${E(x)}</span>`).join("");
- $("h-score").textContent=sgn(m.score);$("h-score").classList.toggle("low",(m.score||0)<0);
+ const R=m.result;if(m.limited){$("h-score").textContent=R&&R.final?R.final.join("–"):"–";$("h-score").classList.toggle("low",!!R&&R.won===false)}
+ else{$("h-score").textContent=sgn(m.score);$("h-score").classList.toggle("low",(m.score||0)<0)}
+ $("h-score").nextElementSibling.firstChild.textContent=m.limited?(R&&R.won!=null?(R.won?"won":"lost"):"final score"):"points";
  const ss=h.session.map(x=>x.score).filter(x=>x!=null),best=ss.length>1&&m.score!=null&&m.score>=Math.max(...ss);
- $("h-badge").textContent=best?"Your best this session":"";
+ $("h-badge").textContent=m.limited?(R&&R.match_type||""):best?"Your best this session":(R&&R.won!=null?`${R.won?"Won":"Lost"} ${R.final.join("–")}`:"");
  const c=h.calls,chips=[];if(c.heard){chips.push(`<span class="chip"><b>${c.mine}</b> of your calls</span>`,`<span class="chip"><b>${c.team}</b> team calls</span>`)}
  if(m.report)chips.push(`<button class="chip" id="h-report">Full report →</button>`);$("h-chips").innerHTML=chips.join("");
  if($("h-report"))$("h-report").onclick=()=>openMatch(m.id,null,null,true);
- const b=m.best,shot=$("h-shot");shot.classList.toggle("none",!(b&&m.video));
+ const b=m.best,shot=$("h-shot");shot.classList.toggle("hidden",!!m.limited);shot.classList.toggle("none",!(b&&m.video));
  shot.style.backgroundImage=b&&m.video?`url(/thumb/${m.id}/${(b.t+2).toFixed(1)})`:"";
  $("h-shot-t").innerHTML=b?`Best play · ${PTS(b.score)}`:"";$("h-shot-s").textContent=b?b.title+" · "+b.sub:(m.video?"":"The recording isn't on this PC any more.");
  shot.onclick=()=>{if(b&&m.video)openMatch(m.id,b.t)};
  const top=Math.max(1,...h.rounds.map(r=>Math.abs(r.total||0)));
  $("h-rounds").innerHTML=h.rounds.map(r=>`<div class="rnd${r.best?" best":""}" data-r="${E(r.round)}"><div class="top">Round ${E(r.round)}${SIDE(r.side)}</div>
-  <div class="v num ${r.total>0?"":r.total<0?"neg":"zero"}">${sgn(r.total)}</div><div class="f">${r.fights??0} fight${r.fights==1?"":"s"}${r.best?" · "+E(r.side||""):""}</div>
+  <div class="v num ${r.total>0?"":r.total<0?"neg":"zero"}">${m.limited?WL(r.won):sgn(r.total)+" "+WL(r.won)}</div><div class="f">${m.limited?E(r.operator||""):`${r.fights??0} fight${r.fights==1?"":"s"}`}${!m.limited&&r.operator?" · "+E(r.operator):""}${r.best?" · "+E(r.side||""):""}</div>
   <div class="meter${r.total<0?" n":""}" style="width:${Math.round(Math.abs(r.total||0)/top*100)}%"></div></div>`).join("");
- document.querySelectorAll("#h-rounds .rnd").forEach(x=>x.onclick=()=>openMatch(m.id,null,x.dataset.r));
+ document.querySelectorAll("#h-rounds .rnd").forEach(x=>x.onclick=()=>openMatch(m.id,null,m.limited?null:x.dataset.r));
  const good=h.moments.filter(x=>x.score>0),bad=h.moments.filter(x=>x.score<0);
  const mom=x=>`<div class="item" data-t="${x.t??""}"><div class="thumb ${x.score>0?"p":"n"}">${sgn(x.score)}</div><div><div class="t">${E(x.title)}</div><div class="s">${E(x.sub)}</div></div><span class="go">${m.video?"▶ Watch":""}</span></div>`;
- $("h-moments").innerHTML=(good.map(mom).join("")+(good.length&&bad.length?'<div class="sep"></div>':"")+bad.map(mom).join(""))||'<div class="empty">No scored plays in this match.</div>';
+ $("h-moments").innerHTML=m.limited?'<div class="empty">Moments come from a recording. Keep the recorder watching to get them next time.</div>':(good.map(mom).join("")+(good.length&&bad.length?'<div class="sep"></div>':"")+bad.map(mom).join(""))||'<div class="empty">No scored plays in this match.</div>';
  document.querySelectorAll("#h-moments .item").forEach(x=>x.onclick=()=>openMatch(m.id,x.dataset.t===""?null:+x.dataset.t));
  const NAMES={operators:"who",locations:"where",actions:"what",health:"health"};
- $("h-calls").innerHTML=!c.heard?'<div class="sub">This match was scanned before the app listened for callouts. Scan it again from the Scans tab to add them.</div>':
+ $("h-calls").innerHTML=m.limited?'<div class="sub">Calls come from a recording\'s audio.</div>':!c.heard?'<div class="sub">This match was scanned before the app listened for callouts. Scan it again from the Scans tab to add them.</div>':
   `<div class="split2"><div class="stat"><div class="v num">${c.mine}</div><div class="l">calls from your mic</div></div>
    <div class="stat"><div class="v num">${c.complete}</div><div class="l">with who + where + what</div></div></div>`+
   (c.quotes.map(q=>`<div class="quote" data-t="${q.t??""}">“${E(q.text)}”<div class="tags">${Object.keys(NAMES).map(k=>q.parts.includes(k)?`<span class="tag ok">✓ ${NAMES[k]}</span>`:`<span class="tag miss">${NAMES[k]}</span>`).join("")}</div></div>`).join("")||
@@ -310,11 +333,14 @@ async function home(){let h;try{h=await (await fetch("/api/home",{cache:"no-stor
  document.querySelectorAll("#h-calls .quote").forEach(x=>x.onclick=()=>openMatch(m.id,x.dataset.t===""?null:+x.dataset.t));
  const mx=Math.max(1,...ss.map(Math.abs));
  $("h-sess-h").textContent=h.session.length>1?"This session":"Last match";
- $("h-spark").innerHTML=h.session.map(x=>`<div class="${x.id==m.id?"cur":""}" data-id="${x.id}" title="${E(x.map)} · ${E(when(x.at))}"><b class="num ${x.score<0?"neg":""}">${sgn(x.score)}</b>
-  <i style="height:${Math.max(4,Math.round(Math.abs(x.score||0)/mx*100))}%"></i><span>${E(x.map)}</span></div>`).join("");
+ $("h-spark").innerHTML=h.session.map(x=>{const r=x.result,lim=x.score==null;return `<div class="${x.id==m.id?"cur":""}" data-id="${E(x.id)}" title="${E(x.map)} · ${E(when(x.at))}${r&&r.final?" · "+(r.won?"won ":"lost ")+r.final.join("–"):""}">
+  <b class="num ${x.score<0||(lim&&r&&r.won===false)?"neg":""}">${lim?(r&&r.final?r.final.join("–"):"–"):sgn(x.score)}</b>
+  <i style="height:${lim?14:Math.max(4,Math.round(Math.abs(x.score||0)/mx*100))}%${lim?";opacity:.45":""}"></i><span>${E(x.map)} ${WL(r?r.won:null)}</span></div>`}).join("");
  document.querySelectorAll("#h-spark>div").forEach(x=>x.onclick=()=>openMatch(x.dataset.id));
  const avg=ss.length?Math.round(ss.reduce((a,b)=>a+b,0)/ss.length):null;
- $("h-sess").innerHTML=h.session.length>1?`${h.session.length} matches · average <b style="color:var(--ink)">${sgn(avg)}</b>`:"Play a few in a row and they line up here."}
+ const W=h.session.filter(x=>x.result&&x.result.won===true).length,L=h.session.filter(x=>x.result&&x.result.won===false).length;
+ $("h-sess").innerHTML=h.session.length>1?[`${h.session.length} matches`,W+L?`<span class="res w">${W} won</span>, <span class="res l">${L} lost</span>`:"",
+  avg!=null?`average <b style="color:var(--ink)">${sgn(avg)}</b>${ss.length<h.session.length?` <span class="dim">(${ss.length} recorded)</span>`:""}`:""].filter(Boolean).join(" · "):"Play a few in a row and they line up here."}
 
 // ---- tips ----
 // the evidence reads "... (33%). With utility first: 1 of 13 (8%)." -> two bars of how often you died
@@ -340,15 +366,16 @@ async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status
  $("s-monitor").value=s.monitor??"";
  $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
- $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing}
+ $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||""}
 $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,mic:$("s-mic").value||null,fps:+$("s-fps").value,
- quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked});
+ quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
 
 // ---- matches ----
 async function matches(){const ms=await (await fetch("/api/matches",{cache:"no-store"})).json();
- $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${m.id}"><td>${E(m.played||"?")}</td><td><b>${E(m.map)}</b></td><td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td>
-  <td class="n">${m.fights}</td><td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
+ $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
+  <td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td>
+  <td class="n">${m.fights??"–"}</td><td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
  $("m-empty").textContent=ms.length?"":"No matches yet. Recordings appear here once they're scanned.";
  document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
 function seek(t){const v=$("d-video");if(t==null||isNaN(t)||!v.src)return;const go=()=>{v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})};
@@ -358,13 +385,23 @@ function filterRound(r){document.querySelectorAll("#d-plays tr[data-r]").forEach
  $("d-filter").innerHTML=r?`round ${E(r)} only · <button class="link" id="d-all" style="font-size:13px">show all</button>`:"click one to see its plays";
  if($("d-all"))$("d-all").onclick=()=>filterRound(null)}
 let current=null;
-async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+id,{cache:"no-store"})).json();current=d;
+async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;
  $("m-list").classList.add("hidden");$("m-detail").classList.remove("hidden");$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
- $("d-title").innerHTML=`${E(d.map)} ${PTS(d.score)}`;$("d-sub").textContent=`${d.played||""} · ${d.name}`;
+ $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`;
+ $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
+ ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
+ ["d-split","d-plays-wrap","d-report"].forEach(x=>$(x).classList.toggle("hidden",!!d.limited));
+ const rep={};(d.replay||[]).forEach(x=>rep[String(x.round)]=x);const useRep=(d.replay||[]).length==d.rounds.length;
+ if(d.limited){$("d-lrounds").innerHTML=(d.replay||[]).map(r=>`<div class="rnd"><div class="top">Round ${E(r.round)}${SIDE(r.side)}</div>
+   <div class="v">${WL(r.won)}</div><div class="op">${E(r.my_operator||"")}${r.score_after?` · ${r.score_after.join("–")}`:""}</div>
+   <div class="f">vs ${E((r.enemy_operators||[]).join(", "))}</div></div>`).join("");
+  $("d-team").innerHTML=(d.team||[]).map(p=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':""}</td>
+   <td class="ops">${Object.entries(p.operators).map(([k,v])=>`R${E(k)} ${E(v)}`).join(" · ")}</td></tr>`).join("");
+  $("d-video").removeAttribute("src");window.scrollTo({top:0});current=d;return}
  const v=$("d-video");if(d.video){v.classList.remove("hidden");if(!v.src.endsWith("/video/"+id))v.src="/video/"+id;$("d-novideo").textContent=""}
  else{v.removeAttribute("src");v.load();v.classList.add("hidden");$("d-novideo").textContent="The recording isn't on this PC any more."}
  $("d-report").disabled=!d.report;$("d-report").onclick=()=>{$("d-iframe").src="/report/"+id;$("d-report-card").classList.remove("hidden");$("d-report-card").scrollIntoView({behavior:"smooth"})};
- $("d-rounds").innerHTML=d.rounds.map(r=>`<div class="rnd" data-r="${E(r.round)}"><div class="top">R${E(r.round)}${SIDE(r.side)}</div><div class="v num">${P(r.total)}</div></div>`).join("")||'<div class="sub">no rounds</div>';
+ $("d-rounds").innerHTML=d.rounds.map(r=>{const x=useRep?rep[String(r.round)]:null;return `<div class="rnd" data-r="${E(r.round)}"><div class="top">R${E(r.round)}${x?WL(x.won):SIDE(r.side)}</div><div class="v num">${P(r.total)}</div>${x&&x.my_operator?`<div class="op">${E(x.my_operator)}</div>`:""}</div>`}).join("")||'<div class="sub">no rounds</div>';
  document.querySelectorAll("#d-rounds .rnd").forEach(x=>x.onclick=()=>filterRound(x.classList.contains("on")?null:x.dataset.r));
  $("d-plays").innerHTML=d.plays.map(p=>`<tr class="click" data-r="${E(p.round)}" data-t="${p.start_s??""}"><td>R${E(p.round)}</td><td>${E(p.clock)}</td><td>${E(p.room)}</td><td>${E(p.outcome)}</td>
   <td class="n">${P(p.score)}</td><td class="why">${E(p.reasons)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">no plays</td></tr>';

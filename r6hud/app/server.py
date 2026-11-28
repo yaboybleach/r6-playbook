@@ -64,6 +64,9 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/home":
                 return self._send(200, service.home())
             parts = path.strip("/").split("/")
+            if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].startswith("rMatch-"):
+                d = service.replay_detail(parts[2][1:])
+                return self._send(200, d) if d else self._send(404, {"error": "no such match"})
             if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].isdigit():
                 d = service.match_detail(int(parts[2]))
                 return self._send(200, d) if d else self._send(404, {"error": "no such match"})

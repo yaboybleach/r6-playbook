@@ -395,6 +395,21 @@ def scan_listen(video, rows, map_name, out, model="small.en", device="auto"):
     return calls
 
 
+def cmd_replays(a):
+    """Keep Siege's finished match replays in out/replays/ (read only; the game keeps just 12)."""
+    from . import replays
+    from .app.service import game_running
+    folder = Path(a.folder) if a.folder else replays.find_folder()
+    print(f"replay folder: {folder or 'not found (pass --folder)'}")
+    got = replays.import_all(folder, game_running())
+    print(f"{len(got)} new or changed match{'es' if len(got) != 1 else ''} -> {replays.STORE}")
+    for m in replays.stored()[-a.show:]:
+        res = "won" if m["won"] else "lost" if m["won"] is False else "-"
+        rounds = "".join("W" if r["won"] else "L" if r["won"] is False else "?" for r in m["rounds"])
+        print(f"  {m['started'][:16].replace('T', ' ')}  {m.get('map') or '?':16} {m['match_type']:11} "
+              f"{res:4} {'-'.join(map(str, m['final']))}  {rounds}")
+
+
 def cmd_listen(a):
     """Callouts from the recording's audio -> <prefix>_callouts.csv (see r6hud.audio)."""
     from .audio import listen
@@ -629,6 +644,10 @@ def main(argv=None):
     li.add_argument("--reparse", action="store_true",
                     help="re-read your own stored calls with the current callout words (no transcribing)")
     li.set_defaults(func=cmd_listen)
+    rp = sub.add_parser("replays", help="keep Siege's finished match replays (results, rounds, your team)")
+    rp.add_argument("--folder", help="Siege's MatchReplay folder (default: found automatically)")
+    rp.add_argument("--show", type=int, default=10, help="list the last N matches kept")
+    rp.set_defaults(func=cmd_replays)
     rc = sub.add_parser("record", help="record the screen with separate game, Discord and mic tracks")
     rc.add_argument("--out", default="replays", help="where recordings go (default replays/)")
     rc.add_argument("--now", action="store_true", help="start now instead of waiting for the game; Ctrl+C stops")

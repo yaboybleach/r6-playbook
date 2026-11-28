@@ -1,0 +1,79 @@
+"""Siege's match replays (r6hud.replays) and how the app uses them: synthetic .rec headers only."""
+import json
+import os
+import struct
+import time
+from pathlib import Path
+
+from r6hud import replays
+
+
+def kv(k, v):
+    k, v = k.encode(), str(v).encode()
+    return struct.pack("<Q", len(k)) + k + struct.pack("<Q", len(v)) + v
+
+
+def player(pid, name, team, op):
+    return b"".join(kv(k, v) for k, v in (("playerid", pid), ("profileid", f"p-{pid}"), ("playername", name),
+                                          ("team", team), ("heroname", "1"), ("rolename", op)))
+
+
+def rec(path, n, before, after, ours="1", world=441825219764, mtype=2, when="2026-11-27-22-31-56"):
+    """One round file: our team is `ours`; scores are (ours, theirs)."""
+    theirs = "0" if ours == "1" else "1"
+    s = {ours: before[0], theirs: before[1]}
+    e = {ours: after[0], theirs: after[1]}
+    enemies = b"".join(player(f"e{i}", f"enemy{i}", theirs, op) for i, op in enumerate(("THATCHER", "ASH", "SLEDGE", "THERMITE", "GRIM")))
+    mine = b"".join(player(f"m{i}", f"mate{i}", ours, op) for i, op in enumerate(("ELA", "SMOKE", "MUTE", "BANDIT", "JAGER")))
+    fields = b"".join(kv(k, v) for k, v in (
+        ("version", "Y11S3_Alpha04"), ("datetime", when), ("matchtype", mtype), ("worldid", world),
+        ("recordingprofileid", "p-m0"), ("gamemodeid", 327933806), ("roundnumber", n - 1),
+        (f"teamname{ours}", "YOUR TEAM"), (f"startingteamscore{ours}", s[ours]),
+        (f"teamname{theirs}", "ENEMY TEAM"), (f"startingteamscore{theirs}", s[theirs]), ("id", "abc")))
+    tail = kv("teamscore0", e["0"]) + kv("teamscore1", e["1"])
+    path.write_bytes(b"dissect\x00" + b"\x00" * 24 + enemies + fields + mine + tail + b"\xff" * 64)
+
+
+def make_match(folder, scores, **kw):
+    folder.mkdir(parents=True)
+    for i in range(1, len(scores)):
+        rec(folder / f"{folder.name}-R{i:02d}.rec", i, scores[i - 1], scores[i], **kw)
+
+
+def test_a_match_folder_becomes_round_results(tmp_path):
+    m = tmp_path / "MatchReplay" / "Match-2026-11-27_22-30-06-24844"
+    make_match(m, [(0, 0), (0, 1), (1, 1), (2, 1), (3, 1), (4, 1)], ours="0")   # "YOUR TEAM" is team 0 here
+    got = replays.read_match(m)
+    assert got["map"] == "Outback" and got["match_type"] == "Ranked" and got["started"] == "2026-11-27T22:31:56"
+    assert [r["won"] for r in got["rounds"]] == [False, True, True, True, True]
+    assert got["final"] == [4, 1] and got["won"] is True
+    assert got["rounds"][0]["side"] == "defense" and got["rounds"][0]["my_operator"] == "Ela"
+    names = [p["name"] for p in got["team"]]
+    assert names[0] == "mate0" and got["team"][0]["me"] and not any(n.startswith("enemy") for n in names)
+    assert "enemy0" not in json.dumps(got)                      # enemies: operators only, never names
+
+
+def test_import_keeps_finished_matches_in_the_apps_own_store(tmp_path):
+    src, store = tmp_path / "MatchReplay", tmp_path / "store"
+    make_match(src / "Match-2026-11-27_22-30-06-1", [(0, 0), (1, 0)])
+    make_match(src / "Match-2026-11-23_14-45-00-1", [(0, 0), (1, 0)], mtype=3)   # custom game: not kept
+    before = {f: f.stat().st_mtime for f in src.rglob("*.rec")}
+    assert [m["key"] for m in replays.import_all(src, game_running=True, store=store)] == []   # just played
+    old = time.time() - replays.IDLE_S - 5
+    for f in src.rglob("*.rec"):
+        os.utime(f, (old, old))
+    assert [m["key"] for m in replays.import_all(src, game_running=True, store=store)] == ["Match-2026-11-27_22-30-06-1"]
+    assert replays.import_all(src, game_running=False, store=store) == []        # unchanged: not read again
+    assert {f: f.stat().st_mtime for f in src.rglob("*.rec")} == {f: old for f in before}   # the game's files untouched
+    import shutil
+    shutil.rmtree(src)                                                           # the game deleted it (12-match limit)
+    assert [m["key"] for m in replays.stored(store)] == ["Match-2026-11-27_22-30-06-1"]
+
+
+def test_unknown_map_ids_are_learned_from_a_scan(tmp_path):
+    m = tmp_path / "Match-2026-11-27_20-03-00-1"
+    make_match(m, [(0, 0), (1, 0)], world=446546313105)
+    store = tmp_path / "store"
+    assert replays.read_match(m)["map"] is None
+    replays.learn_map(446546313105, "House", store)
+    assert replays.read_match(m, replays.learned_maps(store))["map"] == "House"
