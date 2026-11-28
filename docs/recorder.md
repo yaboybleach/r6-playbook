@@ -1,0 +1,40 @@
+# Recorder (`r6hud record`)
+
+r6hud records matches itself, so it doesn't need Outplayed, OBS or NVIDIA. Everything is captured from outside the game:
+
+| What | How | Touches the game? |
+|---|---|---|
+| Video | Windows Desktop Duplication of the game's monitor (like OBS "display capture"), encoded by the graphics card (NVENC) | No |
+| Game sound (in-game voice, announcer) | Windows process loopback: the audio engine hands over what the game plays | No: the game isn't opened |
+| Discord | process loopback of Discord | No |
+| Your mic | the default recording device (or `--mic`) | No |
+| Finding the game | Windows' process list and window positions (what Task Manager shows) | No |
+
+There's no game-capture hook or injection of any kind.
+
+## Use
+
+```powershell
+.venv\Scripts\python -m r6hud.cli record
+```
+
+- **Start and stop:** it waits for Siege to start, records while it runs, and finishes 15 s after the game closes. It then waits for the next game. Ctrl+C stops and saves.
+- **Where it saves:** `replays\r6hud_<month-day-year_hour-minute-second>.mp4`.
+- **Audio tracks:** 1 mix, 2 game, 3 mic, 4 Discord. Players like VLC let you pick a track; `r6hud listen` reads them all.
+- `--now`: start right away, without the game (for testing).
+- `--scan`: scan each recording automatically when it's saved, into `out\recorded\`.
+- `--devices`: list microphones and monitors. `--mic "Yeti"` and `--monitor 2` pick one.
+- `--fps 30` and `--quality 26`: smaller files.
+
+## What happens while recording
+
+- A folder `replays\session_<date>_<time>\` fills with `video.mkv`, one raw file per audio track, and `session.json`.
+- **Separate timing per track:** each audio packet is placed by the time Windows stamped on it. If Discord or the game is quiet, closed, or starts later, its track gets silence there, and nothing shifts.
+- **When it stops,** the folder becomes one MP4, and the folder is deleted once that worked.
+- **If the recorder is killed,** the folder stays. The next `r6hud record` finishes it first, or run `r6hud record --finish "replays\session_..."`.
+
+## Measured on this PC (2026-11-27)
+
+- **Video:** about 56 fps at 1920x1080. The capture process uses about a quarter of one CPU core; the video encoding runs on the RTX 3080's own video chip.
+- **Sync:** sound lands 0–40 ms after the picture, the usual audio-output delay.
+- **Not measured yet:** the frame-rate cost to the game in a real match. Compare your in-game FPS counter with the recorder on and off.

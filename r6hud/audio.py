@@ -4,6 +4,8 @@ Outplayed (OBS) recordings carry three audio tracks (checked 2026-11-24):
   track 1  the mix of the two below
   track 2  game sound, the teammates' voice chat and the announcer   -> source "team" / "game"
   track 3  the player's own microphone (noise-gated)                   -> source "mic"
+r6hud's own recorder (r6hud record) adds:
+  track 4  Discord (the team's voice call)                               -> source "team"
 
 Speech is transcribed locally with faster-whisper (small.en: on the team track, with gunfire
 under it, it beat large-v3-turbo, which merged phrases and invented text). The GPU is used when
@@ -41,6 +43,7 @@ from pathlib import Path
 import numpy as np
 
 TEAM_TRACK, MIC_TRACK = 1, 2          # indexes among the file's audio streams
+DISCORD_TRACK = 3                     # r6hud record: Discord on its own track
 RATE = 16000
 CHUNK_S = 300                         # decode and transcribe this many seconds at a time
 MODEL = "small.en"
@@ -348,7 +351,10 @@ def listen(video: str, parts: list[tuple[float, float, str | None]], model_name:
     map decides which room names count)."""
     from .callouts import load_rooms
     n = audio_tracks(video)
-    if n >= 3:
+    if n >= 4:
+        # r6hud's own recorder: 4th track = Discord, where the team talks when they're on a call
+        tracks = ((MIC_TRACK, "mic"), (TEAM_TRACK, "team"), (DISCORD_TRACK, "team"))
+    elif n >= 3:
         tracks = ((MIC_TRACK, "mic"), (TEAM_TRACK, "team"))
     else:
         # an edited export (Outplayed "Project" files) keeps only the mix: voices can't be told

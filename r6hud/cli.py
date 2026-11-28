@@ -424,6 +424,43 @@ def cmd_layouts(a):
               f"scale={lay.scale:g}  {lay.description}")
 
 
+def cmd_record(a):
+    """Record the screen and separate audio tracks (r6hud.recorder)."""
+    from . import recorder
+    if a.devices:
+        from .capture import displays, wasapi
+        print("microphones:")
+        for name, default in wasapi.microphones():
+            print(f"  {'*' if default else ' '} {name}")
+        print("monitors:")
+        for o in displays.outputs():
+            print(f"  {o.index}: {o.name} {o.right - o.left}x{o.bottom - o.top} at ({o.left}, {o.top})"
+                  + ("  main" if o.primary else ""))
+        return
+    if a.finish:
+        recorder.finish(Path(a.finish), keep=a.keep)
+        return
+    if a.game_exe:
+        from .capture import procs
+        procs.GAME_EXES.insert(0, a.game_exe)
+    after = None
+    if a.scan:
+        def after(path):
+            import subprocess
+            out = Path("out") / "recorded" / path.stem
+            out.parent.mkdir(parents=True, exist_ok=True)
+            print(f"scanning {path} -> {out} (low priority, in the background)")
+            subprocess.Popen([sys.executable, "-m", "r6hud.cli", "scan", str(path), "--out", str(out), "--jobs", "2"])
+    recorder.record(Path(a.out), now=a.now, once=a.once, monitor=a.monitor, mic=a.mic, fps=a.fps,
+                    quality=a.quality, keep=a.keep, after=after, duration=a.duration)
+    # the recordings are saved: exit even if a capture thread or the video process won't let go
+    # (a test run once stayed alive after saving its file)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    import os
+    os._exit(0)
+
+
 def cmd_tips(a):
     """Refresh the match history from analysed folders, then the tips (r6hud.tips)."""
     from . import history, tips
@@ -524,6 +561,22 @@ def main(argv=None):
     li.add_argument("--reparse", action="store_true",
                     help="re-read your own stored calls with the current callout words (no transcribing)")
     li.set_defaults(func=cmd_listen)
+    rc = sub.add_parser("record", help="record the screen with separate game, Discord and mic tracks")
+    rc.add_argument("--out", default="replays", help="where recordings go (default replays/)")
+    rc.add_argument("--now", action="store_true", help="start now instead of waiting for the game; Ctrl+C stops")
+    rc.add_argument("--once", action="store_true", help="stop after one game session")
+    rc.add_argument("--monitor", type=int, help="1 = main monitor, then left to right (default: the game's)")
+    rc.add_argument("--mic", help="part of the microphone's name (default: Windows' default mic)")
+    rc.add_argument("--fps", type=int, default=60)
+    rc.add_argument("--quality", type=int, default=23, help="lower = better and bigger (default 23)")
+    rc.add_argument("--keep", action="store_true", help="keep the raw session files after the MP4 is made")
+    rc.add_argument("--scan", action="store_true", help="scan each recording when it's saved")
+    rc.add_argument("--devices", action="store_true", help="list microphones and monitors, then quit")
+    rc.add_argument("--finish", metavar="FOLDER", help="build the MP4 from a session folder left behind")
+    rc.add_argument("--game-exe", help="treat this program as the game too (e.g. a new Siege .exe name)")
+    rc.add_argument("--duration", type=float, help="stop after this many seconds")
+    rc.set_defaults(func=cmd_record)
+
     tp = sub.add_parser("tips", help="strategy tips from your match history (your own numbers, no AI model)")
     tp.add_argument("folders", nargs="*", default=[],
                     help="analysed output folders to add or refresh (whole matches only, not clips)")

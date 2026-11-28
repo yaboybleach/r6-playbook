@@ -15,6 +15,7 @@ enforced in code by `r6hud/guard.py`.
 | `r6hud listen out/x` | Callouts from the audio: your mic, the team's voice track, the announcer. |
 | `r6hud live [--lan] [--replay <video>]` | Read the screen during a match. Live page at http://localhost:8765/. Ctrl+C writes the report. |
 | `r6hud import-operators [--write --icons]` | Update operator loadouts from Ubisoft's site. |
+| `r6hud record [--now] [--scan]` | Record the screen with separate audio tracks into replays/ (docs/recorder.md). Waits for Siege, stops when it closes. |
 | `r6hud tips out/batch out/demo ...` | Add analysed matches to the history (out/history.db), then the top tips from your own numbers (out/tips.md). |
 
 ## What it reads (all from your own screen)
