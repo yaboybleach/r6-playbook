@@ -61,6 +61,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.matches())
             if path == "/api/scans":
                 return self._send(200, service.scan_list())
+            if path == "/api/home":
+                return self._send(200, service.home())
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].isdigit():
                 d = service.match_detail(int(parts[2]))
@@ -70,6 +72,15 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 if f is None:
                     return self._send(404, {"error": "no report"})
                 return self._send(200, f.read_bytes(), "text/html; charset=utf-8")
+            if len(parts) == 3 and parts[0] == "thumb" and parts[1].isdigit():
+                try:
+                    t = float(parts[2])
+                except ValueError:
+                    return self._send(400, {"error": "bad time"})
+                f = service.thumbnail(int(parts[1]), t)
+                if f is None:
+                    return self._send(404, {"error": "no picture"})
+                return self._send(200, f.read_bytes(), "image/jpeg")
             if len(parts) == 2 and parts[0] == "video" and parts[1].isdigit():
                 f = service.match_file(int(parts[1]), "video")
                 if f is None:

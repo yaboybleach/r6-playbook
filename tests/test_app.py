@@ -371,3 +371,36 @@ def test_scan_listens_for_callouts(tmp_path, monkeypatch):
     monkeypatch.setattr(audio, "listen", broken)
     assert cli.scan_listen("v.mp4", rows, None, tmp_path / "y") is None
     assert not (tmp_path / "y_callouts.csv").exists()
+
+
+def test_home_shows_the_last_match_and_its_session(server, service, tmp_path):
+    srv, port = server
+    assert json.loads(_req(port, "/api/home")[1]) == {"match": None}
+    for stamp, m, total in (("11-27-2026_16-00-00", "oregon", 4), ("11-27-2026_20-02-16", "calypsocasino", 30),
+                            ("11-27-2026_20-40-00", "house", 12)):
+        video = tmp_path / f"r6hud_{stamp}.mp4"
+        video.write_bytes(b"x")
+        fake_scan(service.scans_dir, video.stem, video, m, total)
+    last = service.scans_dir / "r6hud_11-27-2026_20-40-00"
+    Path(str(last) + "_plays.csv").write_text(
+        "play,round,side,start_s,clock,room,outcome,score,reasons\n"
+        "1,1,defense,100,152,2F Office,won,10,engagement +6: 2 clean kill(s): no damage taken within 2 s; initiative +1: shot first\n"
+        "2,2,attack,300,68,1F Lobby,died,-4,info +1: a teammate called out ash; engagement -3: died without returning fire (no shots); initiative -1: caught: took damage before firing\n")
+    Path(str(last) + "_items.csv").write_text('round,video_s,score,reasons\n1,90,3,"""Ash in Lobby pushing"" at 1:15: operator ash (missing health)"\n')
+    Path(str(last) + "_callouts.csv").write_text("video_s,source,kind,operators,locations,actions,health,text\n"
+                                                "90,mic,call,ash,Lobby,pushing,,Ash in Lobby pushing\n95,team,call,,,,,\n")
+    service.sync_history()
+    h = json.loads(_req(port, "/api/home")[1])
+    m = h["match"]
+    assert (m["map"], m["score"], m["at"]) == ("House", 12, "2026-11-27T20:40")
+    assert [s["map"] for s in h["session"]] == ["Calypso Casino", "House"]        # 16:00 is over 3 h before
+    assert [r["best"] for r in h["rounds"]] == [False, True]
+    titles = [(x["title"], x["sub"]) for x in h["moments"]]
+    assert titles[0] == ("Double kill in 2F Office", "R1 · 2:32 · 2 clean kills, shot first")
+    assert ("Your call", "R1 · 1:15 · “Ash in Lobby pushing”") in titles
+    assert titles[-1] == ("Died in 1F Lobby", "R2 · 1:08 · died without returning fire, took damage before firing")
+    assert m["best"]["t"] == 100
+    assert h["calls"] == {"heard": True, "mine": 1, "team": 1, "complete": 1,
+                          "quotes": [{"text": "Ash in Lobby pushing", "t": 90, "parts": ["operators", "locations", "actions"]}]}
+    assert _req(port, f"/thumb/{m['id']}/12.0")[0] == 404          # not a real video: no picture, no error
+    assert _req(port, f"/thumb/{m['id']}/abc")[0] == 400

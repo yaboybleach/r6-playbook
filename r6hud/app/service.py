@@ -394,7 +394,7 @@ class Service:
         out = []
         for m in rows:
             meta = _json(Path(m["prefix"] + "_meta.json"))
-            out.append({"id": m["id"], "name": Path(m["prefix"]).name, "map": (m["map"] or "unknown").title(),
+            out.append({"id": m["id"], "name": Path(m["prefix"]).name, "map": map_title(m["map"]),
                         "played": m["played"], "rounds": meta.get("rounds"), "score": meta.get("total"),
                         "fights": m["fights"], "sides": _sides(m["prefix"]),
                         "video": bool(m["video"] and Path(m["video"]).exists()),
@@ -406,7 +406,7 @@ class Service:
         if m is None:
             return None
         prefix = m["prefix"]
-        return {"id": m["id"], "name": Path(prefix).name, "map": (m["map"] or "unknown").title(), "played": m["played"],
+        return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
                             "fights": _num(r.get("fights"))} for r in _csv(prefix + "_rounds.csv")],
@@ -439,6 +439,69 @@ class Service:
             return history.match(con, int(match_id))
         finally:
             con.close()
+
+    # --- Home: the last match ------------------------------------------------------------
+    def home(self) -> dict:
+        """The last match played and the session around it, for the Home tab."""
+        from .. import history
+        if not self.db.exists():
+            return {"match": None}
+        con = history.connect(self.db)
+        try:
+            rows = history.matches(con)
+        finally:
+            con.close()
+        if not rows:
+            return {"match": None}
+        for m in rows:
+            m["at"] = played_at(m)
+        rows.sort(key=lambda m: m["at"])
+        last = rows[-1]
+        session = [last]                      # matches played back to back with it (gaps under 3 h)
+        for m in reversed(rows[:-1]):
+            if (session[0]["at"] - m["at"]).total_seconds() > SESSION_GAP_S:
+                break
+            session.insert(0, m)
+        d = self.match_detail(last["id"])
+        moments = _moments(d["plays"], d["items"])
+        best = next((x for x in moments if x["score"] > 0 and x["kind"] == "fight"), None)
+        rounds = d["rounds"]
+        top = max((r["total"] or 0 for r in rounds), default=0)
+        return {"match": {"id": d["id"], "map": d["map"], "at": last["at"].isoformat(timespec="minutes"),
+                          "score": d["score"], "rounds": len(rounds), "fights": last["fights"],
+                          "sides": _sides(last["prefix"]), "video": d["video"], "report": d["report"],
+                          "best": best},
+                "rounds": [{**r, "best": top > 0 and r["total"] == top} for r in rounds],
+                "moments": moments,
+                "calls": _calls(last["prefix"] + "_callouts.csv"),
+                "session": [{"id": m["id"], "map": map_title(m["map"]),
+                             "score": _json(Path(m["prefix"] + "_meta.json")).get("total"),
+                             "at": m["at"].isoformat(timespec="minutes")} for m in session]}
+
+    def thumbnail(self, match_id: int, t: float) -> Path | None:
+        """A still from the match's recording at t seconds (cached), for the Home card."""
+        video = self.match_file(match_id, "video")
+        if video is None:
+            return None
+        t = max(0.0, round(float(t), 1))
+        out = self.scans_dir / "thumbs" / f"{video.stem}_{t:.1f}.jpg"
+        if out.exists():
+            return out
+        try:
+            import av
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with av.open(str(video)) as c:
+                st = c.streams.video[0]
+                c.seek(int(t / st.time_base), stream=st)
+                for f in c.decode(st):
+                    if f.time is not None and f.time >= t:
+                        img = f.to_image()
+                        img.thumbnail((960, 540))
+                        img.save(out, quality=82)
+                        return out
+        except Exception:                       # noqa: BLE001 - a missing still only hides the picture
+            return None
+        return None
 
     # --- what the page shows ----------------------------------------------------------------
     def status(self) -> dict:
@@ -487,6 +550,109 @@ def _sides(prefix: str) -> str:
     from collections import Counter
     c = Counter(r.get("side") or "?" for r in _csv(prefix + "_rounds.csv"))
     return ", ".join(f"{n} {k}" for k, n in c.most_common())
+
+
+SESSION_GAP_S = 3 * 3600
+
+
+def map_title(slug) -> str:
+    """'calypsocasino' -> 'Calypso Casino' (the game's spelling when it's a known map)."""
+    from ..callouts import MAP_NAMES, map_slug
+    if not slug:
+        return "Unknown map"
+    return next((n for n in MAP_NAMES if map_slug(n) == map_slug(slug)), str(slug).title())
+MULTI = {1: "Kill", 2: "Double kill", 3: "Triple kill", 4: "Four kills", 5: "Ace"}
+
+
+def played_at(m: dict) -> datetime:
+    """When a match was played: from the recording's name (r6hud_MM-DD-YYYY_HH-MM-SS), else the
+    video's time, else the day in the history."""
+    import re
+    name = Path(m.get("video") or m["prefix"]).stem
+    x = re.search(r"(\d\d)-(\d\d)-(\d{4})_(\d\d)-(\d\d)-(\d\d)", name)
+    if x:
+        mo, d, y, h, mi, se = map(int, x.groups())
+        try:
+            return datetime(y, mo, d, h, mi, se)
+        except ValueError:
+            pass
+    if m.get("video") and Path(m["video"]).exists():
+        return datetime.fromtimestamp(Path(m["video"]).stat().st_mtime)
+    try:
+        return datetime.fromisoformat(str(m.get("played")))
+    except ValueError:
+        return datetime(1970, 1, 1)
+
+
+def _checks(reasons: str) -> list[tuple[int, str]]:
+    """[(points, short text)] of a play's scored checks, biggest first ('shot first', ...)."""
+    import re
+    out = []
+    for part in (reasons or "").split("; "):
+        x = re.match(r"\s*[\w ]+? ([+-]\d+): (.*)", part)
+        if x and int(x.group(1)):
+            txt = x.group(2).replace("kill(s)", "kills")
+            bits = [b.strip() for b in re.sub(r"\s*\(.*?\)", "", txt).split(": ")]
+            # 'caught: took damage before firing' -> the detail; a one-word label alone says little
+            txt = bits[1] if len(bits) > 1 and len(bits[0].split()) == 1 and bits[1] else bits[0]
+            txt = re.sub(r"\b1 (clean )?kills\b", r"1 \1kill", txt)
+            out.append((int(x.group(1)), txt))
+    return sorted(out, key=lambda c: -abs(c[0]))
+
+
+def _clock(c) -> str:
+    n = _num(c)
+    return f"{int(n) // 60}:{int(n) % 60:02d}" if n is not None else ""
+
+
+def _moments(plays: list[dict], items: list[dict], best: int = 3, worst: int = 2) -> list[dict]:
+    """The match's best and worst moments: fights, and the player's own scored calls."""
+    import re
+    out = []
+    for p in plays:
+        if p["score"] is None:
+            continue
+        checks = _checks(p["reasons"])
+        kills = re.search(r"(\d+) (?:clean )?kill", p["reasons"] or "")
+        k = int(kills.group(1)) if kills else 0
+        room = p["room"] or "an unknown room"
+        if p["outcome"] == "died":
+            title = f"Died in {room}"
+        elif k:
+            title = f"{MULTI.get(k, f'{k} kills')} in {room}"
+        else:
+            title = f"{(p['outcome'] or 'fight').capitalize()} in {room}"
+        same = [t for pts, t in checks if (pts > 0) == (p["score"] > 0)]
+        why = ", ".join(same[:2])
+        out.append({"kind": "fight", "score": p["score"], "t": p["start_s"], "round": p["round"],
+                    "title": title,
+                    "sub": " · ".join(x for x in (f"R{p['round']}", _clock(p["clock"]), why) if x)})
+    for it in items:
+        x = re.match(r'"(.+?)" (?:at (\d+:\d\d)|in prep)', it["reasons"] or "")
+        if not x or not it["score"]:
+            continue
+        out.append({"kind": "call", "score": it["score"], "t": it["video_s"], "round": it["round"],
+                    "title": "Your call" if it["score"] > 0 else "Unclear call",
+                    "sub": " · ".join((f"R{it['round']}", x.group(2) or "prep", f"“{x.group(1)}”"))})
+    good = sorted((m for m in out if m["score"] > 0), key=lambda m: -m["score"])[:best]
+    bad = sorted((m for m in out if m["score"] < 0), key=lambda m: m["score"])[:worst]
+    return good + bad
+
+
+def _calls(path: str, quotes: int = 2) -> dict:
+    """Counts of the match's callouts and the player's most complete calls."""
+    rows = [r for r in _csv(path) if r.get("kind") == "call"]
+    mine = [r for r in rows if r.get("source") == "mic"]
+    parts = ("operators", "locations", "actions", "health")
+
+    def has(r):
+        return [k for k in parts if r.get(k)]
+    full = [r for r in mine if {"operators", "locations", "actions"} <= set(has(r))]
+    ranked = sorted((r for r in mine if r.get("text") and len(has(r)) >= 2), key=lambda r: -len(has(r)))
+    return {"heard": Path(path).exists(), "mine": len(mine),
+            "team": sum(r.get("source") == "team" for r in rows), "complete": len(full),
+            "quotes": [{"text": r["text"].strip(), "t": _num(r.get("video_s")), "parts": has(r)}
+                       for r in ranked[:quotes]]}
 
 
 def _last_error(log: str) -> str:
