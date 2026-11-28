@@ -345,10 +345,25 @@ def vocabulary(rooms) -> str:
             "'spawn peeking', 'on my ping'. Rooms: " + ", ".join(names) + ". Operators: " + ", ".join(ops) + ".")
 
 
+def mic_phrases(words: list[dict]) -> list[dict]:
+    """Every phrase of the player's own mic, kept whole (strategy calls, plans, talk): the
+    callout parser only keeps phrases that name an enemy, a room, an action or health. Only the
+    player's own words are kept this way; teammates' speech never is."""
+    out = []
+    for ph in phrases(words):
+        text = "".join(w["word"] for w in ph).strip()
+        if text:
+            out.append({"video_s": round(ph[0]["t"], 2), "end_s": round(ph[-1]["end"], 2), "text": text,
+                        "words": len(ph), "conf": round(float(np.mean([w["p"] for w in ph])), 2)})
+    return out
+
+
 def listen(video: str, parts: list[tuple[float, float, str | None]], model_name: str = MODEL,
-           device: str = "auto", log=print) -> list[dict]:
+           device: str = "auto", log=print, phrases_out: list | None = None,
+           mic_only: bool = False) -> list[dict]:
     """Calls for a recording. parts: [(start s, end s, map), ...], one per match in it (the
-    map decides which room names count)."""
+    map decides which room names count). phrases_out: a list that receives every phrase of the
+    player's own mic (mic_phrases). mic_only: transcribe only the player's mic track."""
     from .callouts import load_rooms
     n = audio_tracks(video)
     if n >= 4:
@@ -361,12 +376,19 @@ def listen(video: str, parts: list[tuple[float, float, str | None]], model_name:
         # apart, so its calls are listed as "mix" and not scored as the player's or the team's
         log(f"{n} audio track(s): only the mix; calls can't be told apart by speaker")
         tracks = ((0, "mix"),)
+    if mic_only:
+        tracks = tuple(t for t in tracks if t[1] == "mic")
+        if not tracks:
+            log("no mic track of its own in this recording: nothing to keep")
+            return []
     all_rooms = sorted({r for _, _, m in parts if m for r in load_rooms(m)})
     model, dev = load_model(model_name, device)
     log(f"transcribing with {model_name} on {dev}")
     out = []
     for track, source in tracks:
         words = transcribe(model, video, track, vocabulary(all_rooms), log)
+        if source == "mic" and phrases_out is not None:
+            phrases_out += [p for p in mic_phrases(words) if any(a <= p["video_s"] < b for a, b, _ in parts)]
         for a, b, m in parts:
             ws = [w for w in words if a <= w["t"] < b]
             out += find_calls(ws, source, load_rooms(m) if m else (), with_announcer=source != "mic")

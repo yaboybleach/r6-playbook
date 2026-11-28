@@ -378,12 +378,15 @@ def scan_listen(video, rows, map_name, out, model="small.en", device="auto"):
     from .audio import listen
     out = Path(out)
     t0 = time.time()
+    said = []
     try:
-        calls = listen(video, listen_parts(rows, map_name), model, device)
+        calls = listen(video, listen_parts(rows, map_name), model, device, phrases_out=said)
     except Exception as e:                      # noqa: BLE001 - the HUD scan is still worth keeping
         print(f"listening failed, no callouts this time: {type(e).__name__}: {e}")
         return None
     write_csv(out.with_name(out.name + "_callouts.csv"), calls)
+    if said:
+        write_csv(out.with_name(out.name + "_phrases.csv"), said)
     by = {}
     for c in calls:
         by[c["source"]] = by.get(c["source"], 0) + 1
@@ -414,8 +417,16 @@ def cmd_listen(a):
         print(f"{n} of your calls changed -> {out.name} (run analyze to score them)")
         return
     t0 = time.time()
-    calls = listen(video, parts, a.model, "cpu" if a.cpu else "auto")
+    said = []
+    if a.phrases_only:     # only your own mic, into <prefix>_phrases.csv; the callouts stay as they are
+        listen(video, parts, a.model, "cpu" if a.cpu else "auto", phrases_out=said, mic_only=True)
+        write_csv(prefix.with_name(prefix.name + "_phrases.csv"), said)
+        print(f"{len(said)} of your phrases in {time.time() - t0:.0f} s -> {prefix.name}_phrases.csv")
+        return
+    calls = listen(video, parts, a.model, "cpu" if a.cpu else "auto", phrases_out=said)
     write_csv(prefix.with_name(prefix.name + "_callouts.csv"), calls)
+    if said:
+        write_csv(prefix.with_name(prefix.name + "_phrases.csv"), said)
     by = {}
     for c in calls:
         by[(c["source"], c["kind"])] = by.get((c["source"], c["kind"]), 0) + 1
@@ -613,6 +624,8 @@ def main(argv=None):
     li.add_argument("--map", choices=available_maps())
     li.add_argument("--model", default="small.en", help="Whisper model (default small.en)")
     li.add_argument("--cpu", action="store_true", help="don't use the GPU")
+    li.add_argument("--phrases-only", action="store_true",
+                    help="transcribe only your mic and keep every phrase (<prefix>_phrases.csv); callouts untouched")
     li.add_argument("--reparse", action="store_true",
                     help="re-read your own stored calls with the current callout words (no transcribing)")
     li.set_defaults(func=cmd_listen)

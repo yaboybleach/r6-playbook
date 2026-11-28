@@ -1,0 +1,31 @@
+<!-- Label Studio interface for the player's own mic phrases: is it a strategy call, and which kind
+     (docs/phrase_labelling.md). Only the player's own mic is shown. -->
+<View>
+  <Header value="What kind of call is this? Listen if the words look wrong."/>
+  <Text name="where" value="$where"/>
+  <Text name="before" value="before:  $before"/>
+  <View style="font-size:20px;font-weight:600;margin:8px 0;padding:8px 12px;border-left:4px solid #ffb547">
+    <Text name="text" value="$text"/>
+  </View>
+  <Text name="after" value="after:  $after"/>
+  <Audio name="clip" value="$audio" hotkey="space"/>
+  <Choices name="type" toName="where" choice="single" showInline="false" required="true">
+    <Choice value="not a plan" hotkey="0" hint="Talk, banter, celebration, complaint, 'hold on'"/>
+    <Choice value="enemy info" hotkey="1" hint="Where/who an enemy is, what they did ('Ash in Bar', 'he rotated')"/>
+    <Choice value="site / hit" hotkey="2" hint="Attack: which site or room to hit ('let's go Kitchen', 'B site')"/>
+    <Choice value="setup / hold" hotkey="3" hint="Defense: where to play ('garage hold', 'hold the same site')"/>
+    <Choice value="tempo" hotkey="4" hint="Default, slow, wait for picks / rush, fast, go now"/>
+    <Choice value="rotate / retake" hotkey="5" hint="Move as a team: rotate, fall back, retake"/>
+    <Choice value="plant / defuse" hotkey="6" hint="Plant calls, post-plant play, defuse play ('play time')"/>
+    <Choice value="utility" hotkey="7" hint="Use, save or target gadgets ('save your flash for Kitchen')"/>
+    <Choice value="role" hotkey="8" hint="Who does what: anchor, roam, flank, 'I'll hold window'"/>
+    <Choice value="together / numbers" hotkey="9" hint="Play together, trade, 'we're 3v2'"/>
+  </Choices>
+  <Choices name="who" toName="where" choice="single" showInline="true" visibleWhen="choice-unselected" whenTagName="type" whenChoiceValue="not a plan">
+    <Choice value="whole team" hint="A plan for everyone"/>
+    <Choice value="one teammate" hint="Told to one person ('Bandit, keep those')"/>
+    <Choice value="myself" hint="What you'll do ('I'm gonna frag the rotate hole')"/>
+  </Choices>
+  <TextArea name="place" toName="where" placeholder="Site or room it names, if any (e.g. B, Kitchen, garage)" maxSubmissions="1" rows="1"/>
+  <TextArea name="fixed" toName="where" placeholder="The right words, if the text is wrong (optional)" maxSubmissions="1" rows="1"/>
+</View>

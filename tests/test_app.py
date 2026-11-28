@@ -358,13 +358,15 @@ def test_scan_listens_for_callouts(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "listen_parts", lambda rows, m=None: [(0.0, 2.0, None)])
     seen = {}
 
-    def fake_listen(video, parts, model, device):
+    def fake_listen(video, parts, model, device, phrases_out=None):
         seen["args"] = (video, parts)
+        phrases_out.append({"video_s": 1.0, "end_s": 1.5, "text": "Let's hit B", "words": 3, "conf": 0.9})
         return [{"video_s": 1.0, "source": "team", "kind": "call", "value": "Ash · Bar"}]
     monkeypatch.setattr(audio, "listen", fake_listen)
     calls = cli.scan_listen("v.mp4", rows, None, tmp_path / "x")
     assert len(calls) == 1 and seen["args"] == ("v.mp4", [(0.0, 2.0, None)])
     assert (tmp_path / "x_callouts.csv").exists()
+    assert "Let's hit B" in (tmp_path / "x_phrases.csv").read_text(encoding="utf-8")      # every mic phrase kept
 
     def broken(*a, **k):
         raise RuntimeError("no audio")
@@ -404,3 +406,12 @@ def test_home_shows_the_last_match_and_its_session(server, service, tmp_path):
                           "quotes": [{"text": "Ash in Lobby pushing", "t": 90, "parts": ["operators", "locations", "actions"]}]}
     assert _req(port, f"/thumb/{m['id']}/12.0")[0] == 404          # not a real video: no picture, no error
     assert _req(port, f"/thumb/{m['id']}/abc")[0] == 400
+
+
+def test_every_mic_phrase_is_kept_whole():
+    from r6hud.audio import mic_phrases
+    w = lambda t, word, p=0.9: {"t": t, "end": t + 0.3, "word": word, "p": p}
+    words = [w(10.0, " Let's"), w(10.4, " hit"), w(10.8, " B."), w(20.0, " Default"), w(20.4, " and"), w(20.8, " wait")]
+    got = mic_phrases(words)
+    assert [p["text"] for p in got] == ["Let's hit B.", "Default and wait"]
+    assert got[0]["video_s"] == 10.0 and got[0]["end_s"] == 11.1 and got[1]["words"] == 3
