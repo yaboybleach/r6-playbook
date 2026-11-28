@@ -424,6 +424,24 @@ def cmd_layouts(a):
               f"scale={lay.scale:g}  {lay.description}")
 
 
+def cmd_tips(a):
+    """Refresh the match history from analysed folders, then the tips (r6hud.tips)."""
+    from . import history, tips
+    con = history.connect(a.db)
+    for prefix in history.analysed(a.folders):
+        history.ingest(con, prefix)
+    rows = history.fights(con)
+    found = tips.find_tips(rows)
+    matches = history.match_count(con)
+    before = {t.id: b for t in found if (b := tips.previous(con, t.id))}
+    text = tips.markdown(found, matches, sum(map(tips.contact, rows)), top=a.top, before=before)
+    tips.log(con, found, matches)
+    out = Path(a.out)
+    out.write_text(text, encoding="utf-8")
+    print(text)
+    print(f"-> {out}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="r6hud", description="Rainbow Six Siege HUD reader")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -506,6 +524,13 @@ def main(argv=None):
     li.add_argument("--reparse", action="store_true",
                     help="re-read your own stored calls with the current callout words (no transcribing)")
     li.set_defaults(func=cmd_listen)
+    tp = sub.add_parser("tips", help="strategy tips from your match history (your own numbers, no AI model)")
+    tp.add_argument("folders", nargs="*", default=[],
+                    help="analysed output folders to add or refresh (whole matches only, not clips)")
+    tp.add_argument("--db", default="out/history.db", help="match history file (default out/history.db)")
+    tp.add_argument("--out", default="out/tips.md")
+    tp.add_argument("--top", type=int, default=3, help="how many tips to show (default 3)")
+    tp.set_defaults(func=cmd_tips)
     a = ap.parse_args(argv)
     if getattr(a, "out", None) and a.cmd == "scan":
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)

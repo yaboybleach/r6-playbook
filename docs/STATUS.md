@@ -15,6 +15,7 @@ enforced in code by `r6hud/guard.py`.
 | `r6hud listen out/x` | Callouts from the audio: your mic, the team's voice track, the announcer. |
 | `r6hud live [--lan] [--replay <video>]` | Read the screen during a match. Live page at http://localhost:8765/. Ctrl+C writes the report. |
 | `r6hud import-operators [--write --icons]` | Update operator loadouts from Ubisoft's site. |
+| `r6hud tips out/batch out/demo ...` | Add analysed matches to the history (out/history.db), then the top tips from your own numbers (out/tips.md). |
 
 ## What it reads (all from your own screen)
 
@@ -60,6 +61,19 @@ and holding one spot too long.
 
 All 11 review clips score in the same direction as your verdicts
 (docs/clip_review_2026-11-25.md).
+
+## Tips (r6hud/history.py, r6hud/tips.py)
+
+No AI model: each tip kind compares your fights in one situation with your other fights of the
+same kind (pushing with no utility, low health, low ammo, peeking with the numbers, roaming on
+defense, rooms where you keep dying). A tip needs at least 5 fights on each side, a clear gap
+after shrinking toward your average, and 80% certainty. It always shows your numbers, the fights
+behind it, and your own fights where you did it right. Weaker patterns are listed as "watching".
+Each run is logged, so a tip shows whether it's getting better.
+
+On the 10 matches so far (95 fights with contact), one tip has the evidence: pushing without
+utility (died 11 of 38 vs 1 of 12). Fresh info before a push did *not* go with fewer deaths
+(6 of 31 without, 6 of 19 with), so that tip stays silent.
 
 ## Verified
 
