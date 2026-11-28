@@ -27,6 +27,7 @@ from r6hud.cli import load_frames                     # noqa: E402
 from r6hud.lineup import LineupReader                  # noqa: E402
 from r6hud.reader import fill_column                   # noqa: E402
 from r6hud.roster_icons import TEMPLATES, card_icon, templates  # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 PER_OP = 40
 
@@ -62,17 +63,17 @@ def collect(meta_path: Path, icons: dict[str, list]) -> int:
             if slug and taken[slug] < PER_OP // 4:     # spread over recordings
                 want[r["video_s"]].append((slot, slug))
                 taken[slug] += 1
-    cap = cv2.VideoCapture(video)
+    cap = FrameReader(video)
     n = 0
     for t in sorted(want):
-        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-        ok, frame = cap.read()
+        frame = cap.at(t)
+        ok = frame is not None
         if not ok:
             continue
         for slot, slug in want[t]:
             icons[slug].append(card_icon(frame, slot))
             n += 1
-    cap.release()
+    cap.close()
     return n
 
 

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -98,15 +99,15 @@ def main(argv=None):
         rows = [(float(r["video_s"]), r.get("drone_view"), bool(r.get("health")))
                 for r in csv.DictReader(open(frames_csv(prefix), encoding="utf-8"))]
         ts = [t for t, _, _ in rows]
-        cap = cv2.VideoCapture(video)
+        cap = FrameReader(video)
         last_thumb = None
         n = 0
         for t, why, fight, side in wanted_times(prefix):
             i = bisect.bisect_right(ts, t) - 1
             if i < 0 or rows[i][1] in ("1", 1) or not rows[i][2]:
                 continue                        # on a drone/camera, or no own HUD (dead, menu)
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-            ok, frame = cap.read()
+            frame = cap.at(t)
+            ok = frame is not None
             if not ok:
                 continue
             thumb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (32, 18)).astype(float)
@@ -118,7 +119,7 @@ def main(argv=None):
             manifest.append({"image": f"images/{split}/{name}", "recording": Path(prefix).name, "video_s": t,
                              "why": why, "fight": fight, "side": side, "map": map_name})
             n += 1
-        cap.release()
+        cap.close()
         print(f"{Path(prefix).name} ({map_name}, {split}): {n} frames", flush=True)
     with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(manifest[0]))

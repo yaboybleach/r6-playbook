@@ -27,13 +27,13 @@ def detect_in_recording(video, times=(), model_path=MODEL, conf: float = CONF, i
     import cv2
     from ultralytics import YOLO
     model = YOLO(str(model_path))
-    cap = cv2.VideoCapture(str(path))
+    from .frames import FrameReader
+    fr = FrameReader(str(path))
     out = []
     try:
         for t in sorted(times):
-            cap.set(cv2.CAP_PROP_POS_MSEC, float(t) * 1000)
-            ok, frame = cap.read()
-            if not ok:
+            frame = fr.at(float(t))
+            if frame is None:
                 continue
             h, w = frame.shape[:2]
             res = model(frame, imgsz=imgsz, conf=conf, verbose=False)[0]
@@ -42,5 +42,5 @@ def detect_in_recording(video, times=(), model_path=MODEL, conf: float = CONF, i
                 for (x0, y0, x1, y1), c, k in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(),
                                                   res.boxes.cls.tolist())]})
     finally:
-        cap.release()
+        fr.close()
     return out

@@ -147,7 +147,6 @@ def smooth(states: list[str]) -> list[str]:
     return out
 
 
-SEEK_S = 10.0           # fill_motion: a row further ahead than this is reached by seeking
 MOTION_GAP = 0.1        # s between the two frames compared
 
 
@@ -162,8 +161,8 @@ def fill_motion(video_path: str, rows: list[dict], layout: Layout, gap: float = 
     """Add a 'motion' column (still / turning / moving / unclear, or 'drone' on a drone or
     camera) to rows that lack it, in one sequential pass: each row's frame is compared with the
     frame `gap` s later. Rows read with a pair (paired(), during the main read) already carry
-    their result and need no frames; for the rest it jumps ahead instead of decoding the whole
-    gap when the next row is far. Returns how many rows were filled."""
+    their result and need no frames; the rest are read by their real time (r6hud.frames).
+    Returns how many rows were filled."""
     todo = sorted((r for r in rows if not r.get("motion")), key=lambda r: r["video_s"])
     n = 0
     for r in todo:
@@ -178,28 +177,12 @@ def fill_motion(video_path: str, rows: list[dict], layout: Layout, gap: float = 
     todo = [r for r in todo if not r.get("motion")]
     if not todo:
         return n
-    cap = cv2.VideoCapture(video_path)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    pos = 0
-    far = int(SEEK_S * fps)
-
-    def read_at(i):
-        nonlocal pos
-        if i < pos or i - pos > far:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-            pos = i
-        while pos < i and cap.grab():
-            pos += 1
-        ok, f = cap.read()
-        pos += 1
-        return f if ok else None
-
-    try:
+    from .frames import FrameReader
+    with FrameReader(video_path) as fr:
         for r in todo:
-            a = read_at(int(round(r["video_s"] * fps)))
-            b = read_at(int(round((r["video_s"] + gap) * fps)))
+            a = fr.at(r["video_s"])
+            a = None if a is None else a.copy()
+            b = fr.at(r["video_s"] + gap)
             r["motion"] = estimate(a, b, layout).state if a is not None and b is not None else "unclear"
             n += 1
-    finally:
-        cap.release()
     return n

@@ -224,7 +224,8 @@ def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: f
     every drone view that ends between two samples, look at the frames in between (and the
     last drone frame) at `step` s and set drone_lost=1 on the last drone row if the X shows.
     Returns how many drone views were found destroyed."""
-    cap = cv2.VideoCapture(video_path)
+    from .frames import FrameReader as Frames
+    fr = Frames(video_path)
     found = 0
     try:
         for a, b in zip(rows, rows[1:]):
@@ -235,15 +236,14 @@ def mark_drone_losses(video_path: str, rows: list[dict], layout: Layout, step: f
                 continue
             t = a["video_s"]
             while t < b["video_s"]:
-                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-                ok, frame = cap.read()
-                if ok and d.is_drone_lost(frame, layout):
+                frame = fr.at(t)
+                if frame is not None and d.is_drone_lost(frame, layout):
                     a["drone_lost"] = 1
                     found += 1
                     break
                 t += step
     finally:
-        cap.release()
+        fr.close()
     return found
 
 
@@ -266,44 +266,28 @@ def densify(video_path: str, rows: list[dict], layout: Layout, windows: list[tup
     if not targets:
         return 0
     reader = FrameReader(layout, use_ocr, hud_model)   # its own OCR state: these frames are out of order
-    cap = cv2.VideoCapture(video_path)
+    from .frames import frames_at
     added = 0
-    try:
-        for t in sorted(set(targets)):
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-            ok, frame = cap.read()
-            if ok:
-                rows.append({"video_s": t, **reader.read(frame)})
-                added += 1
-    finally:
-        cap.release()
+    for t, frame in frames_at(video_path, set(targets)):
+        rows.append({"video_s": t, **reader.read(frame)})
+        added += 1
     rows.sort(key=lambda r: r["video_s"])
     return added
 
 
 def fill_column(video_path: str, rows: list[dict], name: str, read) -> int:
     """Fill a column added after a scan (read(frame) -> value) for rows that lack it, in one
-    sequential pass through the video (grab() without decoding between rows, much faster
-    than seeking for every row). Returns how many rows were filled."""
+    pass through the video by the rows' real times (r6hud.frames: decodes forward, seeks only
+    over long gaps). Returns how many rows were filled."""
     todo = sorted((r for r in rows if r.get(name) in (None, "")), key=lambda r: r["video_s"])
     if not todo:
         return 0
-    cap = cv2.VideoCapture(video_path)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    pos, n = 0, 0
-    try:
+    from .frames import FrameReader as Frames
+    n = 0
+    with Frames(video_path) as fr:
         for r in todo:
-            want = int(round(r["video_s"] * fps))
-            if want < pos:
-                cap.set(cv2.CAP_PROP_POS_FRAMES, want)
-                pos = want
-            while pos < want and cap.grab():
-                pos += 1
-            ok, frame = cap.read()
-            pos += 1
-            if ok:
+            frame = fr.at(r["video_s"])
+            if frame is not None:
                 r[name] = read(frame)
                 n += 1
-    finally:
-        cap.release()
     return n

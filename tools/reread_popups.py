@@ -22,6 +22,7 @@ from r6hud.calibrate import detect_layout  # noqa: E402
 from r6hud.cli import load_frames, write_csv  # noqa: E402
 from r6hud.layout import load_layout  # noqa: E402
 from r6hud.source import VideoSource  # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def main(argv=None):
@@ -36,17 +37,17 @@ def main(argv=None):
     layout = load_layout(a.layout) if a.layout else detect_layout(VideoSource(a.video).sample(12))[0]
     seen = [r["video_s"] for r in rows if r.get("popups")]
     todo = [r for r in rows if any(abs(r["video_s"] - t) <= a.pad for t in seen)]
-    cap = cv2.VideoCapture(a.video)
+    cap = FrameReader(a.video)
     changed = 0
     for r in todo:
-        cap.set(cv2.CAP_PROP_POS_MSEC, r["video_s"] * 1000)
-        ok, frame = cap.read()
+        frame = cap.at(r["video_s"])
+        ok = frame is not None
         if not ok:
             continue
         new = "|".join(d.read_popups(frame, layout))
         changed += new != (r.get("popups") or "")
         r["popups"] = new
-    cap.release()
+    cap.close()
     write_csv(path, rows)
     print(f"re-read {len(todo)} frames near pop-ups, {changed} changed -> {path}")
 

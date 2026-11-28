@@ -21,6 +21,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -85,7 +86,7 @@ def main(argv=None):
         ts = [t for t, _, _ in rows]
         import bisect
         fights = list(csv.DictReader(open(fights_csv, encoding="utf-8")))
-        cap = cv2.VideoCapture(video)
+        cap = FrameReader(video)
         last_thumb = None
         n = 0
         for f in fights:
@@ -94,8 +95,8 @@ def main(argv=None):
                 i = bisect.bisect_right(ts, t) - 1
                 if i < 0 or rows[i][1] in ("1", 1) or not rows[i][2]:
                     continue                    # on a drone/camera, or no HUD (scoreboard, dead)
-                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-                ok, frame = cap.read()
+                frame = cap.at(t)
+                ok = frame is not None
                 if not ok:
                     continue
                 thumb = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (32, 18)).astype(float)
@@ -109,7 +110,7 @@ def main(argv=None):
                                  "fight": f["fight"], "seconds_to_fight": round(t - start, 1), "map": map_name,
                                  "side": f["side"], "room": f["room"], "outcome": f["outcome"]})
                 n += 1
-        cap.release()
+        cap.close()
         print(f"{Path(prefix).name} ({map_name}, {split}): {n} frames")
     with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=list(manifest[0]))

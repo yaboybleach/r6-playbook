@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from r6hud.layout import load_layout  # noqa: E402
 from r6hud.motion import estimate, smooth  # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 LABELS = [  # (label, start s, end s, player's note)
     ("moving", 1335.0, 1337.0, "22:15 swing, vault onto a desk, then ADS and kill Sentry"),
@@ -36,11 +37,10 @@ LABELS = [  # (label, start s, end s, player's note)
 def main(argv=None):
     argv = argv or sys.argv[1:]
     layout = load_layout(argv[1] if len(argv) > 1 else "3x2_stretched")
-    cap = cv2.VideoCapture(argv[0])
+    cap = FrameReader(argv[0])
 
     def frame(t):
-        cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-        return cap.read()[1]
+        return cap.at(t)
 
     ok = n = 0
     for label, a, b, note in LABELS:

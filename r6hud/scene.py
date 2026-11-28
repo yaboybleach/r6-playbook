@@ -93,7 +93,8 @@ def fight_scene(video, fights: list[dict], rows: list[dict], before=(3.0, 2.0, 1
     path = require_recording(video)
     model = model or DepthModel()
     ts = [r["video_s"] for r in rows]
-    cap = cv2.VideoCapture(str(path))
+    from .frames import FrameReader
+    fr = FrameReader(str(path))
     out = []
     for f in fights:
         per = []
@@ -102,13 +103,12 @@ def fight_scene(video, fights: list[dict], rows: list[dict], before=(3.0, 2.0, 1
             i = bisect.bisect_right(ts, t) - 1
             if i < 0 or rows[i].get("drone_view") in (1, "1", True):
                 continue                        # on a drone/camera: not the player's surroundings
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-            ok, frame = cap.read()
-            if ok:
+            frame = fr.at(t)
+            if frame is not None:
                 per.append(measures(model.disparity(frame)))
         row = {"fight": f.get("fight"), "frames": len(per)}
         for k in ("open_share", "near_share", "angles", "centre_angles", "centre_far"):
             row[k] = round(float(np.mean([p[k] for p in per])), 3) if per else None
         out.append(row)
-    cap.release()
+    fr.close()
     return out

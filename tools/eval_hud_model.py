@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from r6hud.detectors import is_planted, read_popups  # noqa: E402
 from r6hud.hud_model import HudModel  # noqa: E402
 from r6hud.layout import load_layout  # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def main(argv=None):
@@ -43,13 +44,13 @@ def main(argv=None):
     sample = rng.sample(busy, min(len(busy), a.n // 2)) + rng.sample(rows, min(len(rows), a.n // 2))
     sample = sorted({r["video_s"]: r for r in sample}.values(), key=lambda r: float(r["video_s"]))
     model = HudModel(a.model) if a.model else HudModel()
-    cap = cv2.VideoCapture(video)
+    cap = FrameReader(video)
     agree, total, diffs = Counter(), Counter(), []
     t_model = t_reader = 0.0
     first = True
     for r in sample:
-        cap.set(cv2.CAP_PROP_POS_MSEC, float(r["video_s"]) * 1000)
-        ok, frame = cap.read()
+        frame = cap.at(float(r["video_s"]))
+        ok = frame is not None
         if not ok:
             continue
         a0 = time.perf_counter()

@@ -24,11 +24,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from r6hud.layout import load_layout  # noqa: E402
 from r6hud.motion import estimate, smooth  # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def frame_at(cap, t):
-    cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-    ok, f = cap.read()
+    f = cap.at(t)
+    ok = f is not None
     return f if ok else None
 
 
@@ -50,7 +51,7 @@ def main(argv=None):
     ap.add_argument("--out")
     a = ap.parse_args(argv)
     layout = load_layout(a.layout)
-    cap = cv2.VideoCapture(a.video)
+    cap = FrameReader(a.video)
     frames = list(csv.DictReader(open(a.prefix + "_frames.csv", encoding="utf-8")))
     fights = list(csv.DictReader(open(a.prefix + "_fights.csv", encoding="utf-8")))
     drone = {round(float(r["video_s"]), 2) for r in frames if r["drone_view"] == "1"}

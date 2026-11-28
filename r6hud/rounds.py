@@ -4,7 +4,8 @@ Within a phase the clock falls one second per second of video. A break in that i
 change: up to 3:00 means prep ended and the action phase began; down to 0:45 or less after a
 gap with no clock on screen (scoreboard, operator select) means a new round's prep. The gap
 matters because planting the defuser also swaps the clock for a 0:45 countdown, but without
-a break. A break only counts when the next readable clock agrees with it, so one misread
+a break. After a long gap a prep clock is a new round even when the old clock, counted on,
+would happen to read about the same. A break only counts when the next readable clock agrees with it, so one misread
 can't start a phase. Rows without a readable clock belong to the round and phase before them.
 """
 from __future__ import annotations
@@ -13,6 +14,8 @@ PREP_MAX = 45
 ACTION_MIN = 120     # a break up to at least this starts the action phase
 SLACK = 4            # seconds of disagreement allowed before calling it a break
 NEW_ROUND_GAP = 8    # seconds without a clock needed before a new round's prep
+ROUND_BREAK_GAP = 40 # this long without a clock, then a prep clock: a new round even if the old
+                     # clock, counted on, would be about there (between rounds: 70-165 s)
 
 
 def _agrees(a: tuple[float, int], b: tuple[float, int]) -> bool:
@@ -56,15 +59,16 @@ def segment(rows: list[dict]) -> None:
                 rnd, phase = 1, ("prep" if c <= PREP_MAX else "action")
                 starts[i], prev = (rnd, phase), (t, c)
             continue
-        if _agrees(prev, (t, c)):
+        gap = t - rows[clocks[k - 1][0]]["video_s"]
+        new_round = c <= PREP_MAX and gap >= ROUND_BREAK_GAP and backed
+        if _agrees(prev, (t, c)) and not new_round:
             prev = (t, c)
             continue
         if not backed:
             continue                    # a misread: ignore it
-        gap = t - rows[clocks[k - 1][0]]["video_s"]
         if c >= ACTION_MIN and phase == "prep":
             phase = "action"
-        elif c <= PREP_MAX and gap >= NEW_ROUND_GAP:
+        elif c <= PREP_MAX and (gap >= NEW_ROUND_GAP or new_round):
             rnd, phase = rnd + 1, "prep"
         elif c >= ACTION_MIN and gap >= NEW_ROUND_GAP:   # recording skipped this round's prep
             rnd, phase = rnd + 1, "action"

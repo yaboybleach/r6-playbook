@@ -460,10 +460,10 @@ def cmd_overlay(a):
     """Draw every region of a layout on an image or a video frame, to check a profile by eye."""
     p = Path(a.input)
     if p.suffix.lower() in (".mp4", ".mkv", ".mov", ".avi"):
-        cap = cv2.VideoCapture(str(p))
-        cap.set(cv2.CAP_PROP_POS_MSEC, a.at * 1000)
-        ok, frame = cap.read()
-        if not ok:
+        from .frames import FrameReader
+        with FrameReader(str(p)) as fr:
+            frame = fr.at(a.at)
+        if frame is None:
             sys.exit("could not read a frame at that time")
     else:
         frame = cv2.imread(str(p))

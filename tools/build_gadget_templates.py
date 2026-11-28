@@ -33,6 +33,7 @@ from r6hud.operators import load                        # noqa: E402
 from r6hud.reader import fill_column                    # noqa: E402
 from r6hud.roster_icons import read_team                # noqa: E402
 from r6hud.source import VideoSource                    # noqa: E402
+from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 LABELS = json.loads((Path(__file__).parent / "gadget_labels.json").read_text(encoding="utf-8"))["labels"]
 PER_ROUND = 12      # frames averaged per round
@@ -61,7 +62,7 @@ def round_icons(meta_path: Path) -> list[dict]:
     n = fill_column(video, rows, "lineup", LineupReader().read) if rows and rows[0].get("lineup") is None else 0
     layout = detect_layout(VideoSource(video).sample(12))[0]
     out = []
-    cap = cv2.VideoCapture(video)
+    cap = FrameReader(video)
     for part, match in enumerate(split_matches(rows), 1):
         match, _ = build(match)
         own = own_operators(round_lineups(match))
@@ -73,8 +74,8 @@ def round_icons(meta_path: Path) -> list[dict]:
             picks = picks[:: max(1, len(picks) // PER_ROUND)][:PER_ROUND]
             masks, crops, seen = [], [], Counter()
             for r in picks:
-                cap.set(cv2.CAP_PROP_POS_MSEC, r["video_s"] * 1000)
-                ok, f = cap.read()
+                f = cap.at(r["video_s"])
+                ok = f is not None
                 if not ok:
                     continue
                 h, w = f.shape[:2]
@@ -96,7 +97,7 @@ def round_icons(meta_path: Path) -> list[dict]:
             out.append({"src": f"{meta_path.name[:-len('_meta.json')]} m{part} R{rnd}", "op": op,
                         "mask": np.mean([masks[i] for i in good], axis=0),
                         "crop": crops[good[0]]})
-    cap.release()
+    cap.close()
     print(f"{meta_path.name}: {n} lineup reads, {len(out)} rounds with an icon", flush=True)
     return out
 

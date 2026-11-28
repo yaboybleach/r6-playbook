@@ -65,3 +65,13 @@ def test_a_clip_starting_late_in_the_round_isnt_prep():
     rows = [{"video_s": i * 0.5, "clock_s": 40 - i // 2, "enemies": "UUUUU"} for i in range(30)]
     segment(rows)
     assert {r["phase"] for r in rows} == {"prep"}
+
+
+def test_next_prep_that_lines_up_with_the_old_clock_is_still_a_new_round():
+    # Oregon: last clock 1:50 at 184 s (dead, spectating), then 68 s of round-end screens; the
+    # next prep reads 0:44, about where 1:50 would have counted down to.
+    rows = rows_from([(176, 118), (177, 117), (184, 110), (200, None), (230, None),
+                      (252.5, 44), (253, 44), (253.5, 43), (295, None), (299.5, 177), (300, 176)])
+    segment(rows)
+    got = [(r["round"], r["phase"]) for r in rows]
+    assert got[2] == (1, "action") and got[5] == (2, "prep") and got[9] == (2, "action")

@@ -25,55 +25,43 @@ class VideoSource:
         self.width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         self.height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         cap.release()
+        self._duration = None
+        try:
+            import av
+            with av.open(path) as c:
+                self._duration = c.duration / 1e6 if c.duration else None
+        except Exception:           # noqa: BLE001  (not a container PyAV knows: frame count / fps)
+            pass
 
     @property
     def duration(self) -> float:
-        return self.frame_count / self.video_fps
+        return self._duration or self.frame_count / self.video_fps
 
     def __iter__(self) -> Iterator[tuple[float, object]]:
-        cap = cv2.VideoCapture(self.path)
-        step = max(1, int(round(self.video_fps / self.fps)))
-        i = int(self.start * self.video_fps)
-        last = int(self.end * self.video_fps) if self.end is not None else None
-        pairing = self.pair_gap is not None and self.on_pair is not None
-        pending: list = []                      # (frame index wanted, sample time, sample frame)
-        if i:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, i)
-        try:
-            while (last is None or i <= last) or pending:
-                sample = (last is None or i <= last) and (i - int(self.start * self.video_fps)) % step == 0
-                wanted = pairing and pending and pending[0][0] == i
-                if sample or wanted:
-                    ok, frame = cap.read()
-                    if not ok:
-                        break
-                    while pending and pending[0][0] == i:
-                        _, t0, f0 = pending.pop(0)
-                        self.on_pair(t0, f0, frame)
-                    if sample:
-                        t = round(i / self.video_fps, 2)
-                        if pairing:
-                            pending.append((int(round((t + self.pair_gap) * self.video_fps)), t, frame.copy()))
-                        yield t, frame
-                elif not cap.grab():
+        """(t, frame) every 1/fps s from start: the frame on screen at t, by the frames' own
+        timestamps (r6hud.frames: the recordings' frame rate varies, so counting frames drifts
+        from the real time by seconds)."""
+        from .frames import FrameReader
+        step = 1.0 / self.fps
+        stop = self.end if self.end is not None else self.duration
+        with FrameReader(self.path) as r:
+            k = 0
+            while True:
+                t = round(self.start + k * step, 4)
+                if t > stop + 1e-6 or t >= self.duration:
                     break
-                i += 1
-        finally:
-            for _, t0, f0 in pending:           # the video ended first
-                self.on_pair(t0, f0, None)
-            cap.release()
+                frame = r.at(t)
+                if frame is None:
+                    break
+                k += 1
+                yield round(t, 2), frame
+                if self.pair_gap is not None and self.on_pair is not None:
+                    later = r.at(t + self.pair_gap) if t + self.pair_gap < self.duration else None
+                    self.on_pair(round(t, 2), frame, later)
 
     def sample(self, n: int = 12) -> list[tuple[float, object]]:
         """n frames spread evenly over the selected range (used for calibration)."""
-        cap = cv2.VideoCapture(self.path)
+        from .frames import frames_at
         a = self.start
         b = self.end if self.end is not None else self.duration
-        out = []
-        for k in range(n):
-            t = a + (b - a) * (k + 0.5) / n
-            cap.set(cv2.CAP_PROP_POS_FRAMES, int(t * self.video_fps))
-            ok, frame = cap.read()
-            if ok:
-                out.append((round(t, 2), frame))
-        cap.release()
-        return out
+        return [(round(t, 2), f) for t, f in frames_at(self.path, [a + (b - a) * (k + 0.5) / n for k in range(n)])]
