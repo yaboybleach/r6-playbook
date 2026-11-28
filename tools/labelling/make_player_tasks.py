@@ -35,7 +35,7 @@ def labelled(exports: list[str]) -> set[str]:
 
 
 def pick(rows: list[dict], n: int) -> list[dict]:
-    first = [r for r in rows if r["why"] in ("kill", "spotted")]
+    first = [r for r in rows if r["why"].startswith("kill") or r["why"] == "spotted"]   # "kill -0.50s": sample_kill_frames
     rest = defaultdict(list)
     for r in rows:
         if r["why"] == "fight":

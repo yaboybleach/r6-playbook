@@ -61,3 +61,23 @@ The HUD is left as it is, because the model will see real frames. The Bank match
    ```powershell
    .venv\Scripts\python tools\labelling\ls_to_yolo_det.py exports\players_1.json exports\players_2.json
    ```
+
+## Batch 2: frames from the moment of each kill
+
+The first batch's "Enemy Identified" frames (1 in 53 had a player) and fight-window frames were
+almost all empty, and its kill frames were often a second early, because the scan's pop-up time
+can be half a second late. `tools/sample_kill_frames.py` reads the second before each Kill pop-up
+frame by frame with the HUD model to find exactly when it appears. The side pop-up shows ~0.4 s
+after the kill (the +N score at the crosshair comes first), so it saves frames 0.50, 0.75 and
+1.00 s before it. About half show the enemy you shot; the rest are kills through walls or out
+of view, which no timing can fix: submit those empty (an empty frame teaches "no one here").
+
+    python tools/sample_kill_frames.py out/batch out/recorded out/match_0325 out/kanal_full
+    python tools/labelling/make_player_tasks.py datasets/players/kills --first 200 --val 60 --name labelstudio_tasks_kills.json
+
+Import `datasets/players/kills/labelstudio_tasks_kills.json` into the Players project. The frames
+sit inside `datasets\players`, so the project's file storage already serves them.
+
+A generic person detector (COCO) doesn't help here: on your labelled frames it found a person in
+11 of 36 frames with players and in 30 of 114 without. Once a few dozen more players are boxed, a
+first model trained on your boxes can pick the frames with players instead.
