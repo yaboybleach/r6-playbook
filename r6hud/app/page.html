@@ -137,6 +137,25 @@ button.chip{font:inherit;font-size:12.5px;cursor:pointer}button.chip:hover{borde
 video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;display:block}
 .dhead{display:flex;align-items:center;gap:16px;margin-bottom:16px;flex-wrap:wrap}
 .dhead .big{font-size:30px;font-weight:750;display:flex;align-items:center;gap:12px}
+.subtabs{display:inline-flex;gap:2px;background:var(--bg2);padding:4px;border-radius:12px;border:1px solid var(--line);margin-bottom:16px}
+.subtabs button{background:none;border:0;color:var(--mut);font:inherit;font-size:14px;padding:6px 16px;border-radius:9px;cursor:pointer}
+.subtabs button.on{background:var(--card2);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}
+.choice{display:flex;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:8px;cursor:pointer}
+.choice:hover{border-color:var(--line2)}.choice input{margin-top:3px}.choice b{display:block;font-weight:600}
+.choice:has(input:checked){border-color:rgba(255,181,71,.55);background:rgba(255,181,71,.05)}
+.pl-round{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;margin-bottom:12px}
+.pl-round .hd{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pl-round .hd h3{margin:0;font-size:16px}.pl-round .grow{flex:1}
+.pl-round .chk{font-size:13px;margin:6px 0 2px}.pl-round .chk.ok{color:var(--pos)}.pl-round .chk.bad{color:var(--acc)}
+.pl{display:grid;grid-template-columns:62px 18px minmax(0,1fr) auto;gap:2px 8px;align-items:start;padding:5px 6px;border-radius:7px;font-size:14px}
+.pl[data-t]{cursor:pointer}.pl[data-t]:hover{background:var(--card2)}
+.pl .ck{color:var(--mut);font-variant-numeric:tabular-nums}.pl .ic{color:var(--mut);text-align:center}
+.pl .d{font-size:12.5px;color:var(--mut)}.pl.play .w{font-weight:600}.pl.me{font-weight:600}
+.pl.fixed{box-shadow:inset 2px 0 0 var(--acc)}.pl.fixed .d{color:var(--acc)}
+.pl .us{color:var(--pos)}.pl .them{color:var(--neg)}.pl .conf{display:block;font-size:12.5px;color:var(--pos);font-weight:400}
+.pl .mk,.pl-legend .mk{width:12px;height:12px;vertical-align:-1px;margin-right:6px}
+.src{font-size:10px;font-weight:700;letter-spacing:.8px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.src.s{background:rgba(90,169,255,.14);color:var(--def)}.src.r{background:rgba(255,181,71,.14);color:var(--acc)}
+.pl-legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;margin:0 0 10px}
 .intel{display:grid;gap:10px}
 .iround{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
 .iround .hd{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -190,7 +209,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <p class="sub">Play with the recorder watching, and your last match shows up here once it's scanned.</p></div>
  <div id="h-main" class="hidden">
   <div class="limited hidden" id="h-limited"><div><b>Limited Match Data</b>
-   <span class="sub">Your last match wasn't recorded, so this is only what the game's replay file holds: the result, each round and your operators.</span></div></div>
+   <span class="sub">Your last match wasn't recorded, so this is only what the game's match report holds: the result, each round and your operators.</span></div></div>
   <section class="hero">
    <div class="info">
     <div class="eyebrow" id="h-when"></div>
@@ -233,18 +252,16 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
    <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div></div>
    <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
   <div class="limited hidden" id="d-limited"><div><b>Limited Match Data</b>
-   <span class="sub">There's no recording of this match, so this is only what the game's own replay file holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
+   <span class="sub">There's no recording of this match, so this is only what the game's match report holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
   <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
-   <div class="sub" style="margin:8px 4px 0">Click a play, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
+   <div class="sub" style="margin:8px 4px 0">Click a row of the play list, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
    <div class="card"><h2>Rounds <small id="d-filter"></small></h2><div class="drounds" id="d-rounds"></div></div></div>
   <div class="card hidden" id="d-lrounds-card" style="margin-top:0"><h2>Rounds</h2><div class="rounds" id="d-lrounds"></div></div>
-  <div id="d-plays-wrap"><h2>Plays</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
-   <tbody id="d-plays"></tbody></table></div></div>
-  <div id="d-intel-wrap" class="hidden"><h2>Round intel <small>from the game's replay file<span id="d-intel-hint"></span></small></h2>
+  <div id="d-plays-wrap"><h2>Play list <small id="d-pl-hint"></small></h2>
    <div class="card hidden" id="d-checks" style="margin-bottom:10px"></div>
-   <div class="intel" id="d-intel"></div>
+   <div class="pl-legend" id="d-pl-legend"></div><div id="d-playlist"></div>
    <div class="card hidden" id="d-tstats" style="padding:6px 8px;margin-top:10px"></div></div>
-  <div id="d-team-wrap" class="hidden"><h2>Your team <small>operators by round, from the game's replay</small></h2>
+  <div id="d-team-wrap" class="hidden"><h2>Your team <small>operators by round, from the match report</small></h2>
    <div class="card" style="padding:6px 8px"><table class="tbl team"><thead><tr><th>Player</th><th>Operators</th></tr></thead><tbody id="d-team"></tbody></table></div></div>
   <div class="card hidden" id="d-report-card" style="margin-top:16px;padding:0"><iframe id="d-iframe" title="Full report"></iframe></div>
  </div></section>
@@ -260,7 +277,23 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
 </section>
 
-<section id="settings" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>App window</h2>
+<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button></div>
+<div id="st-audio" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Recording audio</h2>
+ <label>Microphone</label><select id="s-mic"></select>
+ <div class="sub" style="margin-top:6px">Recordings keep four tracks: the mix, the game (with team voice), your mic and Discord.</div></div>
+<div class="card" style="max-width:640px"><h2>Callouts</h2>
+ <div class="sub">What the app does with the callouts it hears on the mic and team voice.</div>
+ <label class="choice"><input type="radio" name="s-callouts" value="full"><span><b>Recognised, scored and shown in full</b>
+  <span class="sub">Each call's transcript is shown with its points, in Home, the play list and the report.</span></span></label>
+ <label class="choice"><input type="radio" name="s-callouts" value="minimal"><span><b>Callout words only</b>
+  <span class="sub">Shows just the callout words (operator, location, action, health) with filler words skipped: “Game Room · rotate”.</span></span></label>
+ <label class="choice"><input type="radio" name="s-callouts" value="hidden"><span><b>Scored, transcripts hidden</b>
+  <span class="sub">Calls still score, but nothing of what was said is shown: “Callout at 1:57”.</span></span></label>
+ <label class="choice"><input type="radio" name="s-callouts" value="off"><span><b>Off</b>
+  <span class="sub">No callout recognition and no callout scoring. New scans skip listening; matches already scanned are re-scored without callout points.</span></span></label>
+ <div class="btns"><button class="b primary" id="save-audio">Save</button><span class="sub" id="saved-audio"></span></div>
+ <div class="sub" style="margin-top:10px">Showing changes at once. Turning callouts off or back on re-scores your matches in the background (a few seconds each); a match scanned while they were off needs a new scan to hear its callouts.</div></div></div>
+<div id="st-general"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>App window</h2>
  <label>Open on</label><select id="s-window_monitor"></select>
  <label>When the app starts</label><select id="s-window_start"><option value="normal">Open the window</option>
   <option value="minimized">Minimized to the taskbar</option><option value="tray">Hidden in the tray (open it from the tray icon)</option></select>
@@ -270,7 +303,6 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <label>Files</label><select id="s-mode"><option value="match">One file per match (menus and queue left out)</option>
   <option value="session">One file for the whole time Siege is open</option></select>
  <label>Monitor</label><select id="s-monitor"></select>
- <label>Microphone</label><select id="s-mic"></select>
  <label>Frame rate</label><select id="s-fps"><option value="60">60 fps</option><option value="30">30 fps (smaller files, lighter)</option></select>
  <label>Quality (15 = best and biggest, 35 = smallest)</label><input type="number" id="s-quality" min="15" max="35">
  <label>Replays folder</label><input type="text" id="s-replays">
@@ -280,7 +312,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="check"><input type="checkbox" id="s-auto_scan"><span>Scan each recording when it's saved</span></div>
  <div class="check"><input type="checkbox" id="s-scan_while_playing"><span>Scan while Siege is open (off: scans wait until you close it)</span></div>
  <div class="btns"><button class="b primary" id="save">Save</button><span class="sub" id="saved"></span></div>
- <div class="sub" style="margin-top:10px">Changes apply to the next recording.</div></div></section>
+ <div class="sub" style="margin-top:10px">Changes apply to the next recording.</div></div></div></section>
 </main>
 <div class="modal hidden" id="del-modal"><div><h3 id="del-title">Delete scans</h3>
  <div class="sub" id="del-text"></div>
@@ -414,8 +446,14 @@ async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status
  $("s-window_monitor").value=s.window_monitor??"";$("s-window_start").value=s.window_start||"normal";
  $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
- $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||""}
-$("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,mic:$("s-mic").value||null,fps:+$("s-fps").value,
+ $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
+ document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"))}
+document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
+ ["general","audio"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st))});
+$("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
+ const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
+ $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
+$("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,fps:+$("s-fps").value,
  quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
 $("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monitor:$("s-window_monitor").value||null,window_start:$("s-window_start").value});
@@ -449,7 +487,7 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
  document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
 function seek(t){const v=$("d-video");if(t==null||isNaN(t)||!v.src)return;const go=()=>{v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})};
  v.readyState>=1?go():v.addEventListener("loadedmetadata",go,{once:true})}
-function filterRound(r){document.querySelectorAll("#d-plays tr[data-r]").forEach(tr=>tr.classList.toggle("off",!!r&&tr.dataset.r!==r));
+function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEach(x=>x.classList.toggle("hidden",!!r&&x.dataset.r!==r));
  document.querySelectorAll("#d-rounds .rnd").forEach(x=>x.classList.toggle("on",x.dataset.r===r));
  $("d-filter").innerHTML=r?`round ${E(r)} only · <button class="link" id="d-all" style="font-size:13px">show all</button>`:"click one to see its plays";
  if($("d-all"))$("d-all").onclick=()=>filterRound(null)}
@@ -466,15 +504,12 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
    <div class="f">vs ${E((r.enemy_operators||[]).join(", "))}</div></div>`).join("");
   $("d-team").innerHTML=(d.team||[]).map(p=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':""}</td>
    <td class="ops">${Object.entries(p.operators).map(([k,v])=>`R${E(k)} ${E(v)}`).join(" · ")}</td></tr>`).join("");
-  renderIntel(d);$("d-video").removeAttribute("src");window.scrollTo({top:0});current=d;return}
+  $("d-plays-wrap").classList.remove("hidden");renderIntel(d);$("d-video").removeAttribute("src");window.scrollTo({top:0});current=d;return}
  const v=$("d-video");if(d.video){v.classList.remove("hidden");if(!v.src.endsWith("/video/"+id))v.src="/video/"+id;$("d-novideo").textContent=""}
  else{v.removeAttribute("src");v.load();v.classList.add("hidden");$("d-novideo").textContent="The recording isn't on this PC any more."}
  $("d-report").disabled=!d.report;$("d-report").onclick=()=>{$("d-iframe").src="/report/"+id;$("d-report-card").classList.remove("hidden");$("d-report-card").scrollIntoView({behavior:"smooth"})};
  $("d-rounds").innerHTML=d.rounds.map(r=>{const x=useRep?rep[String(r.round)]:null;return `<div class="rnd" data-r="${E(r.round)}"><div class="top">R${E(r.round)}${x?WL(x.won):SIDE(r.side)}</div><div class="v num">${P(r.total)}</div>${x&&x.my_operator?`<div class="op">${E(x.my_operator)}</div>`:""}</div>`}).join("")||'<div class="sub">no rounds</div>';
  document.querySelectorAll("#d-rounds .rnd").forEach(x=>x.onclick=()=>filterRound(x.classList.contains("on")?null:x.dataset.r));
- $("d-plays").innerHTML=d.plays.map(p=>`<tr class="click" data-r="${E(p.round)}" data-t="${p.start_s??""}"><td>R${E(p.round)}</td><td>${E(p.clock)}</td><td>${E(p.room)}</td><td>${E(p.outcome)}</td>
-  <td class="n">${P(p.score)}</td><td class="why">${E(p.reasons)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">no plays</td></tr>';
- document.querySelectorAll("#d-plays tr[data-t]").forEach(tr=>tr.onclick=()=>{if(d.video)seek(parseFloat(tr.dataset.t))});
  renderIntel(d);filterRound(round);if(report&&d.report)$("d-report").click();else if(t!=null&&d.video)seek(+t);else window.scrollTo({top:0})}
 // the replay's round intel (r6hud.dissect): kill feed, plant/defuse, how the round was won,
 // your kills and deaths checked against the scan; events with a time in the recording jump to it
@@ -482,16 +517,29 @@ const WHO=(n,team)=>n?`<span class="${team||""}">${E(n)}</span>`:"someone";
 function evText(e){if(e.type=="plant")return `${WHO(e.by,e.by_team)} planted the defuser`;
  if(e.type=="defuse")return `${WHO(e.by,e.by_team)} defused`;if(e.type=="death")return `${WHO(e.target,e.target_team)} died`;
  return `${WHO(e.by,e.by_team)} ${e.type=="down"?"downed":"killed"} ${WHO(e.target,e.target_team)}${e.headshot?' <span class="sub">headshot</span>':""}`}
-function renderIntel(d){const I=d.intel||[];$("d-intel-wrap").classList.toggle("hidden",!I.length);if(!I.length)return;
- const ck=d.checks||[],bad=ck.filter(c=>!c.ok);$("d-checks").classList.toggle("hidden",!ck.length);
- $("d-intel-hint").textContent=d.video&&!d.limited?" · click an event to jump to it":"";
- $("d-checks").innerHTML=ck.length?`<b>Scan vs replay:</b> your kills and deaths agree in ${bad.length?`${ck.length-bad.length} of ${ck.length}`:`all ${ck.length}`} rounds`+
-  bad.map(c=>`<div class="sub chk-bad">Round ${E(c.round)}: ${E(c.note)}</div>`).join(""):"";
- $("d-intel").innerHTML=I.map(r=>{const fb=r.first_blood,me=r.me||{};
-  return `<div class="iround"><div class="hd"><b>Round ${E(r.round)}</b>${WL(r.won)}${SIDE(r.role)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span></div>
-   <div class="sub" style="margin:6px 0">${fb?`First blood: ${WHO(fb.by,fb.by_team)} on ${WHO(fb.target,fb.target_team)} · `:""}You: ${me.kills} kill${me.kills==1?"":"s"}${me.headshots?` (${me.headshots} headshot${me.headshots==1?"":"s"})`:""}, ${me.died?"died":"survived"}</div>
-   ${r.events.map(e=>`<div class="ev${e.video_s!=null&&d.video&&!d.limited?" click":""}${e.by_me||e.on_me?" me":""}" data-t="${e.video_s??""}"><span class="ck">${E(e.clock||"")}</span><span>${evText(e)}</span></div>`).join("")}</div>`}).join("");
- document.querySelectorAll("#d-intel .ev.click").forEach(x=>x.onclick=()=>seek(parseFloat(x.dataset.t)));
+const MK_REPLAY='<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>';
+const MK_REPORT='<svg class="mk" viewBox="0 0 12 12" aria-label="from the match report"><path d="M8.4 1.5l2.1 2.1-6.3 6.3-2.8.7.7-2.8z" fill="none" stroke="#ffb547" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.2 2.7l2.1 2.1" stroke="#ffb547" stroke-width="1.3"/></svg>';
+const PL_ICON={play:"●",item:"◆",call:"”",said:"”",kill:"✕",down:"↓",death:"✝",plant:"◉",defuse:"✓"};
+function plRow(x,d){const jump=x.t!=null&&d.video&&!d.limited;const at=jump?` data-t="${x.t}"`:"";
+ if(x.src=="replay"){const e=x.ev;return `<div class="pl${e.by_me||e.on_me?" me":""}"${at}><span class="ck">${MK_REPORT}${E(x.clock)}</span><span class="ic">${PL_ICON[x.kind]||"·"}</span>
+  <span>${evText(e)}${x.t==null&&!d.limited?' <span class="sub">(not placed on the video)</span>':""}</span><span></span></div>`}
+ const c=x.confirmed?`<span class="conf">✓ report: ${evText(x.confirmed)} <span class="sub">(${E(x.confirmed.clock||"")})</span></span>`:"";
+ return `<div class="pl ${x.kind}${x.fixed?" fixed":""}"${at}><span class="ck">${MK_REPLAY}${E(x.clock)}</span><span class="ic">${PL_ICON[x.kind]||"·"}</span>
+  <span><span class="w">${E(x.what)}</span>${x.detail?`<div class="d">${E(x.detail)}</div>`:""}${c}</span>${x.pts==null?"<span></span>":P(x.pts)}</div>`}
+function renderPlaylist(d){const L=d.playlist||[];const anyRep=L.some(r=>r.rows.some(x=>x.src=="replay"||x.confirmed));
+ $("d-pl-hint").textContent=d.video&&!d.limited?"click a row to jump to it":"";
+ $("d-pl-legend").innerHTML=anyRep?`<span>${MK_REPLAY}Replay: what your recording showed</span><span>${MK_REPORT}Report: the game's record of the match</span><span style="color:var(--pos)">✓ the report confirms it</span><span style="color:var(--acc)">▍ corrected by the report</span>`:"";
+ $("d-playlist").innerHTML=L.map(r=>{const me=r.me,c=r.check;
+  const chk=c?(c.ok?'<div class="chk ok">✓ matches the report</div>':`<div class="chk bad">${E(c.note)}</div>`):(r.recorded||d.limited?"":'<div class="chk sub">not in the recording</div>');
+  return `<div class="pl-round" data-r="${E(r.round)}"><div class="hd"><h3>Round ${E(r.round)}</h3>${WL(r.won)}${SIDE(r.side)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span>
+   <span class="grow"></span>${me?`<span class="sub">You ${me.kills} kill${me.kills==1?"":"s"}, ${me.died?"died":"survived"}</span>`:""}${r.total!=null?P(r.total):""}</div>${chk}
+   ${r.rows.map(x=>plRow(x,d)).join("")||'<div class="sub">nothing read</div>'}</div>`}).join("")||'<div class="sub">no plays</div>';
+ document.querySelectorAll("#d-playlist .pl[data-t]").forEach(x=>x.onclick=()=>seek(parseFloat(x.dataset.t)))}
+function renderIntel(d){renderPlaylist(d);
+ const ck=d.checks||[],bad=ck.filter(c=>!c.ok);$("d-checks").classList.toggle("hidden",!ck.length&&!(d.fixes||[]).length);
+ $("d-checks").innerHTML=ck.length?`<b>Your recording vs the match report:</b> your kills and deaths agree in ${bad.length?`${ck.length-bad.length} of ${ck.length}`:`all ${ck.length}`} rounds`+
+  ((d.fixes||[]).length?`<div class="sub" style="margin-top:6px">Corrected from the match report (scores include these): ${d.fixes.map(E).join(" · ")}</div>`:""):
+  ((d.fixes||[]).length?`<div class="sub">Corrected from the match report (scores include these): ${d.fixes.map(E).join(" · ")}</div>`:"");
  const ts=d.team_stats||[];$("d-tstats").classList.toggle("hidden",!ts.length);
  $("d-tstats").innerHTML=ts.length?`<table class="tbl"><thead><tr><th>Your team this match</th><th class="n">Kills</th><th class="n">Deaths</th><th class="n">Assists</th><th class="n">Headshots</th></tr></thead><tbody>${
   ts.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.kills??""}</td><td class="n">${p.deaths??""}</td><td class="n">${p.assists??""}</td><td class="n">${p.headshotPercentage!=null?Math.round(p.headshotPercentage)+"%":""}</td></tr>`).join("")}</tbody></table>`:""}

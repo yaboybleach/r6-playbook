@@ -8,7 +8,8 @@ for the match, your team's stats. Same rule as r6hud.replays: teammates by name,
 their operator ("Enemy Thorn"); positions (the fork's movements) aren't kept.
 
 Only finished matches are decoded (r6hud.replays.finished), never one being played. Times are
-the round clock as shown (prep and action count down; after a plant, the defuser countdown).
+the round clock as shown (prep and action count down; after a plant, the defuser countdown);
+events are kept in the order they happened.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from pathlib import Path
 
 BIN = Path(__file__).resolve().parent / "bin" / "r6-dissect.exe"
 TIMEOUT_S = 120
+PLANT_S = 45            # the defuser countdown the clock shows after a plant
 EVENT_TYPES = {"Kill": "kill", "DBNO": "down", "Death": "death",
                "DefuserPlantComplete": "plant", "DefuserDisableComplete": "defuse"}
 WIN_CONDITIONS = {"KilledOpponents": "eliminated the other team", "SecuredArea": "secured the area",
@@ -94,7 +96,8 @@ def round_intel(rnd: dict) -> dict | None:
                        "by": by, "by_team": by_team, "target": target, "target_team": target_team,
                        "headshot": bool(f.get("headshot")) if kind in ("kill", "down") else None,
                        "by_me": by == "You", "on_me": target == "You"})
-    events.sort(key=lambda e: -(e["t"] if e["t"] is not None else -1))   # the clock counts down
+    # kept in the replay's own order, which is the order they happened: sorting by the clock
+    # would put a kill after a plant (the clock restarts at 0:45 for the defuser) too early
     # the decoder repeats some deaths (one player "dying" three times): a player dies once a round
     dead, kept = set(), []
     for e in events:
@@ -146,21 +149,43 @@ def match_intel(raw: dict) -> dict | None:
 
 def place(events: list[dict], rows: list[dict]) -> list[float | None]:
     """Each event's time in the recording (s), from the scan's rows of the same round: the round
-    clock it shows (prep, action, then the defuser countdown after a plant) against the clock the
-    scan read. Events are in game order (the clock counting down); None where it can't be placed."""
-    clocks = [(float(r["video_s"]), int(r["clock_s"])) for r in rows
-              if r.get("phase") == "action" and r.get("clock_s") not in (None, "")]
-    clocks.sort()
-    out, i = [], 0
+    clock it shows against the clock the scan read. Events are in the order they happened; None
+    where it can't be placed. When the replay's clock jumps back up, the defuser was planted (the
+    clock restarts at 0:45): later events are timed from where the scan saw the plant."""
+    clocks = sorted((float(r["video_s"]), int(r["clock_s"])) for r in rows
+                    if r.get("phase") == "action" and r.get("clock_s") not in (None, ""))
+    plant = min((float(r["video_s"]) for r in rows if str(r.get("planted")) in ("1", "True", "true")), default=None)
+    out, i, prev_t, planted, last = [], 0, None, False, None
     for e in events:
         t = e.get("t")
-        j = None if t is None else next((k for k in range(i, len(clocks)) if clocks[k][1] <= t), None)
-        if j is None:
+        if t is not None and prev_t is not None and t > prev_t + 1:
+            planted = True              # the clock went back up: the defuser countdown
+            if plant is not None:
+                i = next((k for k in range(i, len(clocks)) if clocks[k][0] >= plant), len(clocks))
+        if t is not None:
+            prev_t = t
+        if t is None:
             out.append(None)
             continue
-        v, c = clocks[j]                # the first reading at or past the event's time on the clock
-        out.append(round(max(clocks[i][0], v - (t - c)), 2))   # back by what the clock had run on
-        i = j
+        if planted and plant is None:   # planted, but the scan didn't see where: don't guess
+            out.append(None)
+            continue
+        j = next((k for k in range(i, len(clocks)) if clocks[k][1] <= t), None)
+        if j is not None:
+            v, c = clocks[j]            # the first reading at or past the event's time on the clock
+            got = v - (t - c)           # back by what the clock had run on, but not before the
+            if j > 0:                   # reading before it (its clock was still above t)
+                got = max(got, clocks[j - 1][0])
+            i = j
+        elif planted and plant is not None:
+            got = plant + max(0, PLANT_S - t)      # no clock read after the plant: count from it
+        else:
+            out.append(None)
+            continue
+        if last is not None:
+            got = max(got, last)
+        out.append(round(got, 2))
+        last = got
     return out
 
 
@@ -186,10 +211,76 @@ def check(intel_rounds: list[dict], fights: list[dict], scanned=None) -> list[di
         downs = sum(1 for e in x["events"] if e["type"] == "down" and e["by_me"])
         note = None
         if sk[r] != rk:
-            note = (f"the scan counted {sk[r]} kill{'s' if sk[r] != 1 else ''}, the replay {rk}"
+            note = (f"your recording shows {sk[r]} kill{'s' if sk[r] != 1 else ''}, the report {rk}"
                     + (f" (you knocked down {downs}: a teammate may have finished them)" if sk[r] > rk and downs else ""))
         if sd[r] != rd:
-            note = (note + "; " if note else "") + ("the replay has you dying" if rd else "the replay has you surviving")
+            note = (note + "; " if note else "") + ("the report has you dying" if rd else "the report has you surviving")
         out.append({"round": x["round"], "scan_kills": sk[r], "replay_kills": rk, "scan_died": sd[r],
                     "replay_died": rd, "downs": downs, "ok": note is None, "note": note})
     return out
+
+
+# ---- correcting a scan with its replay ---------------------------------------------------------
+
+MATCH_S = 4.0           # a scan pop-up and a replay event this close are the same kill
+
+
+def correct_events(events: list[dict], rows: list[dict], intel_rounds: list[dict], log=print) -> tuple[list, list]:
+    """The scan's kill and death events corrected by the replay, before fights are found:
+    - a Kill pop-up with no replay kill of yours near it, but a knock-down of yours, becomes
+      "Down" (a teammate finished them; the pop-up reader reads both as kills);
+    - a replay kill of yours the scan didn't read is added (from the replay, at its moment);
+    - a replay death the scan missed is added; a scan death the replay doesn't have is dropped.
+    Rounds the recording doesn't have, and events the replay can't place, are left alone.
+    Returns (events, [what changed])."""
+    from .fights import KILL_POPUPS
+    by_round: dict = {}
+    for r in rows:
+        by_round.setdefault(str(r.get("round") or ""), []).append(r)
+    out, fixes = list(events), []
+    for x in intel_rounds:
+        rnd = str(x["round"])
+        rows_r = by_round.get(rnd)
+        if not rows_r or not any(str(e.get("round")) == rnd for e in out):
+            continue
+        times = place(x["events"], rows_r)
+        mine = [(t, e) for e, t in zip(x["events"], times)]
+        kills = [t for t, e in mine if e["type"] == "kill" and e["by_me"]]
+        downs = [t for t, e in mine if e["type"] == "down" and e["by_me"]]
+        death = next(((t, e) for t, e in mine if e["type"] in ("kill", "death") and e["on_me"]), None)
+        if None in kills or None in downs:
+            continue                    # can't place every one: matching by time would guess
+        pops = sorted((e for e in out if str(e.get("round")) == rnd and e.get("event") == "popup"
+                       and e.get("detail") == "Kill"), key=lambda e: e["video_s"])
+        free = list(kills)
+        for p in pops:
+            near = [k for k in free if abs(k - p["video_s"]) <= MATCH_S]
+            if near:
+                free.remove(min(near, key=lambda k: abs(k - p["video_s"])))
+                continue
+            if any(abs(d - p["video_s"]) <= MATCH_S for d in downs):
+                for q in out:           # the pop-up and its Head Shot bonus line
+                    if str(q.get("round")) == rnd and q.get("event") == "popup" and q.get("detail") in KILL_POPUPS \
+                            and -1.5 <= q["video_s"] - p["video_s"] <= MATCH_S:
+                        q["detail"] = "Down" if q.get("detail") == "Kill" else "Head Shot (down)"
+                        q["source"] = "replay"
+                fixes.append(f"R{rnd} {p['video_s']:.0f}s: a knock-down, not a kill (a teammate finished them)")
+        template = next(e for e in out if str(e.get("round")) == rnd)
+        for k in free:
+            out.append({**{f: None for f in template}, "video_s": k, "round": template["round"], "phase": "action",
+                        "event": "popup", "detail": "Kill", "source": "replay"})
+            fixes.append(f"R{rnd} {k:.0f}s: a kill your recording missed")
+        scan_deaths = [e for e in out if str(e.get("round")) == rnd and e.get("event") == "death"]
+        if x["me"]["died"] and not scan_deaths and death and death[0] is not None:
+            t, e = death
+            out.append({**{f: None for f in template}, "video_s": t, "round": template["round"], "phase": "action",
+                        "event": "death", "detail": f"killed by {e['by'] or 'someone'}", "source": "replay"})
+            fixes.append(f"R{rnd} {t:.0f}s: your death (your recording missed it)")
+        elif not x["me"]["died"] and scan_deaths:
+            for e in scan_deaths:
+                out.remove(e)
+            fixes.append(f"R{rnd}: you survived (your recording showed a death)")
+    out.sort(key=lambda e: e["video_s"])
+    for f in fixes:
+        log("replay: " + f)
+    return out, fixes

@@ -74,7 +74,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 f = service.match_file(int(parts[1]), "report")
                 if f is None:
                     return self._send(404, {"error": "no report"})
-                return self._send(200, f.read_bytes(), "text/html; charset=utf-8")
+                page = svc.say(f.read_text(encoding="utf-8"), service.settings.get("callouts"), escaped=True)
+                return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             if len(parts) == 3 and parts[0] == "thumb" and parts[1].isdigit():
                 try:
                     t = float(parts[2])

@@ -93,7 +93,8 @@ def cmd_scan(a):
         prog.set("listening")
         callouts = scan_listen(a.video, rows, a.map, a.out)
     prog.set("analysis")
-    analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts)
+    analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,
+                    callouts_on=not a.no_listen)
     if a.progress:
         from .progress import clear
         clear(a.progress)                   # done: the app sees the scan's files instead
@@ -173,15 +174,17 @@ def split_matches(rows: list[dict]) -> list[list[dict]]:
     return [rows[a:b] for a, b in zip(bounds, bounds[1:]) if b > a]
 
 
-def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None):
+def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None, replay=None,
+                    split=True, callouts_on=True):
     """analyze_rows for each match in the recording; with several, outputs get _m1, _m2...
     callouts: from the recording's audio (r6hud listen), whole recording."""
-    parts = split_matches(rows) if map_name is None else [rows]
+    parts = split_matches(rows) if map_name is None and split else [rows]
     if len(parts) == 1:
-        return [analyze_rows(rows, out, map_name, side, loadouts, video, callouts)]
+        return [analyze_rows(rows, out, map_name, side, loadouts, video, callouts, replay, callouts_on)]
     print(f"{len(parts)} matches in this recording (the map changes on operator select)")
     out = Path(out)
-    res = [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video, callouts)
+    res = [analyze_rows(part, out.with_name(f"{out.name}_m{i}"), None, side, None, video, callouts,
+                        callouts_on=callouts_on)
            for i, part in enumerate(parts, 1)]
     # the whole recording's frames too: `analyze <out>` starts from this file, so readings
     # filled in by `analyze --video` (lineup, icons...) must land here, not only in the parts
@@ -189,9 +192,11 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
     return res
 
 
-def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None):
-    """Everything after reading frames (r6hud.pipeline), then the CSVs and the report."""
-    m = compute_match(rows, map_name, side, loadouts, callouts)
+def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None, replay=None,
+                 callouts_on=True):
+    """Everything after reading frames (r6hud.pipeline), then the CSVs and the report. replay:
+    {"key", "intel"} of the match's replay: its kills and deaths correct the scan's."""
+    m = compute_match(rows, map_name, side, loadouts, callouts, replay=(replay or {}).get("intel"))
     map_name, rows, events, fights, plays = m["map_name"], m["rows"], m["events"], m["fights"], m["plays"]
     rounds, totals, loadouts, lineups = m["rounds"], m["totals"], m["loadouts"], m["lineups"]
     items = m["items"]
@@ -210,11 +215,17 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     meta["map"] = map_name
     meta["rounds"] = len(totals)
     meta["total"] = sum(t["total"] for t in totals if t["total"] is not None)
+    if replay:
+        meta["replay"], meta["replay_fixes"] = replay.get("key"), m["replay_fixes"]
+    meta["callouts_scored"] = bool(callouts_on)   # False: the app's callouts setting is off
+    from .report import REPORT_V
+    meta["report_v"] = REPORT_V
     meta_path.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     report = write_report(out.with_name(out.name + "_report.html"), fights=fights,
                           items=items, totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
-                          lineups=lineups, plays=plays, enemies=m.get("enemies"))
+                          lineups=lineups, plays=plays, enemies=m.get("enemies"),
+                          intel=(replay or {}).get("intel"))
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -351,8 +362,12 @@ def cmd_analyze(a):
         n = fill_motion(a.video, rows, layout)
         if n:
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
-    callouts = load_callouts(Path(a.prefix + "_callouts.csv"))
-    analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts)
+    callouts = None if a.no_callouts else load_callouts(Path(a.prefix + "_callouts.csv"))
+    replay = json.loads(Path(a.replay).read_text(encoding="utf-8")) if a.replay else None
+    if replay is not None and not replay.get("intel"):
+        sys.exit(f"{a.replay}: no round intel in it (r6hud/bin/r6-dissect.exe not built?)")
+    analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,
+                    replay=replay, split=not a.no_split, callouts_on=not a.no_callouts)
 
 
 def cmd_live(a):
@@ -603,6 +618,10 @@ def main(argv=None):
     z.add_argument("--operator", help="attacker operator for every round (single-round clips)")
     z.add_argument("--gadget", help="the secondary gadget picked with --operator")
     z.add_argument("--loadouts", help='JSON: {"1": {"operator": "ash", "gadget": "Breach Charge"}, ...}')
+    z.add_argument("--replay", help="the match's replay in the app's store (out/replays/Match-....json): "
+                                    "its kills and deaths correct the scan's")
+    z.add_argument("--no-callouts", action="store_true", help="score without the callouts heard (the app's setting is off)")
+    z.add_argument("--no-split", action="store_true", help="the frames are one match (e.g. an _m1 part): don't split them")
     z.add_argument("--reread-icons", action="store_true",
                    help="with --video: read gadget and operator icons again (after the templates changed)")
     z.set_defaults(func=cmd_analyze)

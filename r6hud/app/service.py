@@ -34,8 +34,13 @@ DEFAULTS = {
     "replay_folder": None,                  # Siege's MatchReplay folder; None: found automatically
     "window_monitor": None,                 # the app's window opens here (1 = main, then left to right)
     "window_start": "normal",               # "normal", "minimized" (taskbar) or "tray" (hidden)
+    "callouts": "full",                     # CALLOUT_MODES
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
+# full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
+# of what was said shown; off: callouts aren't recognised (no listening) or scored
+CALLOUT_MODES = ("full", "minimal", "hidden", "off")
+from ..report import REPORT_V  # noqa: E402  (older reports are re-built)
 
 
 def load_settings(path: Path = SETTINGS) -> dict:
@@ -70,6 +75,8 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = str(v).strip() or DEFAULTS["replays"]
         elif k == "window_start":
             s[k] = v if v in WINDOW_STARTS else "normal"
+        elif k == "callouts":
+            s[k] = v if v in CALLOUT_MODES else "full"
         elif k == "window_monitor":
             s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
         elif k == "replay_folder":
@@ -91,6 +98,7 @@ class Service:
         self.scans_dir, self.db = Path(scans_dir or SCANS), Path(db or DB)
         self.settings = load_settings(self.settings_path)
         self.lock = threading.Lock()
+        self._reanalysing = threading.Lock()   # one re-scoring pass at a time
         self.state = "off"                   # off, waiting, recording, finishing
         self.info: dict = {}
         self.log: deque = deque(maxlen=200)
@@ -99,6 +107,7 @@ class Service:
         self._stop: threading.Event | None = None
         self._thread: threading.Thread | None = None
         self._record_fn = record_fn
+        self._default_scan_cmd = scan_cmd is None
         self._scan_cmd = scan_cmd or (lambda video, out: [sys.executable, "-m", "r6hud.cli", "scan", video,
                                                           "--out", out, "--jobs", "2",
                                                           "--progress", out + "_progress.json"])
@@ -110,10 +119,14 @@ class Service:
     # --- settings ---------------------------------------------------------------------------
     def save_settings(self, new: dict) -> dict:
         with self.lock:
+            was_off = self.settings.get("callouts") == "off"
             self.settings = clean_settings(new, self.settings)
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
             self.settings_path.write_text(json.dumps(self.settings, indent=1), encoding="utf-8")
-            return dict(self.settings)
+            out = dict(self.settings)
+        if was_off != (out.get("callouts") == "off"):     # scores with or without callout points
+            threading.Thread(target=self.reanalyse, name="r6hud-rescore", daemon=True).start()
+        return out
 
     # --- recorder ---------------------------------------------------------------------------
     @property
@@ -216,7 +229,10 @@ class Service:
         out = str(self.scans_dir / Path(video).stem)
         self.scans_dir.mkdir(parents=True, exist_ok=True)
         log = open(out + "_scan.log", "w", encoding="utf-8")
-        p = subprocess.Popen(self._scan_cmd(video, out), stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
+        cmd = self._scan_cmd(video, out)
+        if self._default_scan_cmd and self.settings.get("callouts") == "off":
+            cmd = cmd + ["--no-listen"]
+        p = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         job = {"video": video, "out": out, "started": datetime.now().isoformat(timespec="seconds"), "proc": p,
                "progress": out + "_progress.json"}
@@ -518,7 +534,10 @@ class Service:
             return None
         prefix = m["prefix"]
         rep = self._links([m])[0].get(m["id"])
+        mode = self.settings.get("callouts", "full")
+        intel = _intel(rep, prefix)
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
+                "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
                             "fights": _num(r.get("fights"))} for r in _csv(prefix + "_rounds.csv")],
@@ -531,7 +550,8 @@ class Service:
                 "video": bool(m["video"] and Path(m["video"]).exists()),
                 "report": Path(prefix + "_report.html").exists(),
                 "limited": False, "result": _result(rep), "replay": _replay_rounds(rep),
-                **_intel(rep, prefix)}
+                "fixes": _json(Path(prefix + "_meta.json")).get("replay_fixes") or [],
+                **intel}
 
     def match_file(self, match_id: int, kind: str) -> Path | None:
         """The match's report or video, only for matches in the history."""
@@ -568,7 +588,60 @@ class Service:
         if got:
             self._log(f"read {len(got)} match replay{'s' if len(got) != 1 else ''}")
         self._links(self._history_matches())          # names maps the lists don't know
+        self.reanalyse()
         return len(got)
+
+    def reanalyse(self) -> int:
+        """Re-analyse each recorded match that's out of date: its replay has round intel it hasn't
+        been corrected by yet (r6hud.dissect.correct_events: the replay's kills and deaths fix the
+        scan's), or it was scored with callouts and they're now off (or the other way). From the
+        scan's frames, so it takes seconds; skips recordings being scanned. Returns how many."""
+        with self._reanalysing:
+            return self._reanalyse()
+
+    def _reanalyse(self) -> int:
+        rows = self._history_matches()
+        linked, _ = self._links(rows)
+        with self.lock:
+            busy = {str(Path(j["video"]).resolve()) for j in self.scans if j["proc"].poll() is None}
+            busy |= {str(Path(v).resolve()) for v in self.waiting_scans}
+        done = 0
+        calls = self.settings.get("callouts") != "off"
+        for m in rows:
+            r = linked.get(m["id"])
+            r = r if r and r.get("intel") else None
+            prefix = m["prefix"]
+            meta = _json(Path(prefix + "_meta.json"))
+            if not Path(prefix + "_frames.csv").exists():
+                continue
+            if ((r is None or meta.get("replay") == r["key"]) and meta.get("callouts_scored", True) == calls
+                    and meta.get("report_v") == REPORT_V):
+                continue
+            if m.get("video") and str(Path(m["video"]).resolve()) in busy:
+                continue
+            from ..callouts import available_maps
+            cmd = [sys.executable, "-m", "r6hud.cli", "analyze", prefix, "--no-split"]
+            if r is not None:
+                cmd += ["--replay", str(self.replay_store / f"{r['key']}.json")]
+            if not calls:
+                cmd += ["--no-callouts"]
+            if meta.get("map") in available_maps():       # maps without a room list are detected again
+                cmd += ["--map", meta["map"]]
+            flags = (subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS) if sys.platform == "win32" else 0
+            try:
+                p = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, timeout=600, creationflags=flags)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                self._log(f"re-scoring {Path(prefix).name}: {e}")
+                continue
+            if p.returncode != 0:
+                self._log(f"re-scoring {Path(prefix).name} failed (exit {p.returncode})")
+                continue
+            fixes = _json(Path(prefix + "_meta.json")).get("replay_fixes") or []
+            self.sync_history(only=Path(prefix).name)
+            self._log(f"{Path(prefix).name}: re-scored" + (" (callouts off)" if not calls else "")
+                      + ("" if r is None else f", {len(fixes)} correction{'s' if len(fixes) != 1 else ''} from the match report"))
+            done += 1
+        return done
 
     def watch_replays(self, every: float = 60.0) -> threading.Thread:
         def loop():
@@ -645,7 +718,9 @@ class Service:
         if r is None:
             return None
         row = _replay_row(r)
-        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **_intel(r, None),
+        intel = _intel(r, None)
+        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
+                "playlist": _playlist(None, intel["intel"], [], self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
                 "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None}
                            for x in r["rounds"]]}
@@ -686,7 +761,7 @@ class Service:
                     "moments": [], "calls": {"heard": False, "mine": 0, "team": 0, "complete": 0, "quotes": []},
                     "session": out_session}
         d = self.match_detail(last["id"])
-        moments = _moments(d["plays"], d["items"])
+        moments = _moments(d["plays"], d["items"], mode=d["callouts"])
         best = next((x for x in moments if x["score"] > 0 and x["kind"] == "fight"), None)
         rounds = d["rounds"]
         top = max((r["total"] or 0 for r in rounds), default=0)
@@ -699,7 +774,7 @@ class Service:
                             "won": rep.get(str(r["round"]), {}).get("won"),
                             "operator": rep.get(str(r["round"]), {}).get("my_operator")} for r in rounds],
                 "moments": moments,
-                "calls": _calls(last["prefix"] + "_callouts.csv"),
+                "calls": _calls(last["prefix"] + "_callouts.csv", mode=d["callouts"]),
                 "session": out_session}
 
     def thumbnail(self, match_id: int, t: float) -> Path | None:
@@ -792,6 +867,122 @@ def _replay_rounds(r: dict | None) -> list[dict]:
     return [{"round": x["round"], "won": x["won"], "side": x["side"], "my_operator": x["my_operator"],
              "score_after": x["score_after"], "team_operators": x["team_operators"],
              "enemy_operators": x["enemy_operators"]} for x in r["rounds"]]
+
+
+def say(text, mode: str | None, escaped: bool = False):
+    """A text with callout transcripts in it ('"Game room." at 1:57: location Game Room ...'), as
+    the callouts setting shows it: full: as is; minimal: the transcript left out (the callout
+    words the reasons list stay); hidden/off: only that there was a callout ("Callout at 1:57").
+    escaped: the text is HTML (the report), where the quotes are &quot;."""
+    import re
+    if not text or mode in (None, "full"):
+        return text
+    pat = r"&quot;(?:(?!&quot;)[^<]){0,400}?&quot;" if escaped else r'"[^"<]{0,400}?"'
+    if mode == "minimal":
+        return re.sub(pat, "Callout", text)
+    return re.sub(pat + r"( (?:at \d+:\d\d|in prep))?(?::[^<]*)?", r"Callout\1", text)
+
+
+def call_words(reasons: str) -> str:
+    """The callout words a scored call's reasons list ('location Game Room, action rotate')."""
+    import re
+    rest = re.sub(r'^"[^"]*"', "", reasons or "")
+    x = re.search(r"(?:at \d+:\d\d|in prep):\s*(.*?)(?: \((?:missing|all four).*\))?$", rest)
+    words = [re.sub(r"^(operator|location|action|health) ", "", p.strip()) for p in (x.group(1) if x else "").split(",")]
+    return " · ".join(w for w in words if w and "ping only" not in w)
+
+
+def _clock_txt(c, prep=False) -> str:
+    if prep:
+        return "prep"
+    try:
+        c = int(float(c))
+    except (TypeError, ValueError):
+        return ""
+    return f"{c // 60}:{c % 60:02d}"
+
+
+def _scan_rows(prefix: str, mode: str) -> dict:
+    """What the scan read, per round: fights, scored moments, your kill pop-ups and deaths, and
+    your callouts (as the callouts setting shows them)."""
+    rounds: dict = {}
+    for p in _csv(prefix + "_plays.csv"):
+        k = p.get("kills") or "0"
+        rounds.setdefault(str(p["round"]), []).append({
+            "src": "scan", "kind": "play", "t": _num(p.get("fight_start_s") or p.get("start_s")),
+            "clock": _clock_txt(p.get("clock")), "pts": _num(p.get("score")),
+            "what": f"Fight · {p.get('outcome') or '?'} · {p.get('room') or 'room ?'}"
+                    + (f" · {k} kill{'s' if k != '1' else ''}" if k not in ("", "0") else ""),
+            "detail": p.get("reasons") or ""})
+    for it in _csv(prefix + "_items.csv"):
+        call = it.get("item") == "callout"
+        if call and mode == "off":
+            continue
+        rounds.setdefault(str(it["round"]), []).append({
+            "src": "scan", "kind": "call" if call else "item", "t": _num(it.get("video_s")),
+            "clock": _clock_txt(it.get("clock"), "in prep" in (it.get("reasons") or "")),
+            "pts": _num(it.get("score")), "what": say(it.get("reasons") or "", mode), "detail": ""})
+    scored = {round(r["t"] or 0, 1) for v in rounds.values() for r in v if r["kind"] == "call"}
+    for e in _csv(prefix + "_events.csv"):
+        rnd, t = str(e.get("round") or ""), _num(e.get("video_s"))
+        row = None
+        if e.get("event") == "popup" and e.get("detail") in ("Kill", "Down"):
+            row = {"kind": "kill" if e["detail"] == "Kill" else "down",
+                   "what": "Your kill" if e["detail"] == "Kill" else "Your knock-down",
+                   "detail": "corrected by the match report" if e.get("source") == "replay" else ""}
+        elif e.get("event") == "death":
+            row = {"kind": "death", "what": (e.get("detail") or "You died").replace("killed by", "Killed by"),
+                   "detail": "added from the match report" if e.get("source") == "replay" else ""}
+        elif (e.get("event") == "callout" and e.get("source") == "mic" and mode in ("full", "minimal")
+              and round(t or 0, 1) not in scored):
+            said = (e.get("detail") or "").split(":", 1)[-1].strip()
+            words = (e.get("value") or "").replace("|", " · ")
+            if mode == "minimal" and not words:
+                continue
+            row = {"kind": "said", "detail": "",
+                   "what": f"You said “{said}”" if mode == "full" else f"You called: {words}"}
+        if row:
+            rounds.setdefault(rnd, []).append({"src": "scan", "t": t, "pts": None, "fixed": e.get("source") == "replay",
+                                               "clock": _clock_txt(e.get("clock_s"), e.get("phase") == "prep"), **row})
+    return rounds
+
+
+def _same_moment(e: dict) -> set:
+    """The scan rows a replay event of yours can be the same moment as."""
+    if e["type"] in ("kill", "death") and e["on_me"]:
+        return {"death"}
+    if e["type"] in ("kill", "down") and e["by_me"]:
+        return {"kill", "down"}
+    return set()
+
+
+def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], mode: str) -> list[dict]:
+    """The match's play list, round by round: what the scan read and what the replay recorded, in
+    the order they happened. A replay kill or death of yours that the scan also read is folded
+    into the scan's row ("confirmed"); corrections made from the replay are marked."""
+    rounds = _scan_rows(prefix, mode) if prefix else {}
+    intel = {str(x["round"]): x for x in intel_rounds}
+    check = {str(c["round"]): c for c in checks}
+    totals = {str(r.get("round")): r for r in (_csv(prefix + "_rounds.csv") if prefix else [])}
+    out = []
+    for rnd in sorted((set(rounds) | set(intel)) - {""}, key=lambda r: int(r) if r.isdigit() else 99):
+        rows = rounds.get(rnd, [])
+        x = intel.get(rnd) or {}
+        for e in x.get("events", []):
+            t = e.get("video_s")
+            kinds = _same_moment(e)
+            near = [r for r in rows if r["src"] == "scan" and r["kind"] in kinds and not r.get("confirmed")
+                    and t is not None and r["t"] is not None and abs(r["t"] - t) <= 4]
+            if near:
+                min(near, key=lambda r: abs(r["t"] - t))["confirmed"] = e
+            else:
+                rows.append({"src": "replay", "t": t, "clock": e.get("clock") or "", "kind": e["type"], "ev": e})
+        rows.sort(key=lambda r: (r["t"] is None, r["t"] or 0))
+        tot = totals.get(rnd, {})
+        out.append({"round": rnd, "side": x.get("role") or tot.get("side"), "total": _num(tot.get("total")),
+                    "won": x.get("won"), "win_condition": x.get("win_condition"), "site": x.get("site"),
+                    "me": x.get("me"), "check": check.get(rnd), "recorded": rnd in rounds, "rows": rows})
+    return out
 
 
 def _intel(r: dict | None, prefix: str | None) -> dict:
@@ -889,7 +1080,7 @@ def _clock(c) -> str:
     return f"{int(n) // 60}:{int(n) % 60:02d}" if n is not None else ""
 
 
-def _moments(plays: list[dict], items: list[dict], best: int = 3, worst: int = 2) -> list[dict]:
+def _moments(plays: list[dict], items: list[dict], best: int = 3, worst: int = 2, mode: str = "full") -> list[dict]:
     """The match's best and worst moments: fights, and the player's own scored calls."""
     import re
     out = []
@@ -915,16 +1106,22 @@ def _moments(plays: list[dict], items: list[dict], best: int = 3, worst: int = 2
         x = re.match(r'"(.+?)" (?:at (\d+:\d\d)|in prep)', it["reasons"] or "")
         if not x or not it["score"]:
             continue
+        if mode == "off":
+            continue
+        said = {"full": f"“{x.group(1)}”", "minimal": call_words(it["reasons"])}.get(mode, "")
         out.append({"kind": "call", "score": it["score"], "t": it["video_s"], "round": it["round"],
                     "title": "Your call" if it["score"] > 0 else "Unclear call",
-                    "sub": " · ".join((f"R{it['round']}", x.group(2) or "prep", f"“{x.group(1)}”"))})
+                    "sub": " · ".join(s for s in (f"R{it['round']}", x.group(2) or "prep", said) if s)})
     good = sorted((m for m in out if m["score"] > 0), key=lambda m: -m["score"])[:best]
     bad = sorted((m for m in out if m["score"] < 0), key=lambda m: m["score"])[:worst]
     return good + bad
 
 
-def _calls(path: str, quotes: int = 2) -> dict:
-    """Counts of the match's callouts and the player's most complete calls."""
+def _calls(path: str, quotes: int = 2, mode: str = "full") -> dict:
+    """Counts of the match's callouts and the player's most complete calls (as the callouts
+    setting shows them: the words said, only the callout words, or none)."""
+    if mode == "off":
+        return {"heard": False, "mine": 0, "team": 0, "complete": 0, "quotes": []}
     rows = [r for r in _csv(path) if r.get("kind") == "call"]
     mine = [r for r in rows if r.get("source") == "mic"]
     parts = ("operators", "locations", "actions", "health")
@@ -935,8 +1132,9 @@ def _calls(path: str, quotes: int = 2) -> dict:
     ranked = sorted((r for r in mine if r.get("text") and len(has(r)) >= 2), key=lambda r: -len(has(r)))
     return {"heard": Path(path).exists(), "mine": len(mine),
             "team": sum(r.get("source") == "team" for r in rows), "complete": len(full),
-            "quotes": [{"text": r["text"].strip(), "t": _num(r.get("video_s")), "parts": has(r)}
-                       for r in ranked[:quotes]]}
+            "quotes": [] if mode == "hidden" else
+                      [{"text": r["text"].strip() if mode == "full" else (r.get("value") or "").replace("|", " · "),
+                        "t": _num(r.get("video_s")), "parts": has(r)} for r in ranked[:quotes]]}
 
 
 def _last_error(log: str) -> str:

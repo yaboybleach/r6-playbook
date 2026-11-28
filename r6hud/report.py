@@ -45,6 +45,50 @@ document.addEventListener("click",ev=>{if(ev.target.closest("a"))return;const el
 if(el)window.parent.postMessage({r6hudSeek:parseFloat(el.dataset.t)},location.origin)})}"""
 
 
+# Line markers in the play list: what the recording showed (a small red CCTV camera) and what the game's
+# match report recorded (a pen). The app's page uses the same two.
+REPORT_V = 4            # bump when the report's layout changes: the app re-builds older reports
+MARK_REPLAY = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>')
+# the red pin used before the camera (kept to switch back): MARK_REPLAY = MARK_PIN
+MARK_PIN = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><path d="M7 .8C4.3.8 2.4 2.8 2.4 5.3c0 3.1 4.6 7.9 4.6 7.9s4.6-4.8 4.6-7.9C11.6 2.8 9.7.8 7 .8Z" fill="#ff3b30"/><circle cx="7" cy="5.3" r="1.9" fill="#fff"/><circle cx="7" cy="5.3" r=".8" fill="#ff3b30"/></svg>')
+MARK_REPORT = ('<svg class="mk" viewBox="0 0 12 12" aria-label="from the match report"><path d="M8.4 1.5l2.1 2.1-6.3 6.3'
+               '-2.8.7.7-2.8z" fill="none" stroke="#ffb547" stroke-width="1.3" stroke-linejoin="round"/>'
+               '<path d="M7.2 2.7l2.1 2.1" stroke="#ffb547" stroke-width="1.3"/></svg>')
+
+
+def _who(name, team) -> str:
+    return f'<span class="{_e(team or "")}">{_e(name or "someone")}</span>'
+
+
+def _ev_text(e: dict) -> str:
+    """One event of the match report as a line: who did what to whom."""
+    if e["type"] == "plant":
+        return f'{_who(e["by"], e["by_team"])} planted the defuser'
+    if e["type"] == "defuse":
+        return f'{_who(e["by"], e["by_team"])} defused'
+    if e["type"] == "death":
+        return f'{_who(e["target"], e["target_team"])} died'
+    hs = ' <span class="dim">headshot</span>' if e.get("headshot") else ""
+    return f'{_who(e["by"], e["by_team"])} {"downed" if e["type"] == "down" else "killed"} {_who(e["target"], e["target_team"])}{hs}'
+
+
+def _report_rows(intel: dict | None, rows: list[dict]) -> dict:
+    """Round -> the match report's events with their time in the recording (r6hud.dissect.place)."""
+    if not intel:
+        return {}
+    from .dissect import place
+    by_round: dict = {}
+    for r in rows:
+        by_round.setdefault(str(r.get("round")), []).append(r)
+    out = {}
+    for x in intel.get("rounds") or []:
+        evs = [dict(e) for e in x["events"]]
+        for e, t in zip(evs, place(evs, by_round.get(str(x["round"]), []))):
+            e["video_s"] = t
+        out[str(x["round"])] = {"events": evs, "won": x.get("won"), "win_condition": x.get("win_condition")}
+    return out
+
+
 def _clock(c, prep: bool = False) -> str:
     """Round clock as m:ss ('prep 0:12' in prep); '–' when the clock wasn't on screen
     (defuser planted, death screen, round over)."""
@@ -112,7 +156,7 @@ def _entries(fights, items, action_start=None, plays=None):
         clock = f["clock"]
         if clock in (None, "") and f.get("after_plant_s") not in (None, ""):
             clock = f"plant +{int(f['after_plant_s'])}s"     # the defuser icon replaces the clock
-        out.append({"round": f["round"], "t": f["start_s"], "clock": clock, "what": what,
+        out.append({"round": f["round"], "t": f["start_s"], "end": f.get("end_s"), "clock": clock, "what": what,
                     "detail": detail, "score": f.get("score"),
                     "checks": _fight_checks(f.get("reasons", "")), "play": n is not None,
                     "note": f.get("reasons", "") if f.get("score") is None else ""})
@@ -215,7 +259,11 @@ def _timeline(rnd, rows, events, fights) -> str:
     return "".join(s)
 
 
-CSS = """.in-app [data-t]{cursor:pointer}.in-app tr[data-t]:hover,.in-app .play[data-t]:hover{background:rgba(127,127,127,.12)}
+CSS = """.mk{width:12px;height:12px;vertical-align:-1px;margin-right:6px;flex:none}
+.marks{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:-4px 0 12px}.marks .ok{color:#3ddc97}
+tr.rep td{color:var(--mut)}tr.rep.me td{font-weight:600;color:inherit}.us{color:#3ddc97}.them{color:#ff6b5b}
+.conf{font-size:12.5px;color:#3ddc97;margin-top:4px}
+.in-app [data-t]{cursor:pointer}.in-app tr[data-t]:hover,.in-app .play[data-t]:hover{background:rgba(127,127,127,.12)}
 
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mut:#5b6470;--line:#e3e6ea;--pos:#1f8a70;--neg:#c8553d;
 --zero:#8a929c;--accent:#3d5a80;--drone:#9bb7d4;--gadget:#e0a100;--scan:#7b5ea7;--prep:rgba(61,90,128,.06)}
@@ -274,7 +322,8 @@ def _team_txt(team) -> str:
 
 
 def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None,
-                 lineups=None, plays=None, enemies=None) -> str:
+                 lineups=None, plays=None, enemies=None, intel=None) -> str:
+    """intel: the match report's round intel (r6hud.dissect): its events go into the play list."""
     action_start = {}
     for r in rows:
         if r.get("phase") == "action":
@@ -340,7 +389,12 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                      f'<td class="num">{good}</td><td class="num">{bad}</td></tr>')
         h.append("</table></div>")
 
+    reported = _report_rows(intel, rows)
     h.append("<h2>Round by round</h2>")
+    if reported:
+        h.append(f'<div class="marks"><span>{MARK_REPLAY} Replay: what your recording showed</span>'
+                 f'<span>{MARK_REPORT} Report: the game\'s record of the match</span>'
+                 '<span class="ok">✓ the report confirms it</span></div>')
     for t in totals:
         rnd = t["round"]
         lo = (loadouts or {}).get(rnd)
@@ -355,10 +409,31 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                      f'{_e(_names_txt(foes))}</div>')
         h.append(_timeline(rnd, rows, events, fights))
         h.append('<table><tr><th>Clock</th><th>What</th><th class="num">Points</th></tr>')
-        for e in (e for e in entries if e["round"] == rnd):
+        rep = reported.get(str(rnd), {"events": []})
+        mine = [x for x in entries if x["round"] == rnd]
+        lines = [("scan", x["t"], x) for x in mine]
+        for ev in rep["events"]:          # yours inside a fight fold into it; the rest are lines
+            t = ev.get("video_s")
+            own = (ev["type"] in ("kill", "down") and ev["by_me"]) or (ev["type"] in ("kill", "death") and ev["on_me"])
+            host = next((x for x in mine if own and t is not None and x.get("play") and x.get("end") is not None
+                         and x["t"] - 2 <= t <= float(x["end"]) + 4), None) if own else None
+            if host is not None:
+                host.setdefault("confirmed", []).append(ev)
+            else:
+                lines.append(("report", t if t is not None else 1e9, ev))
+        lines.sort(key=lambda z: z[1])
+        mark = MARK_REPLAY if reported else ""
+        for kind, _, e in lines:
+            if kind == "report":
+                me = " me" if e["by_me"] or e["on_me"] else ""
+                h.append(f'<tr class="rep{me}"{_t(e.get("video_s"))}><td>{MARK_REPORT}{_e(e.get("clock") or "")}</td>'
+                         f'<td>{_ev_text(e)}</td><td class="num"></td></tr>')
+                continue
+            conf = "".join(f'<div class="conf">✓ report: {_ev_text(c)} <span class="dim">({_e(c.get("clock") or "")})</span></div>'
+                           for c in e.get("confirmed", []))
             if e["score"] is None:
-                h.append(f'<tr class="dim"{_t(e["t"])}><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])} · {_e(e["detail"])}'
-                         f'</td><td class="num">–</td></tr>')
+                h.append(f'<tr class="dim"{_t(e["t"])}><td>{mark}{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])} · {_e(e["detail"])}'
+                         f'{conf}</td><td class="num">–</td></tr>')
                 continue
             def chip(c, p, txt):
                 return (f'<span class="chip {"pos" if p > 0 else "neg" if p < 0 else "zero"}" title="{_e(c)}">'
@@ -369,8 +444,8 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                                 for s, p, cc in _stages(e["checks"]))
             else:
                 chips = f'<div class="chips">{"".join(chip(*c) for c in e["checks"])}</div>'
-            h.append(f'<tr{_t(e["t"])}><td>{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])}'
-                     f'{" · " + _e(e["detail"]) if e["detail"] else ""}{chips}</td>'
+            h.append(f'<tr{_t(e["t"])}><td>{mark}{_clock(e["clock"], e["prep"])}</td><td>{_e(e["what"])}'
+                     f'{" · " + _e(e["detail"]) if e["detail"] else ""}{chips}{conf}</td>'
                      f'<td class="num">{_pts(e["score"])}</td></tr>')
         h.append("</table></div>")
     h.append('<div class="legend"><span>● fight (colour = score, size = how much; dashed = not scored)</span>'

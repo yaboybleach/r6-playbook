@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 import urllib.error
 import urllib.request
+import sys
 from pathlib import Path
 
 import pytest
@@ -567,3 +568,76 @@ def test_match_page_round_intel_places_events_and_checks_recorded_rounds(tmp_pat
     assert got["intel"][1]["events"][0]["video_s"] == 140.0 and got["intel"][0]["events"][0]["video_s"] is None
     assert [c["round"] for c in got["checks"]] == [2] and got["checks"][0]["ok"]   # round 1 wasn't recorded
     assert svc._intel({"intel": None}, pre) == {"intel": [], "team_stats": [], "checks": []}
+
+
+def test_callouts_setting_is_checked_and_shapes_what_is_shown(service):
+    assert service.save_settings({"callouts": "minimal"})["callouts"] == "minimal"
+    assert service.save_settings({"callouts": "loud"})["callouts"] == "full"
+    said = '"Game room, rotate." at 1:57: location Game Room, action rotate (missing operator, health)'
+    assert svc.say(said, "full") == said
+    assert svc.say(said, "minimal") == "Callout at 1:57: location Game Room, action rotate (missing operator, health)"
+    assert svc.say(said, "hidden") == svc.say(said, "off") == "Callout at 1:57"
+    html_ = '<span>+1 &quot;Game room.&quot; at 1:57: location Game Room</span>'
+    assert svc.say(html_, "hidden", escaped=True) == "<span>+1 Callout at 1:57</span>"
+    assert svc.call_words(said) == "Game Room · rotate"
+
+
+def test_home_calls_follow_the_callouts_setting(tmp_path):
+    import csv as _csv
+    path = tmp_path / "m_callouts.csv"
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, ["video_s", "source", "kind", "value", "operators", "locations", "actions", "health", "text"])
+        w.writeheader()
+        w.writerow({"video_s": 10, "source": "mic", "kind": "call", "value": "ash|game room|push", "operators": "ash",
+                    "locations": "game room", "actions": "push", "text": "uh Ash is like in game room pushing"})
+    assert svc._calls(str(path), mode="full")["quotes"][0]["text"] == "uh Ash is like in game room pushing"
+    assert svc._calls(str(path), mode="minimal")["quotes"][0]["text"] == "ash · game room · push"
+    assert svc._calls(str(path), mode="hidden")["quotes"] == [] and svc._calls(str(path), mode="hidden")["mine"] == 1
+    assert svc._calls(str(path), mode="off")["heard"] is False
+
+
+def test_playlist_folds_the_replay_into_the_scans_rows(tmp_path):
+    import csv as _csv
+
+    def write(name, fields, rows):
+        with open(tmp_path / f"m_{name}.csv", "w", newline="", encoding="utf-8") as f:
+            w = _csv.DictWriter(f, fields)
+            w.writeheader()
+            w.writerows(rows)
+    write("plays", ["round", "fight_start_s", "clock", "outcome", "room", "kills", "score", "reasons"],
+          [{"round": 2, "fight_start_s": 140, "clock": 40, "outcome": "won", "room": "Attic", "kills": 1, "score": 3, "reasons": "x"}])
+    write("items", ["round", "video_s", "clock", "item", "score", "reasons"],
+          [{"round": 2, "video_s": 130, "clock": 50, "item": "callout", "score": 1,
+            "reasons": '"Attic." at 0:50: location Attic (missing operator, action, health)'}])
+    write("events", ["video_s", "clock_s", "round", "phase", "event", "detail", "source", "value"],
+          [{"video_s": 141, "clock_s": 39, "round": 2, "phase": "action", "event": "popup", "detail": "Kill"}])
+    write("rounds", ["round", "side", "total"], [{"round": 2, "side": "defense", "total": 4}])
+    kill = {"t": 39, "clock": "0:39", "type": "kill", "by": "You", "by_team": "us", "target": "Enemy Ash",
+            "target_team": "them", "by_me": True, "on_me": False, "video_s": 141.5}
+    other = dict(kill, by="mate", by_me=False, video_s=150.0, clock="0:30")
+    intel = [{"round": 2, "won": True, "role": "defense", "me": {"kills": 1, "died": False}, "events": [kill, other]},
+             {"round": 1, "won": False, "role": "defense", "me": {"kills": 0, "died": True}, "events": []}]
+    pl = svc._playlist(str(tmp_path / "m"), intel, [], "full")
+    assert [r["round"] for r in pl] == ["1", "2"] and pl[0]["recorded"] is False
+    rows = pl[1]["rows"]
+    assert [(r["src"], r["kind"]) for r in rows] == [("scan", "call"), ("scan", "play"), ("scan", "kill"), ("replay", "kill")]
+    assert rows[2]["confirmed"]["target"] == "Enemy Ash"            # the replay confirms the scan's kill
+    hidden = svc._playlist(str(tmp_path / "m"), intel, [], "hidden")[1]["rows"]
+    assert hidden[0]["what"] == "Callout at 0:50"
+    assert not any(r["kind"] == "call" for r in svc._playlist(str(tmp_path / "m"), intel, [], "off")[1]["rows"])
+
+
+def test_scans_skip_listening_when_callouts_are_off(service, monkeypatch):
+    seen, real = [], svc.subprocess.Popen
+    monkeypatch.setattr(svc.subprocess, "Popen", lambda cmd, **kw: seen.append(cmd) or real([sys.executable, "-c", "pass"], **kw))
+    service._default_scan_cmd = True
+    video = Path(service.settings["replays"]) / "a.mp4"
+    video.parent.mkdir(parents=True, exist_ok=True)
+    video.write_bytes(b"x")
+    service.settings["callouts"] = "off"
+    service.scan(str(video))
+    service.settings["callouts"] = "hidden"
+    service.scan(str(video))
+    assert seen[0][-1] == "--no-listen" and "--no-listen" not in seen[1]
+    for j in service.scans:
+        j["proc"].wait()

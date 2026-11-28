@@ -13,10 +13,12 @@ from .score import (round_totals, score_callouts, score_defense, score_holds, sc
                     score_utility)
 
 
-def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, callouts=None, log=print) -> dict:
+def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, callouts=None, log=print,
+                  replay=None) -> dict:
     """rows: frame readings (FrameReader). Returns map_name, rows, events, fights, plays,
     items (scored things that aren't fights, in time order), rounds [(n, side)], totals,
-    loadouts, lineups. `rows` is changed in place (rooms, rounds, phases)."""
+    loadouts, lineups. `rows` is changed in place (rooms, rounds, phases). replay: the match's
+    round intel (r6hud.dissect): the scan's kills and deaths are corrected by it before fights."""
     map_name = resolve_rows(rows, map_name)
     rows, events = build(rows, side)
     if side is None:   # the operator played settles the side where the HUD guess disagrees
@@ -30,6 +32,10 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
         events = sorted(events + heard, key=lambda e: e["video_s"])
         log(f"{len(heard)} callouts heard ({sum(e['source'] == 'mic' for e in heard)} yours, "
             f"{sum(e['source'] == 'team' for e in heard)} team, {sum(e['source'] == 'game' for e in heard)} announcer)")
+    fixes = []
+    if replay and replay.get("rounds"):
+        from .dissect import correct_events
+        events, fixes = correct_events(events, rows, replay["rounds"], log)
     auto, lineups = auto_loadouts(rows)
     loadouts = {**auto, **(loadouts or {})}      # --operator / --loadouts override the footage
     for rnd in sorted(set(lineups) | set(loadouts)):
@@ -57,4 +63,4 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
         log(f"R{rnd} enemies: " + ", ".join(o or "?" for o in ops))
     return {"map_name": map_name, "rows": rows, "events": events, "fights": fights, "plays": plays, "enemies": enemies,
             "items": items, "rounds": rounds, "totals": totals, "loadouts": loadouts, "lineups": lineups,
-            "sites": sites}
+            "sites": sites, "replay_fixes": fixes}
