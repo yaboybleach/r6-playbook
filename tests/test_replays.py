@@ -77,3 +77,52 @@ def test_unknown_map_ids_are_learned_from_a_scan(tmp_path):
     assert replays.read_match(m)["map"] is None
     replays.learn_map(446546313105, "House", store)
     assert replays.read_match(m, replays.learned_maps(store))["map"] == "House"
+
+
+def test_decided_follows_ranked_and_unranked_rules():
+    def d(a, b, mtype=2):
+        return replays.decided({"matchtype": mtype, "teamscore0": a, "teamscore1": b})
+    assert d(4, 1) and d(2, 4) and d(4, 0, mtype=7)
+    assert not d(3, 3) and not d(4, 3) and not d(3, 1)          # 4-3: overtime goes on to 5
+    assert d(5, 4) and d(3, 5)                                   # overtime: first to 5
+    assert d(3, 2, mtype=1) and d(1, 3, mtype=1) and not d(2, 2, mtype=1)   # Quick Match: first to 3
+    assert d(4, 1, mtype=3) is None                              # custom games: rules not known here
+    assert replays.decided({"matchtype": 2}) is None
+
+
+def test_replay_watch_ends_a_match_on_its_deciding_round(tmp_path):
+    from r6hud.capture.matchwatch import ReplayWatch
+    root = tmp_path / "MatchReplay"
+    old = root / "Match-2026-11-27_22-30-06-1"
+    make_match(old, [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)])     # last night: decided
+    past = time.time() - 3600
+    for f in old.glob("*.rec"):
+        os.utime(f, (past, past))
+    os.utime(old, (past, past))
+    w = ReplayWatch(root)
+    start = time.time() - 600
+    assert not w.decided_since(start)                            # an earlier match doesn't count
+    cur = root / "Match-2026-11-28_04-24-32-2"
+    make_match(cur, [(0, 0), (0, 1), (1, 1), (2, 1), (3, 1)])      # 3-1: not yet
+    assert not w.decided_since(start, now_epoch=time.time() + 5)
+    rec(cur / f"{cur.name}-R05.rec", 5, (3, 1), (4, 1))
+    assert not w.decided_since(start)                            # just written: let it settle
+    assert w.decided_since(start, now_epoch=time.time() + 5)
+    assert not ReplayWatch(None).decided_since(start)
+
+
+def test_tracker_finish_ends_now_and_ignores_the_last_screens():
+    from r6hud.capture.matchwatch import MatchTracker
+    m = MatchTracker(end_gap=240)
+    for t in (0, 1, 2):
+        m.update(t, True)
+    m.update(100, True)
+    assert m.finish(105, quiet_s=90) == [("end", 0, 100)] and not m.in_match
+    ev = []
+    for t in range(106, 190):
+        ev += m.update(t, True)                                  # result screens with the HUD up
+    assert ev == [] and not m.in_match
+    for t in (200, 201, 202):
+        ev += m.update(t, True)
+    assert ev == [("start", 200)]                                # the next match starts as usual
+    assert m.finish(300) == [("end", 200, 202)] and m.finish(301) == []

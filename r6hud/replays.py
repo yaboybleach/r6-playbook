@@ -96,6 +96,24 @@ def _int(v, default=None):
         return default
 
 
+DECIDED_TYPES = {1, 2, 7}        # Quick Match: first to 3 (3-2 ends it); Ranked, Unranked: first
+                                 # to 4, at 3-3 overtime to 5 (both from the user's own replays)
+
+
+def decided(fields: dict) -> bool | None:
+    """From one round's header: is the match over after this round? None when the mode's
+    rules aren't known here (custom games and the rest) or the scores can't be read."""
+    if _int(fields.get("matchtype")) not in DECIDED_TYPES:
+        return None
+    a, b = _int(fields.get("teamscore0")), _int(fields.get("teamscore1"))
+    if a is None or b is None:
+        return None
+    hi, lo = max(a, b), min(a, b)
+    if _int(fields.get("matchtype")) == 1:
+        return hi >= 3
+    return hi >= 5 or (hi >= 4 and lo <= 2)
+
+
 def _side(ops: list[str]) -> str | None:
     from .operators import load
     d = load()

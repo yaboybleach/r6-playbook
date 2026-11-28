@@ -307,8 +307,10 @@ class Session:
 
     def __init__(self, folder: Path, game_pid: int | None = None, monitor: int | None = None,
                  mic: str | None = None, fps: int = 60, quality: int = 23, log=print,
-                 mode: str = "match", saved=None, on_match=None, probe_factory=None):
+                 mode: str = "match", saved=None, on_match=None, probe_factory=None,
+                 replay_folder: Path | str | None = None):
         self.folder, self.mic, self.fps, self.quality, self.log = folder, mic, fps, quality, log
+        self.replay_folder = replay_folder
         self.mode = mode if mode in MODES else "match"
         folder.mkdir(parents=True, exist_ok=True)
         self.t0 = wasapi.qpc_now_100ns()
@@ -407,7 +409,9 @@ class Session:
             self.mode = "session"
             return
         self.watching = True
+        rw = self._replay_watch()
         next_clean = time.monotonic() + 60
+        next_rec = 0.0
         while not self._stop_watch.wait(WATCH_S):
             t = self.now_s()
             try:
@@ -415,7 +419,18 @@ class Session:
             except Exception as e:  # noqa: BLE001
                 self.log(f"match watcher: {e}")
                 continue
-            for ev in self.tracker.update(t, hud):
+            events = self.tracker.update(t, hud)
+            if rw is not None and self.tracker.in_match and time.monotonic() >= next_rec:
+                next_rec = time.monotonic() + matchwatch.REC_POLL_S
+                since = (self.started + timedelta(seconds=self.tracker.start)).timestamp()
+                if rw.decided_since(since):
+                    self.log("the replay says the match is over: saving it")
+                    for ev in self.tracker.finish(t):
+                        self._cuts.put((ev[1], ev[2], False, t + matchwatch.END_POST))
+                        if self._on_match:
+                            self._on_match(False, None)
+                    continue
+            for ev in events:
                 if ev[0] == "start":
                     when = self.started + timedelta(seconds=ev[1])
                     self.log(f"match started ({when:%H:%M:%S})")
@@ -440,8 +455,9 @@ class Session:
             if job is None:
                 return
             self._building.set()
-            start, last, stopping = job
-            t_from, t_to = max(0.0, start - matchwatch.PRE), last + matchwatch.POST
+            start, last, stopping = job[:3]
+            t_from = max(0.0, start - matchwatch.PRE)
+            t_to = job[3] if len(job) > 3 else last + matchwatch.POST
             # wait until the video piece holding t_to is closed (or the video has stopped)
             while not self._video_done.is_set() and not self._covered(t_to):
                 time.sleep(2)
@@ -457,6 +473,18 @@ class Session:
                 self._keep_pieces = True
             finally:
                 self._building.clear()
+
+    def _replay_watch(self):
+        """Siege's replay folder, to know a match is over as soon as it is (None: not found)."""
+        try:
+            from . import replays
+            folder = Path(self.replay_folder) if self.replay_folder else replays.find_folder()
+        except Exception:           # noqa: BLE001
+            folder = None
+        if folder is None or not Path(folder).is_dir():
+            self.log("no replay folder: a match is saved 4 min after its last round")
+            return None
+        return matchwatch.ReplayWatch(folder)
 
     def _covered(self, t_to: float) -> bool:
         try:
@@ -522,7 +550,7 @@ class Session:
 def record(root: Path, now: bool = False, once: bool = False, monitor: int | None = None,
            mic: str | None = None, fps: int = 60, quality: int = 23, keep: bool = False,
            after=None, log=print, duration: float | None = None, stop=None, on_state=None,
-           mode: str = "match") -> list[Path]:
+           mode: str = "match", replay_folder: Path | str | None = None) -> list[Path]:
     """Wait for the game, record while it runs. mode 'match': one MP4 per match, saved as each
     match ends; 'session': one MP4 when the game closes. now: start at once and record until
     Ctrl+C. after(path): called with each MP4 (e.g. scan it). duration: stop after this many
@@ -576,7 +604,8 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
                         time.sleep(10)
                 folder = root / f"session_{datetime.now():%Y-%m-%d_%H-%M-%S}"
                 session = Session(folder, game.pid if game else None, monitor, mic, fps, quality, log,
-                                  mode=mode, saved=on_saved, on_match=on_match).start()
+                                  mode=mode, saved=on_saved, on_match=on_match,
+                                  replay_folder=replay_folder).start()
                 state("recording", folder=str(folder), started=session.started.isoformat(timespec="seconds"),
                       monitor=session.output.name, mode=session.mode)
                 gone_since = None

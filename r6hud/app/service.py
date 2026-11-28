@@ -135,7 +135,7 @@ class Service:
             try:
                 fn(Path(s["replays"]), now=now, monitor=s["monitor"], mic=s["mic"], fps=s["fps"],
                    quality=s["quality"], after=self._after_save, log=self._log, stop=self._stop,
-                   on_state=self._on_state, mode=s["mode"])
+                   on_state=self._on_state, mode=s["mode"], replay_folder=s.get("replay_folder"))
             except Exception as e:      # noqa: BLE001  (show it on the page instead of dying quietly)
                 self._log(f"recorder error: {e}")
             finally:
