@@ -35,6 +35,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "datasets" / "players" / "report"))
     ap.add_argument("--exclude", nargs="*", default=["full"], help="recordings left out (the held-out test match)")
+    ap.add_argument("--val", nargs="*", default=[], help="recordings whose frames go to images/val (more held-out matches)")
+    ap.add_argument("--prep-every", type=float, default=0, help="also a frame every this many s of prep on foot (teammates)")
+    ap.add_argument("--extra", action="store_true", help="two more moments per kill (-1.5 s, +0.5 s) and death (-2 s, 0 s)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
     from r6hud.app import service as svc
@@ -45,6 +48,9 @@ def main(argv=None):
     s._log = lambda *x: None
     out = Path(a.out)
     (out / "images" / "train").mkdir(parents=True, exist_ok=True)
+    (out / "images" / "val").mkdir(parents=True, exist_ok=True)
+    kill_o = KILL_OFFSETS + ((-1.5, 0.5) if a.extra else ())
+    death_o = DEATH_OFFSETS + ((-2.0, 0.0) if a.extra else ())
     rows, skipped = [], []
     for m in s.matches():
         if m["limited"] or not m["video"] or m["name"] in a.exclude:
@@ -61,22 +67,30 @@ def main(argv=None):
                 if t is None:
                     continue
                 if e["type"] in ("kill", "down") and e["by_me"]:
-                    wanted += [(t + o, f"kill {o:+.1f}s", r["round"], r.get("role")) for o in KILL_OFFSETS]
+                    wanted += [(t + o, f"kill {o:+.1f}s", r["round"], r.get("role")) for o in kill_o]
                 elif e["type"] in ("kill", "death") and e["on_me"]:
-                    wanted += [(t + o, f"death {o:+.1f}s", r["round"], r.get("role")) for o in DEATH_OFFSETS]
+                    wanted += [(t + o, f"death {o:+.1f}s", r["round"], r.get("role")) for o in death_o]
+        if a.prep_every:
+            last = -1e9
+            for row in csv.DictReader(open(rec["prefix"] + "_frames.csv", encoding="utf-8")):
+                t = float(row["video_s"])
+                if row.get("phase") == "prep" and row.get("drone_view") not in ("1", "True") and t - last >= a.prep_every:
+                    wanted.append((t, "prep", row.get("round"), ""))
+                    last = t
         if not wanted:
             continue
         stem = m["name"].replace(" ", "_")
+        split = "val" if m["name"] in a.val else "train"
         with FrameReader(rec["video"]) as fr:
             for t, why, rnd, side in sorted(wanted):
                 img = fr.at(max(0.0, t))
                 if img is None:
                     continue
                 name = f"{stem}_{t:08.2f}.jpg"
-                Image.fromarray(img[:, :, ::-1]).save(out / "images" / "train" / name, quality=92)
-                rows.append({"image": f"images/train/{name}", "recording": m["name"], "video_s": round(t, 2),
+                Image.fromarray(img[:, :, ::-1]).save(out / "images" / split / name, quality=92)
+                rows.append({"image": f"images/{split}/{name}", "recording": m["name"], "video_s": round(t, 2),
                              "why": why, "fight": rnd, "side": side or "", "map": (rec.get("map") or "")})
-        print(f"{m['name']}: {len(wanted)} frames")
+        print(f"{m['name']}: {len(wanted)} frames ({split})")
     with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, ["image", "recording", "video_s", "why", "fight", "side", "map"])
         w.writeheader()

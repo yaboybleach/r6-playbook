@@ -104,3 +104,21 @@ then rebuild the dataset and retrain from the pretrained weights:
 
     python tools/labelling/ls_to_yolo_det.py datasets/players/export.json --out datasets/players_yolo
     python tools/train_players.py --model runs/players_pre/weights/best.pt --epochs 60 --hours 0.4 --name players_ft2
+
+## Batch 4: a second test match, prep frames, more moments per kill
+
+Pretraining on the public sets (tools/merge_public.py) didn't help: their images are squashed,
+flipped or old footage, unlike these recordings, and the 34 boxes of the one test match were too
+few to tell a better model from noise. So batch 4 adds labels from these recordings and a second
+held-out match (Lair, 11-28 03:43), whose frames go to `images/val`:
+
+    python tools/sample_report_frames.py --out datasets/players/batch4 --val "2026-11-28_03-43 Lair" --prep-every 8 --extra
+    python tools/labelling/make_player_tasks.py datasets/players/batch4 --first 300 --val 64 --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_4.json
+
+`--prep-every 8`: a frame every 8 s of prep on foot, where teammates are usually in view (the model
+has seen very few). `--extra`: kills at -1.5 s and +0.5 s, deaths at -2 s and 0 s too.
+
+Import `datasets/players/batch4/labelstudio_tasks_4.json` into the Players project and label as
+before. `tools/train_when_labelled.py` waits for the batch to be done, then rebuilds the dataset,
+trains until it stops improving (1.5 h cap, never while Siege runs) and installs the new model
+only if it beats the current one on the held-out frames.
