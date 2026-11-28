@@ -26,8 +26,9 @@ def test_a_clear_pattern_becomes_a_tip_with_its_fights():
     t = next(t for t in tips.find_tips(rows) if t.id == "push_without_utility")
     assert t.status == "tip"
     assert "12 of 30" in t.evidence and "1 of 16" in t.evidence
-    assert t.bad_examples[0] == "bank 2026-11-27 R1 0:00" and len(t.bad_examples) == 3
+    assert t.bad_examples[0] == "Bank 2026-11-27 R1 0:00" and len(t.bad_examples) == 3
     assert t.good_examples                         # your own pushes that went right
+    assert t.bad_refs[0][1] == 0.0 and len(t.bad_refs) == 3   # where each one is, for a link
 
 
 def test_a_pattern_that_goes_the_other_way_is_not_a_tip():

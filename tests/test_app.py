@@ -480,3 +480,61 @@ def test_window_screen_matches_the_recorders_monitor_numbers(monkeypatch):
     assert (main.window_screen(2).x, main.window_screen(2).y) == (0, 1080)     # then left to right, top first
     assert (main.window_screen(3).x, main.window_screen(3).y) == (1920, 0)
     assert main.window_screen(9) is None and main.window_screen(None) is None
+
+
+def test_a_finished_scan_renames_the_recording_by_date_time_and_map(service, tmp_path):
+    replays = Path(service.settings["replays"])
+    replays.mkdir(parents=True)
+    video = replays / "r6hud_11-27-2026_22-31-57.mp4"
+    video.write_bytes(b"x")
+    fake_scan(service.scans_dir, video.stem, video, "outback", 58)
+    service.sync_history()
+    new = Path(service.rename_scanned(str(video)))
+    assert new.name == "2026-11-27_22-31 Outback.mp4" and new.exists() and not video.exists()
+    assert (service.scans_dir / "2026-11-27_22-31 Outback_fights.csv").exists()
+    assert not list(service.scans_dir.glob("r6hud_11-27-2026_22-31-57_*"))
+    assert json.loads((service.scans_dir / "2026-11-27_22-31 Outback_meta.json").read_text())["video"] == str(new)
+    service.sync_history()
+    [m] = service.matches()
+    assert (m["name"], m["played"], m["at"], m["video"]) == ("2026-11-27_22-31 Outback", "2026-11-27", "2026-11-27T22:31", True)
+    assert service.rename_scanned(str(new)) is None                       # named already
+    outside = tmp_path / "Rainbow 6 Siege_11-21-2026_6-16-45-988.mp4"   # another program's recording: left alone
+    outside.write_bytes(b"x")
+    assert service.rename_scanned(str(outside)) is None and outside.exists()
+
+
+def test_scans_can_be_deleted_with_or_without_the_recording(server, service):
+    srv, port = server
+    replays = Path(service.settings["replays"])
+    replays.mkdir(parents=True)
+    for stem in ("2026-11-27_20-02 House", "2026-11-27_21-02 Bank"):
+        (replays / (stem + ".mp4")).write_bytes(b"x")
+        fake_scan(service.scans_dir, stem, replays / (stem + ".mp4"))
+    service.sync_history()
+    assert len(service.matches()) == 2
+    assert _req(port, "/api/scans/delete", {"names": ["2026-11-27_20-02 House.mp4"]})[0] == 403      # needs the token
+    code, body = _req(port, "/api/scans/delete", {"names": ["2026-11-27_20-02 House.mp4"]}, token=srv.token)
+    assert json.loads(body) == {"scans": 1, "videos": 0, "skipped": []}
+    assert (replays / "2026-11-27_20-02 House.mp4").exists()                                    # the video stays
+    assert not (service.scans_dir / "2026-11-27_20-02 House_fights.csv").exists()
+    assert str(replays / "2026-11-27_20-02 House.mp4") not in service.unscanned()            # not rescanned by itself
+    assert [m["map"] for m in service.matches()] == ["House"] and service.matches()[0]["name"].endswith("Bank")
+    r = service.delete_scans(["2026-11-27_21-02 Bank.mp4", "../../evil.mp4"], with_video=True)
+    assert r == {"scans": 1, "videos": 1, "skipped": []} and not (replays / "2026-11-27_21-02 Bank.mp4").exists()
+    assert service.matches() == []
+
+
+def test_tip_examples_link_to_their_match(tmp_path, monkeypatch):
+    from r6hud import tips
+    t = tips.Tip("x", "X", "tip", "e", "a", 5, 0.5, 0.1, 0.9, 1.0, ["Bank 2026-11-27 R1 0:00"], [], "",
+                 [(None, 12.5)], [])
+    from r6hud import history
+    t.bad_refs = [(history._key("/p/match"), 12.5)]          # fights carry the stored prefix
+    monkeypatch.setattr(tips, "find_tips", lambda rows: [t])
+    db = tmp_path / "h.db"
+    con = history.connect(db)
+    con.execute("insert into matches (prefix, video, map, played) values (?, ?, ?, ?)", (history._key("/p/match"), "", "bank", ""))
+    con.commit()
+    con.close()
+    got = svc.tips_summary(db)["tips"][0]["bad"]
+    assert got == [{"text": "Bank 2026-11-27 R1 0:00", "id": 1, "t": 12.5}]

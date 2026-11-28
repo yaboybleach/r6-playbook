@@ -70,8 +70,20 @@ def connect(db: Path | str = DB, check_same_thread: bool = True) -> sqlite3.Conn
 
 
 def played_on(video: str) -> str | None:
-    m = re.search(r"(\d{1,2})-(\d{1,2})-(\d{4})", Path(video or "").stem)
+    stem = Path(video or "").stem
+    m = re.search(r"(\d{4})-(\d{2})-(\d{2})_\d{2}-\d{2}", stem)        # renamed after its scan
+    if m:
+        return f"{m[1]}-{m[2]}-{m[3]}"
+    m = re.search(r"(\d{1,2})-(\d{1,2})-(\d{4})", stem)
     return f"{m[3]}-{int(m[1]):02d}-{int(m[2]):02d}" if m else None
+
+
+def forget(con: sqlite3.Connection, prefix: str) -> int:
+    """Remove a match (and the _m1, _m2 parts of a split recording) from the history."""
+    k = _key(prefix)
+    with con:
+        cur = con.execute("delete from matches where prefix = ? or prefix like ?", (k, k + "_m%"))
+    return cur.rowcount
 
 
 def ingest(con: sqlite3.Connection, prefix: str) -> int:

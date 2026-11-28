@@ -157,6 +157,8 @@ class Tip:
     bad_examples: list = field(default_factory=list)
     good_examples: list = field(default_factory=list)
     good_label: str = ""
+    bad_refs: list = field(default_factory=list)       # (match prefix, start s) of each bad example
+    good_refs: list = field(default_factory=list)
 
 
 def shrink(bad: int, n: int, p0: float) -> tuple[float, float]:
@@ -176,10 +178,18 @@ def compare(a_bad: int, a_n: int, b_bad: int, b_n: int) -> tuple[float, float, f
 
 
 def where(r) -> str:
-    """'bank 2026-11-25 R3 12:41': match, round and time in the recording."""
+    """'Bank 2026-11-25 R3 12:41': match, round and time in the recording."""
     t = _f(r.get("start_s"), 0) or 0
     day = f" {r['_played']}" if r.get("_played") else ""
-    return f"{r.get('_map', '?')}{day} R{r.get('round', '?')} {int(t // 60)}:{int(t % 60):02d}"
+    from .callouts import MAP_NAMES, map_slug
+    m = r.get("_map") or "?"
+    m = next((n for n in MAP_NAMES if map_slug(n) == map_slug(m)), m)        # "nighthavenlabs" -> "Nighthaven Labs"
+    return f"{m}{day} R{r.get('round', '?')} {int(t // 60)}:{int(t % 60):02d}"
+
+
+def ref(r) -> tuple:
+    """Where a fight is, for a link: its match's prefix and its start in the recording."""
+    return r.get("_match"), _f(r.get("start_s"), None)
 
 
 def pct(x: float) -> str:
@@ -200,7 +210,9 @@ def _tip(kind_id, title, evidence, advice, good_label, a, b, bad) -> Tip | None:
     return Tip(kind_id, title, "tip" if is_tip else "watching", text, advice, len(a), ra, rb, round(sure, 2),
                round(len(a) * gap * sure, 1),
                [where(r) for r in a if bad(r)][:3],
-               [where(r) for r in b if r.get("outcome") == "won"][:2], good_label)
+               [where(r) for r in b if r.get("outcome") == "won"][:2], good_label,
+               [ref(r) for r in a if bad(r)][:3],
+               [ref(r) for r in b if r.get("outcome") == "won"][:2])
 
 
 def place_tips(rows: list[dict]) -> list[Tip]:

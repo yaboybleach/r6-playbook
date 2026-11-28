@@ -42,6 +42,8 @@ button.b:hover{border-color:var(--line2)}
 button.b.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));border-color:transparent;color:#1a1208;font-weight:650}
 button.b:disabled{opacity:.4;cursor:default}
 button.link{background:none;border:0;color:var(--acc);font:inherit;font-size:14px;cursor:pointer;padding:0 4px}
+button.link.fight{font-size:inherit;padding:0;text-decoration:underline;text-decoration-color:rgba(255,181,71,.4);text-underline-offset:3px}
+button.link.fight:hover{text-decoration-color:var(--acc)}
 label{display:block;margin:14px 0 6px;font-size:13px;color:var(--mut)}
 select,input[type=text],input[type=number]{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit}
 select:focus,input:focus{outline:2px solid rgba(255,181,71,.4);border-color:transparent}
@@ -151,6 +153,12 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .res{font-weight:700}.res.w{color:var(--pos)}.res.l{color:var(--neg)}
 .rnd .op{font-size:12.5px;color:var(--mut);margin-top:2px}
 .team td.ops{color:var(--mut);font-size:13px}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.toolbar input[type=search]{flex:1;min-width:200px;width:auto}.toolbar select{width:auto}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:50}
+.modal>div{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:22px;width:440px;max-width:calc(100vw - 40px)}
+.modal h3{margin:0 0 8px;font-size:18px}
+button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-weight:650}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><nav>
@@ -202,6 +210,14 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 <section id="matches" class="hidden">
  <div id="m-list"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">All matches</h2>
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
+  <div class="toolbar"><input type="search" id="m-search" placeholder="Search map, date, Ranked, won…">
+   <select id="m-show" title="Show"><option value="all">All matches</option><option value="recorded">Recorded</option>
+    <option value="limited">Limited (no recording)</option><option value="won">Won</option><option value="lost">Lost</option>
+    <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option></select>
+   <select id="m-sort" title="Sort by"><option value="recent">Most recent</option><option value="oldest">Oldest first</option>
+    <option value="map">Map (A–Z)</option><option value="result">Result (wins first)</option>
+    <option value="rounds">Rounds (most first)</option><option value="score">Score (highest first)</option></select>
+   <span class="sub" id="m-count"></span></div>
   <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Result</th><th>Rounds</th><th class="n">Fights</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
   <div class="empty" id="m-empty"></div></div></div>
  <div id="m-detail" class="hidden">
@@ -224,7 +240,8 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 <section id="scans" class="hidden">
  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Recordings</h2>
   <span class="sub" id="sc-note"></span>
-  <button class="b primary" id="sc-go" style="margin-left:auto" disabled>Scan selected</button></div>
+  <button class="b" id="sc-del" style="margin-left:auto" disabled>Delete selected…</button>
+  <button class="b primary" id="sc-go" disabled>Scan selected</button></div>
  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th style="width:28px"><input type="checkbox" id="sc-all" title="Select all"></th>
   <th>Recording</th><th>Saved</th><th class="n">Size</th><th>Status</th><th></th></tr></thead><tbody id="sc-rows"></tbody></table>
  <div class="empty" id="sc-empty"></div></div>
@@ -252,7 +269,14 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
  <div class="check"><input type="checkbox" id="s-scan_while_playing"><span>Scan while Siege is open (off: scans wait until you close it)</span></div>
  <div class="btns"><button class="b primary" id="save">Save</button><span class="sub" id="saved"></span></div>
  <div class="sub" style="margin-top:10px">Changes apply to the next recording.</div></div></section>
-</main><script>
+</main>
+<div class="modal hidden" id="del-modal"><div><h3 id="del-title">Delete scans</h3>
+ <div class="sub" id="del-text"></div>
+ <div class="check"><input type="checkbox" id="del-video"><span>Also delete the recordings (the video files)</span></div>
+ <div class="sub" style="margin-top:6px" id="del-note">Without this, the recordings stay and can be scanned again later; they won't be scanned again by themselves.</div>
+ <div class="btns" style="justify-content:flex-end"><button class="b" id="del-cancel">Cancel</button><button class="b danger" id="del-go">Delete</button></div>
+</div></div>
+<script>
 const TOKEN="__TOKEN__";
 const JUMP_LEAD_S=15;   // a click on a play, a moment or a report event starts the video this long before it
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -354,9 +378,13 @@ function bars(t){const ev=String(t.evidence),p=[...ev.matchAll(/(\d+)%/g)].map(x
  const alt=(ev.split(/\)\.\s+/)[1]||"").split(":")[0].trim();if(!alt||alt.length>34)return"";
  return `<div class="bars"><div class="bar2">The habit<div class="tr"><i style="width:${p[0]}%;background:var(--neg)"></i></div><span class="pct">${p[0]}%</span></div>
   <div class="bar2">${E(alt)}<div class="tr"><i style="width:${p[1]}%;background:var(--pos)"></i></div><span class="pct">${p[1]}%</span></div></div>`}
+// an example fight: a link that opens its match 15 s before it (plain text when its match is gone)
+const FIGHT=f=>typeof f==="string"?E(f):f.id!=null?`<button class="link fight" data-id="${E(f.id)}" data-t="${f.t??""}">${E(f.text)}</button>`:E(f.text);
+document.addEventListener("click",ev=>{const b=ev.target.closest("button.fight");if(!b)return;
+ openMatch(b.dataset.id,b.dataset.t===""?null:+b.dataset.t)});
 function tipHtml(t,full){return `<div class="tip"><h3>${E(t.title)}</h3>${bars(t)}<div class="sub">${E(t.evidence)}</div>`+
  `<div class="try" style="margin-top:8px"><b>Try:</b> ${E(t.advice)}</div>`+(full?`<ul>`+
- (t.bad.length?`<li>Fights it cost you: ${t.bad.map(E).join("; ")}</li>`:"")+(t.good.length?`<li>Your own ${E(t.good_label)}: ${t.good.map(E).join("; ")}</li>`:"")+
+ (t.bad.length?`<li>Fights it cost you: ${t.bad.map(FIGHT).join("; ")}</li>`:"")+(t.good.length?`<li>Your own ${E(t.good_label)}: ${t.good.map(FIGHT).join("; ")}</li>`:"")+
  `<li>About ${t.saved} fights over these matches; ${Math.round(t.sure*100)}% sure.</li></ul>`:"")+`</div>`}
 async function tips(){try{const t=await (await fetch("/api/tips")).json();if(t.error)throw t.error;
  $("home-tips").innerHTML=t.tips.length?`<div class="eyebrow" style="color:var(--acc)">From your last ${t.matches} matches</div>`+tipHtml(t.tips[0],false):
@@ -382,11 +410,30 @@ $("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monit
  $("saved-win").textContent=r.error?r.error:"saved: applies next time the app starts";setTimeout(()=>$("saved-win").textContent="",3500)};
 
 // ---- matches ----
-async function matches(){const ms=await (await fetch("/api/matches",{cache:"no-store"})).json();
+let allMatches=[];
+async function matches(){allMatches=await (await fetch("/api/matches",{cache:"no-store"})).json();showMatches()}
+function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("m-show").value,sort=$("m-sort").value;
+ const won=m=>m.result&&m.result.won;
+ let ms=allMatches.filter(m=>{const r=m.result||{};
+  if(show=="recorded"&&m.limited)return false;if(show=="limited"&&!m.limited)return false;
+  if(show=="won"&&r.won!==true)return false;if(show=="lost"&&r.won!==false)return false;
+  if(["Ranked","Unranked","Quick Match"].includes(show)&&r.match_type!==show)return false;
+  if(!q)return true;
+  const hay=[m.map,m.played,when(m.at),m.name,r.match_type,r.won===true?"won win":r.won===false?"lost loss":"",
+   m.limited?"limited":"recorded",m.sides].join(" ").toLowerCase();
+  return q.split(/\s+/).every(w=>hay.includes(w))});
+ const at=m=>m.at||m.played||"",num=(v,d)=>v==null?d:v;
+ const by={recent:(a,b)=>at(b).localeCompare(at(a)),oldest:(a,b)=>at(a).localeCompare(at(b)),
+  map:(a,b)=>(a.map||"").localeCompare(b.map||"")||at(b).localeCompare(at(a)),
+  result:(a,b)=>num(won(b)===true?2:won(b)===false?1:0)-num(won(a)===true?2:won(a)===false?1:0)||at(b).localeCompare(at(a)),
+  rounds:(a,b)=>num(b.rounds,-1)-num(a.rounds,-1)||at(b).localeCompare(at(a)),
+  score:(a,b)=>num(b.score,-1e9)-num(a.score,-1e9)||at(b).localeCompare(at(a))}[sort];
+ ms=ms.slice().sort(by);
+ $("m-count").textContent=ms.length==allMatches.length?`${ms.length} matches`:`${ms.length} of ${allMatches.length}`;
  $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
   <td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td>
   <td class="n">${m.fights??"–"}</td><td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
- $("m-empty").textContent=ms.length?"":"No matches yet. Recordings appear here once they're scanned.";
+ $("m-empty").textContent=ms.length?"":allMatches.length?"No match fits that search.":"No matches yet. Recordings appear here once they're scanned.";
  document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
 function seek(t){const v=$("d-video");if(t==null||isNaN(t)||!v.src)return;const go=()=>{v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})};
  v.readyState>=1?go():v.addEventListener("loadedmetadata",go,{once:true})}
@@ -419,6 +466,7 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
  filterRound(round);if(report&&d.report)$("d-report").click();else if(t!=null&&d.video)seek(+t);else window.scrollTo({top:0})}
 function backToList(){const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden")}
 $("m-back").onclick=()=>{backToList();matches()};
+["m-search","m-show","m-sort"].forEach(x=>$(x).addEventListener("input",showMatches));
 $("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();homeKey="";home();toast(r.added?`Added ${r.added} match${r.added>1?"es":""}`:"Nothing new")};
 window.addEventListener("message",ev=>{if(ev.origin!==location.origin||ev.source!==$("d-iframe").contentWindow)return;
  const t=ev.data&&ev.data.r6hudSeek;if(typeof t==="number")seek(t)});
@@ -441,9 +489,21 @@ async function scans(){let d;try{d=await (await fetch("/api/scans",{cache:"no-st
  document.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>openMatch(b.dataset.open));
  upd()}
 function upd(){$("sc-go").disabled=!picked.size;$("sc-go").textContent=picked.size?`Scan selected (${picked.size})`:"Scan selected";
+ $("sc-del").disabled=!picked.size;$("sc-del").textContent=picked.size?`Delete selected (${picked.size})…`:"Delete selected…";
  const boxes=[...document.querySelectorAll("[data-pick]:not(:disabled)")];$("sc-all").checked=boxes.length&&boxes.every(c=>c.checked)}
 $("sc-all").onchange=()=>{document.querySelectorAll("[data-pick]:not(:disabled)").forEach(c=>{c.checked=$("sc-all").checked;
  c.checked?picked.add(c.dataset.pick):picked.delete(c.dataset.pick)});upd()};
+$("sc-del").onclick=()=>{const n=picked.size;if(!n)return;$("del-video").checked=false;
+ $("del-title").textContent=`Delete ${n} scan${n>1?"s":""}?`;
+ $("del-text").textContent=[...picked].join(", ")+". Their matches leave Matches and the tips (match replays stay).";
+ $("del-modal").classList.remove("hidden")};
+$("del-video").onchange=()=>{$("del-note").textContent=$("del-video").checked?"The video files are deleted for good: this can't be undone.":
+ "Without this, the recordings stay and can be scanned again later; they won't be scanned again by themselves."};
+$("del-cancel").onclick=()=>$("del-modal").classList.add("hidden");
+$("del-go").onclick=async()=>{const r=await post("/api/scans/delete",{names:[...picked],video:$("del-video").checked});
+ $("del-modal").classList.add("hidden");picked.clear();scans();homeKey="";tips();
+ toast(r.error?r.error:`Deleted ${r.scans} scan${r.scans!=1?"s":""}`+(r.videos?` and ${r.videos} recording${r.videos!=1?"s":""}`:"")+
+  (r.skipped&&r.skipped.length?` · left: ${r.skipped.join(", ")}`:""))};
 $("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...picked]});picked.clear();scans();toast(`Queued ${r.queued}`)};
 
 tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000);

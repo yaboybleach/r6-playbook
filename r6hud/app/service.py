@@ -232,8 +232,10 @@ class Service:
             elif job.get("stopped"):
                 self._log(f"scan stopped: {Path(video).name} (it runs again next time the app starts)")
             elif code == 0:
-                n = self.sync_history(only=Path(out).name)
-                self._log(f"scan done: {Path(video).name}" + (f" (added to your matches: {n})" if n else ""))
+                new = self.rename_scanned(video)
+                name = Path(new or out).stem if new else Path(out).name
+                n = self.sync_history(only=name)
+                self._log(f"scan done: {Path(new or video).name}" + (f" (added to your matches: {n})" if n else ""))
             else:
                 Path(out + "_scan.failed").write_text(f"exit code {code}\n", encoding="utf-8")
                 self._log(f"scan failed: {Path(video).name} (see {Path(out).name}_scan.log)")
@@ -326,6 +328,94 @@ class Service:
             return False
         kill_tree(job["proc"].pid)
         return True
+
+    def rename_scanned(self, video: str) -> str | None:
+        """After its scan: name a recording, and its scan files, by when and where it was played
+        ("2026-11-27_22-31 Outback.mp4"; a recording of two matches: "... Bank + Clubhouse").
+        Only recordings in the app's own replays folder; returns the new path, or None when it
+        stays as it is (not ours, already named, or in use)."""
+        import re
+        src = Path(video)
+        folder = Path(self.settings["replays"]).resolve()
+        if not src.exists() or src.resolve().parent != folder or re.match(r"\d{4}-\d{2}-\d{2}_\d{2}-\d{2} ", src.stem):
+            return None
+        old = src.stem
+        metas = sorted(self.scans_dir.glob(old + "_m*_meta.json")) or [self.scans_dir / (old + "_meta.json")]
+        maps = [map_title(_json(m).get("map")) for m in metas if m.exists()]
+        maps = list(dict.fromkeys(maps)) or ["Unknown map"]
+        at = played_at({"prefix": str(self.scans_dir / old), "video": str(src)})
+        base = f"{at:%Y-%m-%d_%H-%M} " + " + ".join(maps)
+        base = re.sub(r'[<>:"/\\|?*]', "", base)
+        new, k = base, 2
+        while (folder / (new + src.suffix)).exists() or any(self.scans_dir.glob(new + "_*")):
+            new, k = f"{base} ({k})", k + 1
+        dest = folder / (new + src.suffix)
+        try:
+            src.rename(dest)
+        except OSError as e:                    # open in the player, or the disk said no: keep the name
+            self._log(f"couldn't rename {src.name}: {e.strerror or e}")
+            return None
+        for f in sorted(self.scans_dir.glob(old + "_*")):
+            try:
+                f.rename(f.with_name(new + f.name[len(old):]))
+            except OSError:
+                pass
+        for m in self.scans_dir.glob(new + "*_meta.json"):        # the scan's files point at the video
+            d = _json(m)
+            if d.get("video"):
+                d["video"] = str(dest)
+                m.write_text(json.dumps(d, indent=1), encoding="utf-8")
+        from .. import history
+        if self.db.exists():
+            con = history.connect(self.db)
+            try:
+                history.forget(con, str(self.scans_dir / old))
+            finally:
+                con.close()
+        self._log(f"renamed {src.name} -> {dest.name}")
+        return str(dest)
+
+    def delete_scans(self, names: list[str], with_video: bool = False) -> dict:
+        """Delete the scans of recordings in the replays folder (and the recordings too, when
+        with_video). A recording kept without its scan isn't scanned again by itself. Recordings
+        being scanned or waiting are left alone."""
+        from .. import history
+        with self.lock:
+            busy = {str(Path(j["video"]).resolve()) for j in self.scans if j["proc"].poll() is None}
+            busy |= {str(Path(v).resolve()) for v in self.waiting_scans}
+        done = {"scans": 0, "videos": 0, "skipped": []}
+        for name in names:
+            f = self._replay(name)
+            if f is None:
+                continue
+            if str(f) in busy:
+                done["skipped"].append(f.name)
+                continue
+            pre = self.scans_dir / f.stem
+            for g in list(self.scans_dir.glob(f.stem + "_*")):
+                try:
+                    g.unlink()
+                except OSError:
+                    pass
+            if self.db.exists():
+                con = history.connect(self.db)
+                try:
+                    history.forget(con, str(pre))
+                finally:
+                    con.close()
+            done["scans"] += 1
+            if with_video:
+                try:
+                    f.unlink()
+                    done["videos"] += 1
+                except OSError as e:
+                    done["skipped"].append(f"{f.name} ({e.strerror or e})")
+            else:
+                self.scans_dir.mkdir(parents=True, exist_ok=True)
+                Path(str(pre) + "_scan.skip").write_text("scan deleted in the app\n", encoding="utf-8")
+        self._log(f"deleted {done['scans']} scan{'s' if done['scans'] != 1 else ''}"
+                  + (f" and {done['videos']} recording{'s' if done['videos'] != 1 else ''}" if done["videos"] else ""))
+        return done
 
     def _history_matches(self) -> list[dict]:
         from .. import history
@@ -731,6 +821,12 @@ def played_at(m: dict) -> datetime:
     video's time, else the day in the history."""
     import re
     name = Path(m.get("video") or m["prefix"]).stem
+    y = re.search(r"(\d{4})-(\d{2})-(\d{2})_(\d{2})-(\d{2})", name)       # "2026-11-27_22-31 Outback"
+    if y:
+        try:
+            return datetime(*map(int, y.groups()))
+        except ValueError:
+            pass
     x = re.search(r"(\d{1,2})-(\d{1,2})-(\d{4})_(\d{1,2})-(\d{1,2})-(\d{1,2})", name)
     if x:
         mo, d, y, h, mi, se = map(int, x.groups())
@@ -862,13 +958,22 @@ def tips_summary(db: Path = DB, top: int = 3) -> dict:
         rows = history.fights(con)
         found = tips.find_tips(rows)
         matches = history.match_count(con)
+        ids = {m["prefix"]: m["id"] for m in history.matches(con)}
     finally:
         con.close()
 
+    def links(texts, refs):
+        """Each example fight with the match to open and where to jump (None: no link)."""
+        out = []
+        for i, text in enumerate(texts):
+            prefix, t = refs[i] if i < len(refs) else (None, None)
+            out.append({"text": text, "id": ids.get(prefix), "t": t})
+        return out
+
     def d(t):
         return {"id": t.id, "title": t.title, "evidence": t.evidence, "advice": t.advice, "n": t.n,
-                "sure": t.sure, "saved": t.saved, "bad": t.bad_examples, "good": t.good_examples,
-                "good_label": t.good_label}
+                "sure": t.sure, "saved": t.saved, "bad": links(t.bad_examples, t.bad_refs),
+                "good": links(t.good_examples, t.good_refs), "good_label": t.good_label}
     return {"matches": matches, "fights": sum(map(tips.contact, rows)),
             "tips": [d(t) for t in found if t.status == "tip"][:top],
             "watching": [d(t) for t in found if t.status == "watching"]}

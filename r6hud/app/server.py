@@ -154,6 +154,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 if not isinstance(names, list):
                     return self._send(400, {"error": "names must be a list"})
                 return self._send(200, {"queued": service.queue_names([str(n) for n in names])})
+            if path == "/api/scans/delete":
+                names = body.get("names") or []
+                if not isinstance(names, list):
+                    return self._send(400, {"error": "names must be a list"})
+                return self._send(200, service.delete_scans([str(n) for n in names], bool(body.get("video"))))
             if path == "/api/scans/cancel":
                 return self._send(200, {"cancelled": service.cancel_scan(str(body.get("name") or ""))})
             if path == "/api/matches/refresh":
