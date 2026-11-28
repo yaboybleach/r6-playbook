@@ -12,6 +12,7 @@
   <Choices name="type" toName="where" choice="single" showInline="false" required="true">
     <Choice value="not a plan" hotkey="0" hint="Talk, banter, celebration, complaint, 'hold on'"/>
     <Choice value="enemy info" hotkey="1" hint="Where/who an enemy is, what they did ('Ash in Bar', 'he rotated')"/>
+    <Choice value="pick / ban" hotkey="p" hint="Operator or map pick and ban talk ('get rid of Mira', 'time to go Goyo')"/>
     <Choice value="site / hit" hotkey="2" hint="Attack: which site or room to hit ('let's go Kitchen', 'B site')"/>
     <Choice value="setup / hold" hotkey="3" hint="Defense: where to play ('garage hold', 'hold the same site')"/>
     <Choice value="tempo" hotkey="4" hint="Default, slow, wait for picks / rush, fast, go now"/>

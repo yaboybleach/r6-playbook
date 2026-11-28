@@ -26,6 +26,7 @@ Open http://localhost:8080. The first time only, set up the project:
 |---|---|---|
 | 0 | not a plan | banter, "let's go!" celebrating, complaints, "hold on" |
 | 1 | enemy info | "Ash in Bar", "he rotated" |
+| p | pick / ban | "get rid of Mira", "time to go Goyo" |
 | 2 | site / hit | "let's go Kitchen", "B site" |
 | 3 | setup / hold | "garage hold", "hold the same site" |
 | 4 | tempo | default, slow, wait for picks / rush, go now |
@@ -41,3 +42,15 @@ Open http://localhost:8080. The first time only, set up the project:
   app the words Whisper gets wrong ("different wheel" → the real room).
 
 A phrase that's two calls at once ("Ash in Bar, let's rotate"): pick the plan.
+
+## A second batch (an honest score)
+
+The first 150 were used to write the rules, so the score on them flatters the parser. A fresh
+batch it has never seen gives the real number:
+
+    python tools/labelling/make_phrase_tasks.py out/batch out/recorded out/kanal_full out/match_0325 -n 100 --seed 2 --skip datasets/phrases/labels.json --name labelstudio_tasks_2.json
+
+Import `datasets/phrases/labelstudio_tasks_2.json` into the same project, label it, then:
+
+    python tools/labelling/phrase_labels.py            # all your labels -> datasets/phrases/labels.json
+    python tools/eval_strategy.py --show

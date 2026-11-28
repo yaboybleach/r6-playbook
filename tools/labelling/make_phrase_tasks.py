@@ -124,7 +124,11 @@ def main(argv=None):
     ap.add_argument("-n", type=int, default=150, help="how many phrases")
     ap.add_argument("--plan-share", type=float, default=0.7, help="share picked from plan-like phrases")
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--skip", nargs="*", default=[], help="labels.json files whose phrases are done (a fresh batch)")
+    ap.add_argument("--name", default="labelstudio_tasks.json", help="the tasks file's name")
     a = ap.parse_args(argv)
+    done = {(r["recording"], round(float(r["video_s"]), 1)) for f in a.skip
+            for r in json.loads(Path(f).read_text(encoding="utf-8"))}
     out = Path(a.out)
     cands = []
     for prefix in prefixes(a.scans):
@@ -148,7 +152,8 @@ def main(argv=None):
                           "map": map_title(meta.get("map")), "round": fr.get("round", ""),
                           "side": fr.get("side", ""), "phase": fr.get("phase", "") or "between rounds",
                           "sites": sites.get(fr.get("round", ""), "")})
-    print(f"{len(cands)} phrases in {len({c['recording'] for c in cands})} recordings")
+    cands = [c for c in cands if (c["recording"], round(c["video_s"], 1)) not in done]
+    print(f"{len(cands)} phrases in {len({c['recording'] for c in cands})} recordings" + (f" ({len(done)} already labelled, left out)" if done else ""))
     chosen = pick(cands, a.n, a.plan_share, a.seed)
     tasks = []
     for c in chosen:
@@ -164,7 +169,7 @@ def main(argv=None):
                      + (f" · sites: {c['sites']}" if c["sites"] else ""),
             "recording": c["recording"], "video_s": round(c["video_s"], 2)}})
     out.mkdir(parents=True, exist_ok=True)
-    f = out / "labelstudio_tasks.json"
+    f = out / a.name
     f.write_text(json.dumps(tasks, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"{len(tasks)} tasks ({sum(1 for t in tasks if t['data']['audio'])} with a mic clip) -> {f}")
 

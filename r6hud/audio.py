@@ -342,7 +342,9 @@ def vocabulary(rooms) -> str:
     names = sorted({a[0] for a in room_aliases(rooms).values()})
     ops = sorted(v["name"] for side in ("attackers", "defenders") for v in d[side].values())
     return ("Rainbow Six Siege callouts, e.g. 'Ash inside Hookah pushing Bar, half', 'one vert', "
-            "'spawn peeking', 'on my ping'. Rooms: " + ", ".join(names) + ". Operators: " + ", ".join(ops) + ".")
+            "'spawn peeking', 'on my ping'. Rooms: " + ", ".join(names) + ". Operators: " + ", ".join(ops) + ", Skopos."
+            # plan words, and ones Whisper misheard in the player's labelled phrases ('by time', 'scope post')
+            " Plans: default, buy time, play time, rotate, retake, reinforce, anchor, roam, plant, ban, site.")
 
 
 def mic_phrases(words: list[dict]) -> list[dict]:
