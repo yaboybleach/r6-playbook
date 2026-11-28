@@ -81,3 +81,26 @@ sit inside `datasets\players`, so the project's file storage already serves them
 A generic person detector (COCO) doesn't help here: on your labelled frames it found a person in
 11 of 36 frames with players and in 30 of 114 without. Once a few dozen more players are boxed, a
 first model trained on your boxes can pick the frames with players instead.
+
+## Batch 3: your kills and deaths, with the model's drafts
+
+The match report places your kills, knock-downs and deaths on each recording (r6hud.dissect), to
+within about a second. `tools/sample_report_frames.py` saves the frames around them: 1 s, 0.5 s and
+0 s before each kill or knock-down (the enemy you shot), and 1.5 s, 1 s and 0.5 s before each death
+(the enemy who shot you is usually on screen then). Only recordings scanned with real frame times
+are used; the held-out test match (`full`) is left out, so scores stay comparable.
+
+    python tools/sample_report_frames.py
+    python tools/labelling/make_player_tasks.py datasets/players/report --first 300 --val 0 --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_3.json
+
+`--rank` puts the frames the model most likely sees a player in first, with its boxes already
+drawn, and every fifth frame is one it saw no one in (its misses). Import
+`datasets/players/report/labelstudio_tasks_3.json` into the Players project. For each frame:
+fix or delete the drafts, add the players it missed (teammates matter most: the model has seen
+very few), and submit frames with nobody in them empty.
+
+When it's done, export (or `tools/labelling/ls_db_export.py Players --out datasets/players/export.json`),
+then rebuild the dataset and retrain from the pretrained weights:
+
+    python tools/labelling/ls_to_yolo_det.py datasets/players/export.json --out datasets/players_yolo
+    python tools/train_players.py --model runs/players_pre/weights/best.pt --epochs 60 --hours 0.4 --name players_ft2

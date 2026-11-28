@@ -1,0 +1,90 @@
+"""Player frames from the moments the match report places on each recording (r6hud.dissect):
+your kills and knock-downs (the enemy you shot) and your deaths (the enemy who shot you is
+usually on screen just before). For the player detector's next labelling batch
+(docs/player_labelling.md, batch 3).
+
+    python tools/sample_report_frames.py                 # -> datasets/players/report
+    python tools/labelling/make_player_tasks.py datasets/players/report --first 300 --val 0 \
+        --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_3.json
+
+Only recordings whose scan reads frames by their real time (the frame timing fix; Outplayed's
+recordings always did): elsewhere the report's moments wouldn't land on the right frames. The
+held-out test match is left out (--exclude), so the model's score stays comparable.
+Recordings only: frames saved from recordings, never the live screen.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+KILL_OFFSETS = (-1.0, -0.5, 0.0)       # the report's time is the round clock: ±1 s
+DEATH_OFFSETS = (-1.5, -1.0, -0.5)     # just before you died: the one who shot you
+
+
+def real_time(prefix: str, n: int = 400) -> bool:
+    """The scan's frames sit on its 2-a-second grid of real time (not frame number / average fps)."""
+    with open(prefix + "_frames.csv", encoding="utf-8") as f:
+        ts = [float(r["video_s"]) for _, r in zip(range(n), csv.DictReader(f))]
+    return bool(ts) and sum(abs(t * 2 - round(t * 2)) < 0.011 for t in ts) / len(ts) >= 0.8
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default=str(ROOT / "datasets" / "players" / "report"))
+    ap.add_argument("--exclude", nargs="*", default=["full"], help="recordings left out (the held-out test match)")
+    a = ap.parse_args(argv)
+    sys.path.insert(0, str(ROOT))
+    from r6hud.app import service as svc
+    from r6hud.frames import FrameReader
+    from PIL import Image
+
+    s = svc.Service(settings_path=Path(svc.SETTINGS))
+    s._log = lambda *x: None
+    out = Path(a.out)
+    (out / "images" / "train").mkdir(parents=True, exist_ok=True)
+    rows, skipped = [], []
+    for m in s.matches():
+        if m["limited"] or not m["video"] or m["name"] in a.exclude:
+            continue
+        rec = s._match(m["id"])
+        if not real_time(rec["prefix"]):
+            skipped.append(f"{m['name']} (scanned before the frame timing fix: scan it again)")
+            continue
+        d = s.match_detail(m["id"])
+        wanted = []
+        for r in d["intel"]:
+            for e in r["events"]:
+                t = e.get("video_s")
+                if t is None:
+                    continue
+                if e["type"] in ("kill", "down") and e["by_me"]:
+                    wanted += [(t + o, f"kill {o:+.1f}s", r["round"], r.get("role")) for o in KILL_OFFSETS]
+                elif e["type"] in ("kill", "death") and e["on_me"]:
+                    wanted += [(t + o, f"death {o:+.1f}s", r["round"], r.get("role")) for o in DEATH_OFFSETS]
+        if not wanted:
+            continue
+        stem = m["name"].replace(" ", "_")
+        with FrameReader(rec["video"]) as fr:
+            for t, why, rnd, side in sorted(wanted):
+                img = fr.at(max(0.0, t))
+                if img is None:
+                    continue
+                name = f"{stem}_{t:08.2f}.jpg"
+                Image.fromarray(img[:, :, ::-1]).save(out / "images" / "train" / name, quality=92)
+                rows.append({"image": f"images/train/{name}", "recording": m["name"], "video_s": round(t, 2),
+                             "why": why, "fight": rnd, "side": side or "", "map": (rec.get("map") or "")})
+        print(f"{m['name']}: {len(wanted)} frames")
+    with open(out / "manifest.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, ["image", "recording", "video_s", "why", "fight", "side", "map"])
+        w.writeheader()
+        w.writerows(rows)
+    for x in skipped:
+        print("left out:", x)
+    print(f"{len(rows)} frames -> {out}")
+
+
+if __name__ == "__main__":
+    main()
