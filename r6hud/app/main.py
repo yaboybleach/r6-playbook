@@ -1,0 +1,103 @@
+"""`r6hud app`: one program for the recorder, the reports and the tips.
+
+- A background service (r6hud.app.service): the recorder, scans, settings.
+- A local page on http://localhost:8766 (r6hud.app.server), shown in a native window
+  (pywebview, which uses Windows' built-in WebView2).
+- A tray icon (pystray): grey when idle, blue while waiting for Siege, red while recording.
+  Closing the window keeps the app in the tray; Quit there finishes any recording first.
+
+The window is a normal app window: nothing is drawn over the game.
+"""
+from __future__ import annotations
+
+import threading
+
+from . import service as svc
+from .server import make_server
+
+TITLE = "r6hud"
+COLOURS = {"off": (138, 146, 156), "starting": (61, 90, 128), "waiting": (61, 90, 128),
+           "recording": (200, 85, 61), "finishing": (200, 150, 61)}
+TRAY_TEXT = {"off": "r6hud: recorder off", "starting": "r6hud: starting", "waiting": "r6hud: waiting for Siege",
+             "recording": "r6hud: recording", "finishing": "r6hud: saving the recording"}
+
+
+def icon_image(state: str):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((6, 6, 58, 58), fill=COLOURS.get(state, COLOURS["off"]) + (255,))
+    d.ellipse((22, 22, 42, 42), fill=(255, 255, 255, 255) if state == "recording" else (255, 255, 255, 140))
+    return img
+
+
+def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None) -> None:
+    service = service or svc.Service()
+    srv = make_server(service, port)
+    url = f"http://localhost:{port}/"
+    print(f"r6hud app: {url}")
+    if service.settings.get("watch"):
+        service.start_recorder(now=False)
+
+    quitting = threading.Event()
+    win = None
+    icon = None
+
+    def quit_app(*_):
+        if quitting.is_set():
+            return
+        quitting.set()
+        print("quitting: finishing any recording first")
+        service.stop_recorder(wait=120)
+        if icon is not None:
+            icon.stop()
+        if win is not None:
+            win.destroy()
+        srv.shutdown()
+
+    if tray:
+        import pystray
+
+        def show(*_):
+            if win is not None:
+                win.show()
+                win.restore()
+
+        def rec_on(item):
+            return service.running
+
+        icon = pystray.Icon("r6hud", icon_image(service.state), TRAY_TEXT.get(service.state, "r6hud"), menu=pystray.Menu(
+            pystray.MenuItem("Open r6hud", show, default=True, visible=window),
+            pystray.MenuItem("Watch for Siege", lambda *_: service.start_recorder(now=False), enabled=lambda i: not service.running),
+            pystray.MenuItem("Record now", lambda *_: service.start_recorder(now=True), enabled=lambda i: not service.running),
+            pystray.MenuItem("Stop recording", lambda *_: service.stop_recorder(), enabled=rec_on),
+            pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Quit", quit_app)))
+
+        def update_icon():
+            icon.icon = icon_image(service.state)
+            icon.title = TRAY_TEXT.get(service.state, "r6hud")
+            icon.update_menu()
+        service.listeners.append(update_icon)
+        icon.run_detached()
+
+    if window:
+        import webview
+        win = webview.create_window(TITLE, url, width=1180, height=800, min_size=(760, 520))
+
+        def on_closing():
+            if quitting.is_set() or not tray:
+                if not tray:
+                    threading.Thread(target=quit_app, daemon=True).start()
+                return True
+            win.hide()                  # keep running in the tray
+            return False
+        win.events.closing += on_closing
+        webview.start()                 # blocks until the window is destroyed
+        if not tray:
+            quit_app()
+    else:
+        try:
+            quitting.wait()
+        except KeyboardInterrupt:
+            quit_app()

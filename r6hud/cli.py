@@ -461,6 +461,14 @@ def cmd_record(a):
     os._exit(0)
 
 
+def cmd_app(a):
+    """The app: recorder, reports and tips in one window, with a tray icon (r6hud.app)."""
+    from .app.main import run
+    run(port=a.port, window=not a.no_window, tray=not a.no_tray)
+    import os
+    os._exit(0)                         # the recorder's threads and video process are done by now
+
+
 def cmd_tips(a):
     """Refresh the match history from analysed folders, then the tips (r6hud.tips)."""
     from . import history, tips
@@ -577,6 +585,11 @@ def main(argv=None):
     rc.add_argument("--duration", type=float, help="stop after this many seconds")
     rc.set_defaults(func=cmd_record)
 
+    ap_ = sub.add_parser("app", help="the app: recorder, reports and tips in one window, with a tray icon")
+    ap_.add_argument("--port", type=int, default=8766)
+    ap_.add_argument("--no-window", action="store_true", help="no window: the page at http://localhost:8766 and the tray")
+    ap_.add_argument("--no-tray", action="store_true", help="no tray icon: closing the window quits")
+    ap_.set_defaults(func=cmd_app)
     tp = sub.add_parser("tips", help="strategy tips from your match history (your own numbers, no AI model)")
     tp.add_argument("folders", nargs="*", default=[],
                     help="analysed output folders to add or refresh (whole matches only, not clips)")

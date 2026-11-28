@@ -1,0 +1,94 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>r6hud</title><style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1b1f24;--mut:#5b6470;--line:#e3e6ea;--pos:#1f8a70;--neg:#c8553d;--zero:#8a929c;--accent:#3d5a80;--btn:#eef1f5}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1e23;--ink:#e8eaed;--mut:#9aa3ad;--line:#2b3038;--pos:#3fbf9a;--neg:#e8775f;--zero:#7d8590;--accent:#8fb0d9;--btn:#262a31}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:18px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--card);position:sticky;top:0}
+header h1{font-size:17px;margin:0}nav{display:flex;gap:4px}nav button{background:none;border:0;color:var(--mut);font:inherit;padding:6px 12px;border-radius:8px;cursor:pointer}
+nav button.on{background:var(--btn);color:var(--ink);font-weight:600}
+main{max-width:1100px;margin:0 auto;padding:18px 20px 40px}h2{font-size:14px;margin:0 0 10px;color:var(--mut);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.big{font-size:22px;font-weight:650}.sub{color:var(--mut);font-size:13px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--zero);margin-right:8px;vertical-align:middle}
+.dot.rec{background:var(--neg);animation:p 1.4s infinite}.dot.wait{background:var(--accent)}@keyframes p{50%{opacity:.35}}
+.btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+button.b{background:var(--btn);border:1px solid var(--line);color:var(--ink);font:inherit;padding:7px 14px;border-radius:8px;cursor:pointer}
+button.b.primary{background:var(--accent);border-color:var(--accent);color:#fff}button.b:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);align-items:baseline}.row:first-child{border-top:0}
+.row .r{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}
+.tip h3{font-size:15px;margin:0 0 4px}.tip{padding:10px 0;border-top:1px solid var(--line)}.tip:first-child{border-top:0}
+.tip .try{margin-top:6px}.tip ul{margin:6px 0 0;padding-left:18px;color:var(--mut);font-size:13px}
+.log{font:12px/1.5 ui-monospace,Consolas,monospace;color:var(--mut);white-space:pre-wrap;max-height:180px;overflow:auto}
+label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}select,input[type=text],input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.check{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink);font-size:14px}.ok{color:var(--pos)}.bad{color:var(--neg)}
+.hidden{display:none}
+</style></head><body>
+<header><h1>r6hud</h1><nav>
+<button data-tab="home" class="on">Home</button><button data-tab="tips">Tips</button>
+<button data-tab="matches">Matches</button><button data-tab="settings">Settings</button></nav>
+<span class="sub" id="conn" style="margin-left:auto"></span></header>
+<main>
+<section id="home"><div class="grid">
+ <div class="card"><h2>Recorder</h2><div class="big" id="rec-state"><span class="dot"></span>…</div>
+  <div class="sub" id="rec-sub"></div>
+  <div class="btns"><button class="b primary" id="watch">Watch for Siege</button><button class="b" id="now">Record now</button>
+  <button class="b" id="stop">Stop</button></div>
+  <div class="sub" style="margin-top:10px">Captured from outside the game: the screen through Windows, game and Discord sound through Windows' audio system, and your mic. Nothing is drawn over the game.</div></div>
+ <div class="card"><h2>Top tips</h2><div id="home-tips" class="sub">loading…</div></div>
+ <div class="card"><h2>Recent recordings</h2><div id="recs"></div><h2 style="margin-top:14px">Scans</h2><div id="scans"></div></div>
+ <div class="card"><h2>Activity</h2><div class="log" id="log"></div></div>
+</div></section>
+<section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
+<section id="matches" class="hidden"><div class="card"><h2>Matches</h2><div class="sub">The match list and reports with the video player come next.</div></div></section>
+<section id="settings" class="hidden"><div class="grid"><div class="card"><h2>Recording</h2>
+ <label>Monitor</label><select id="s-monitor"></select>
+ <label>Microphone</label><select id="s-mic"></select>
+ <label>Frame rate</label><select id="s-fps"><option value="60">60 fps</option><option value="30">30 fps (smaller files, lighter)</option></select>
+ <label>Quality (15 = best and biggest, 35 = smallest)</label><input type="number" id="s-quality" min="15" max="35">
+ <label>Replays folder</label><input type="text" id="s-replays">
+ <div class="check"><input type="checkbox" id="s-watch"><span>Watch for Siege when the app starts</span></div>
+ <div class="check"><input type="checkbox" id="s-auto_scan"><span>Scan each recording when it's saved</span></div>
+ <div class="btns"><button class="b primary" id="save">Save</button><span class="sub" id="saved"></span></div>
+ <div class="sub" style="margin-top:8px">Changes apply to the next recording.</div></div></div></section>
+</main><script>
+const TOKEN="__TOKEN__";
+const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const $=id=>document.getElementById(id);
+const post=(u,b)=>fetch(u,{method:"POST",headers:{"Content-Type":"application/json","X-R6HUD-Token":TOKEN},body:JSON.stringify(b||{})}).then(r=>r.json());
+const hms=s=>{s=Math.max(0,s|0);const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x==b));
+ document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=b.dataset.tab));if(b.dataset.tab=="settings")loadSettings()});
+const LABEL={off:"Off",starting:"Starting…",waiting:"Waiting for Siege",recording:"Recording",finishing:"Saving the recording…"};
+async function tick(){let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent=""}catch(e){$("conn").textContent="not connected";return}
+ const r=s.recorder,st=r.state;
+ $("rec-state").innerHTML=`<span class="dot ${st=="recording"?"rec":st=="waiting"?"wait":""}"></span>${LABEL[st]||E(st)}`+(st=="recording"&&r.elapsed_s!=null?` <span class="sub">${hms(r.elapsed_s)}</span>`:"");
+ $("rec-sub").innerHTML=[st=="recording"&&r.monitor?`monitor ${E(r.monitor)}`:"",s.game_running?'<span class="ok">Siege is running</span>':"Siege isn't running",
+  `${s.disk_free_gb} GB free for replays`].filter(Boolean).join(" · ");
+ const on=st!="off";$("watch").disabled=on;$("now").disabled=on;$("stop").disabled=!on||st=="finishing";
+ $("recs").innerHTML=s.recordings.map(f=>`<div class="row"><div>${E(f.name)}</div><span class="r">${f.size_gb} GB · ${E(f.saved.replace("T"," "))}</span></div>`).join("")||'<div class="sub">none yet</div>';
+ $("scans").innerHTML=s.scans.map(j=>`<div class="row"><div>${E(j.video)}</div><span class="r ${j.done?(j.ok?"ok":"bad"):""}">${j.done?(j.ok?"done":"failed"):"scanning…"}</span></div>`).join("")||'<div class="sub">none yet</div>';
+ $("log").textContent=s.log.join("\n")||"nothing yet"}
+function tipHtml(t,full){return `<div class="tip"><h3>${E(t.title)}</h3><div>${E(t.evidence)}</div>`+(full?`<div class="try"><b>Try:</b> ${E(t.advice)}</div><ul>`+
+ (t.bad.length?`<li>Fights it cost you: ${t.bad.map(E).join("; ")}</li>`:"")+(t.good.length?`<li>Your own ${E(t.good_label)}: ${t.good.map(E).join("; ")}</li>`:"")+
+ `<li>About ${t.saved} fights over these matches; ${Math.round(t.sure*100)}% sure.</li></ul>`:"")+`</div>`}
+async function tips(){try{const t=await (await fetch("/api/tips")).json();if(t.error)throw t.error;
+ const head=`<div class="sub">From your last ${t.matches} matches (${t.fights} fights with contact). Each tip needs your own numbers to back it.</div>`;
+ $("home-tips").innerHTML=t.tips.length?t.tips.map(x=>tipHtml(x,false)).join(""):'No tip has enough evidence yet.';
+ $("tips-all").innerHTML=head+(t.tips.map(x=>tipHtml(x,true)).join("")||'<p>No tip has enough evidence yet.</p>')+
+  (t.watching.length?`<h2 style="margin-top:16px">Watching (not enough evidence yet)</h2>`+t.watching.map(x=>`<div class="tip"><b>${E(x.title)}:</b> <span class="sub">${E(x.evidence)} (${x.n} fights so far)</span></div>`).join(""):"")}
+ catch(e){$("home-tips").textContent="couldn't read the match history";$("tips-all").textContent=String(e)}}
+async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status").then(r=>r.json()),fetch("/api/devices").then(r=>r.json())]);const s=st.settings;
+ $("s-monitor").innerHTML=`<option value="">The one Siege is on (main if unsure)</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
+ $("s-monitor").value=s.monitor??"";
+ $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
+ $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
+ $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan}
+$("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,mic:$("s-mic").value||null,fps:+$("s-fps").value,
+ quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked});
+ $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
+$("watch").onclick=()=>post("/api/recorder/start",{now:false}).then(tick);
+$("now").onclick=()=>post("/api/recorder/start",{now:true}).then(tick);
+$("stop").onclick=()=>post("/api/recorder/stop").then(tick);
+tick();tips();setInterval(tick,1000);setInterval(tips,60000);
+</script></body></html>

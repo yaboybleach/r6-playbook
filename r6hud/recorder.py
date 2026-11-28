@@ -275,10 +275,15 @@ def unfinished(root: Path) -> list[Path]:
 
 def record(root: Path, now: bool = False, once: bool = False, monitor: int | None = None,
            mic: str | None = None, fps: int = 60, quality: int = 23, keep: bool = False,
-           after=None, log=print, duration: float | None = None) -> list[Path]:
+           after=None, log=print, duration: float | None = None, stop=None, on_state=None) -> list[Path]:
     """Wait for the game, record while it runs, finish each session. now: start at once and
     record until Ctrl+C. after(path): called with each finished MP4 (e.g. scan it).
-    duration: stop after this many seconds of recording (tests)."""
+    duration: stop after this many seconds of recording (tests). stop: a threading.Event that
+    ends it like Ctrl+C (the app). on_state(state, info): 'waiting', 'recording' (folder,
+    started), 'finishing', 'saved' (path), 'stopped'."""
+    def state(name, **info):
+        if on_state:
+            on_state(name, info)
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     saved = []
@@ -292,14 +297,21 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
     gone_since = None
     if not now:
         log("waiting for Rainbow Six Siege to start (Ctrl+C to quit)")
+        state("waiting")
+    stopped = (lambda: stop.is_set()) if stop is not None else (lambda: False)
     try:
-        while True:
+        while not stopped():
             game = procs.game()
             if session is None and (now or game):
                 if game and not now:
-                    time.sleep(10)          # let the game open its window first
+                    if stop is not None and stop.wait(10):      # let the game open its window first
+                        break
+                    if stop is None:
+                        time.sleep(10)
                 folder = root / f"session_{datetime.now():%Y-%m-%d_%H-%M-%S}"
                 session = Session(folder, game.pid if game else None, monitor, mic, fps, quality, log).start()
+                state("recording", folder=str(folder), started=session.started.isoformat(timespec="seconds"),
+                      monitor=session.output.name)
                 gone_since = None
             elif session is not None:
                 session.supervise()
@@ -309,16 +321,25 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
                     gone_since = (gone_since or time.monotonic()) if game is None else None
                     if gone_since and time.monotonic() - gone_since > GONE_S:
                         log("game closed: finishing the recording")
+                        state("finishing")
                         saved.append(_close(session, keep, after, log))
+                        state("saved", path=str(saved[-1]) if saved[-1] else None)
                         session = None
                         if once:
                             break
                         log("waiting for Rainbow Six Siege to start (Ctrl+C to quit)")
-            time.sleep(CHECK_S)
+                        state("waiting")
+            if stop is not None:
+                stop.wait(CHECK_S)
+            else:
+                time.sleep(CHECK_S)
     except KeyboardInterrupt:
         log("stopping")
     if session is not None:
+        state("finishing")
         saved.append(_close(session, keep, after, log))
+        state("saved", path=str(saved[-1]) if saved[-1] else None)
+    state("stopped")
     return [p for p in saved if p]
 
 

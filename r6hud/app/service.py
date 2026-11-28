@@ -1,0 +1,239 @@
+"""The app's background side: settings, the recorder (in a thread it can stop), scans of new
+recordings, and a status snapshot for the page and the tray (r6hud.app).
+
+Nothing here touches the game: the recorder captures from outside it (r6hud.recorder), and
+scans read finished files at low priority.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from collections import deque
+from datetime import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+SETTINGS = ROOT / "out" / "app_settings.json"
+DEFAULTS = {
+    "replays": str(ROOT / "replays"),       # where recordings go
+    "watch": True,                          # wait for Siege and record it as soon as the app starts
+    "monitor": None,                        # None: the one Siege is on (else 1 = main, ...)
+    "mic": None,                            # None: Windows' default microphone
+    "fps": 60,
+    "quality": 23,                          # lower = better and bigger
+    "auto_scan": True,                      # scan each recording when it's saved
+}
+
+
+def load_settings(path: Path = SETTINGS) -> dict:
+    s = dict(DEFAULTS)
+    if path.exists():
+        try:
+            s.update({k: v for k, v in json.loads(path.read_text(encoding="utf-8")).items() if k in DEFAULTS})
+        except (OSError, ValueError):
+            pass
+    return s
+
+
+def clean_settings(new: dict, old: dict) -> dict:
+    """Only known keys, with sane types and ranges."""
+    s = dict(old)
+    for k, v in new.items():
+        if k not in DEFAULTS:
+            continue
+        if k in ("watch", "auto_scan"):
+            s[k] = bool(v)
+        elif k == "fps":
+            s[k] = 30 if int(v) <= 30 else 60
+        elif k == "quality":
+            s[k] = max(15, min(35, int(v)))
+        elif k == "monitor":
+            s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
+        elif k == "mic":
+            s[k] = (str(v).strip() or None) if v else None
+        elif k == "replays":
+            s[k] = str(v).strip() or DEFAULTS["replays"]
+    return s
+
+
+class Service:
+    """Owns the recorder thread and the scan jobs. record_fn is r6hud.recorder.record (a stand-in
+    in tests)."""
+
+    def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None):
+        self.settings_path = Path(settings_path)
+        self.settings = load_settings(self.settings_path)
+        self.lock = threading.Lock()
+        self.state = "off"                   # off, waiting, recording, finishing
+        self.info: dict = {}
+        self.log: deque = deque(maxlen=200)
+        self.saved: list[str] = []
+        self.scans: list[dict] = []
+        self._stop: threading.Event | None = None
+        self._thread: threading.Thread | None = None
+        self._record_fn = record_fn
+        self._scan_cmd = scan_cmd or (lambda video, out: [sys.executable, "-m", "r6hud.cli", "scan", video,
+                                                          "--out", out, "--jobs", "2"])
+        self.listeners: list = []            # called with no arguments when the state changes
+
+    # --- settings ---------------------------------------------------------------------------
+    def save_settings(self, new: dict) -> dict:
+        with self.lock:
+            self.settings = clean_settings(new, self.settings)
+            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            self.settings_path.write_text(json.dumps(self.settings, indent=1), encoding="utf-8")
+            return dict(self.settings)
+
+    # --- recorder ---------------------------------------------------------------------------
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def start_recorder(self, now: bool = False) -> bool:
+        """Start watching for the game (or record at once with now=True). False if it's already on."""
+        if self.running:
+            return False
+        fn = self._record_fn
+        if fn is None:
+            from ..recorder import record as fn
+        s = dict(self.settings)
+        self._stop = threading.Event()
+        self._set("starting", {})
+
+        def run():
+            try:
+                fn(Path(s["replays"]), now=now, monitor=s["monitor"], mic=s["mic"], fps=s["fps"],
+                   quality=s["quality"], after=self._after_save, log=self._log, stop=self._stop,
+                   on_state=self._on_state)
+            except Exception as e:      # noqa: BLE001  (show it on the page instead of dying quietly)
+                self._log(f"recorder error: {e}")
+            finally:
+                self._set("off", {})
+
+        self._thread = threading.Thread(target=run, name="r6hud-recorder", daemon=True)
+        self._thread.start()
+        return True
+
+    def stop_recorder(self, wait: float = 0.0) -> None:
+        """Stop; a recording in progress is finished into its MP4 first."""
+        if self._stop is not None:
+            self._stop.set()
+        if wait and self._thread is not None:
+            self._thread.join(wait)
+
+    def _on_state(self, name: str, info: dict) -> None:
+        if name == "saved":
+            if info.get("path"):
+                with self.lock:
+                    self.saved.append(info["path"])
+            name = "finishing"
+        if name == "stopped":
+            return                      # the thread's finally sets "off"
+        self._set(name, info)
+
+    def _set(self, state: str, info: dict) -> None:
+        with self.lock:
+            self.state, self.info = state, dict(info)
+        for f in list(self.listeners):
+            try:
+                f()
+            except Exception:           # noqa: BLE001
+                pass
+
+    def _log(self, *parts) -> None:
+        line = " ".join(str(p) for p in parts)
+        with self.lock:
+            self.log.append(f"{datetime.now():%H:%M:%S} {line}")
+
+    # --- scans ------------------------------------------------------------------------------
+    def _after_save(self, path) -> None:
+        if self.settings.get("auto_scan"):
+            self.scan(str(path))
+
+    def scan(self, video: str) -> dict:
+        out = str(ROOT / "out" / "recorded" / Path(video).stem)
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        log = open(out + "_scan.log", "w", encoding="utf-8")
+        p = subprocess.Popen(self._scan_cmd(video, out), stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        job = {"video": video, "out": out, "started": datetime.now().isoformat(timespec="seconds"), "proc": p}
+        with self.lock:
+            self.scans.append(job)
+        self._log(f"scanning {Path(video).name}")
+        return job
+
+    # --- what the page shows ----------------------------------------------------------------
+    def status(self) -> dict:
+        with self.lock:
+            state, info, settings = self.state, dict(self.info), dict(self.settings)
+            log = list(self.log)[-12:]
+            scans = [{"video": Path(j["video"]).name, "started": j["started"],
+                      "done": j["proc"].poll() is not None, "ok": j["proc"].poll() in (None, 0)} for j in self.scans]
+        if state == "recording" and info.get("started"):
+            info["elapsed_s"] = int((datetime.now() - datetime.fromisoformat(info["started"])).total_seconds())
+        replays = Path(settings["replays"])
+        disk = shutil.disk_usage(replays if replays.exists() else replays.anchor or ROOT)
+        return {"recorder": {"state": state, **info}, "game_running": game_running(),
+                "disk_free_gb": round(disk.free / 1e9, 1), "recordings": recordings(replays),
+                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time()}
+
+
+def game_running() -> bool:
+    try:
+        from ..capture import procs
+        return procs.game() is not None
+    except Exception:                   # noqa: BLE001
+        return False
+
+
+def recordings(folder: Path, n: int = 8) -> list[dict]:
+    """The latest MP4s in the replays folder, newest first."""
+    if not folder.exists():
+        return []
+    files = sorted(folder.glob("*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)[:n]
+    return [{"name": f.name, "size_gb": round(f.stat().st_size / 1e9, 2),
+             "saved": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes")} for f in files]
+
+
+def tips_summary(db: Path = ROOT / "out" / "history.db", top: int = 3) -> dict:
+    """The top tips and watched patterns from the match history (r6hud.tips), for the page."""
+    if not db.exists():
+        return {"matches": 0, "fights": 0, "tips": [], "watching": []}
+    from .. import history, tips
+    con = history.connect(db)
+    try:
+        rows = history.fights(con)
+        found = tips.find_tips(rows)
+        matches = history.match_count(con)
+    finally:
+        con.close()
+
+    def d(t):
+        return {"id": t.id, "title": t.title, "evidence": t.evidence, "advice": t.advice, "n": t.n,
+                "sure": t.sure, "saved": t.saved, "bad": t.bad_examples, "good": t.good_examples,
+                "good_label": t.good_label}
+    return {"matches": matches, "fights": sum(map(tips.contact, rows)),
+            "tips": [d(t) for t in found if t.status == "tip"][:top],
+            "watching": [d(t) for t in found if t.status == "watching"]}
+
+
+def devices() -> dict:
+    """Microphones and monitors for the settings."""
+    out = {"mics": [], "monitors": []}
+    try:
+        from ..capture import wasapi
+        out["mics"] = [{"name": n, "default": d} for n, d in wasapi.microphones()]
+    except Exception as e:              # noqa: BLE001
+        out["mics_error"] = str(e)
+    try:
+        from ..capture import displays
+        ordered = sorted(displays.outputs(), key=lambda o: (not o.primary, o.left, o.top))
+        out["monitors"] = [{"number": i, "name": o.name, "size": f"{o.right - o.left}x{o.bottom - o.top}",
+                            "main": o.primary} for i, o in enumerate(ordered, 1)]
+    except Exception as e:              # noqa: BLE001
+        out["monitors_error"] = str(e)
+    return out
