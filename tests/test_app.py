@@ -452,3 +452,31 @@ def test_outplayed_recordings_are_named_by_their_end():
          "video": "E:/x/Outplayed/Rainbow 6 Siege_11-21-2026_6-16-45-988.mp4"}
     assert svc.ends_named(m) and svc.played_at(m) == datetime(2026, 11, 21, 6, 16, 45)
     assert not svc.ends_named({"prefix": "out/recorded/r6hud_11-27-2026_22-31-57", "video": "replays/r6hud_11-27-2026_22-31-57.mp4"})
+
+
+def test_window_settings_choose_the_monitor_and_how_it_opens(service, monkeypatch):
+    from r6hud.app import main
+    s = service.save_settings({"window_start": "sideways", "window_monitor": "2"})
+    assert s["window_start"] == "normal" and s["window_monitor"] == 2
+    assert service.save_settings({"window_start": "tray", "window_monitor": ""})["window_monitor"] is None
+    monkeypatch.setattr(main, "window_screen", lambda n: f"screen {n}" if n else None)
+    assert main.window_options({"window_start": "minimized", "window_monitor": 2}, tray=True) == \
+        {"screen": "screen 2", "minimized": True, "hidden": False}
+    assert main.window_options({"window_start": "tray"}, tray=True)["hidden"] is True
+    assert main.window_options({"window_start": "tray"}, tray=False) == \
+        {"screen": None, "minimized": True, "hidden": False}            # no tray icon: never hidden for good
+
+
+def test_window_screen_matches_the_recorders_monitor_numbers(monkeypatch):
+    import types
+    import webview
+    from r6hud.app import main
+    from r6hud.capture import displays
+    O = lambda l, t, p: types.SimpleNamespace(left=l, top=t, primary=p)
+    S = lambda x, y: types.SimpleNamespace(x=x, y=y)
+    monkeypatch.setattr(displays, "outputs", lambda: [O(1920, 0, False), O(0, 0, True), O(0, 1080, False)])
+    monkeypatch.setattr(webview, "screens", [S(0, 0), S(1920, 0), S(0, 1080)])
+    assert (main.window_screen(1).x, main.window_screen(1).y) == (0, 0)        # 1 = main
+    assert (main.window_screen(2).x, main.window_screen(2).y) == (0, 1080)     # then left to right, top first
+    assert (main.window_screen(3).x, main.window_screen(3).y) == (1920, 0)
+    assert main.window_screen(9) is None and main.window_screen(None) is None

@@ -231,7 +231,13 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
  <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
 </section>
 
-<section id="settings" class="hidden"><div class="card" style="max-width:640px"><h2>Recording</h2>
+<section id="settings" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>App window</h2>
+ <label>Open on</label><select id="s-window_monitor"></select>
+ <label>When the app starts</label><select id="s-window_start"><option value="normal">Open the window</option>
+  <option value="minimized">Minimized to the taskbar</option><option value="tray">Hidden in the tray (open it from the tray icon)</option></select>
+ <div class="btns"><button class="b primary" id="save-win">Save</button><span class="sub" id="saved-win"></span></div>
+ <div class="sub" style="margin-top:10px">Applies the next time the app starts.</div></div>
+<div class="card" style="max-width:640px"><h2>Recording</h2>
  <label>Files</label><select id="s-mode"><option value="match">One file per match (menus and queue left out)</option>
   <option value="session">One file for the whole time Siege is open</option></select>
  <label>Monitor</label><select id="s-monitor"></select>
@@ -364,12 +370,16 @@ async function tips(){try{const t=await (await fetch("/api/tips")).json();if(t.e
 async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status").then(r=>r.json()),fetch("/api/devices").then(r=>r.json())]);const s=st.settings;
  $("s-monitor").innerHTML=`<option value="">The one Siege is on (main if unsure)</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
  $("s-monitor").value=s.monitor??"";
+ $("s-window_monitor").innerHTML=`<option value="">Main monitor</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
+ $("s-window_monitor").value=s.window_monitor??"";$("s-window_start").value=s.window_start||"normal";
  $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||""}
 $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,mic:$("s-mic").value||null,fps:+$("s-fps").value,
  quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
+$("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monitor:$("s-window_monitor").value||null,window_start:$("s-window_start").value});
+ $("saved-win").textContent=r.error?r.error:"saved: applies next time the app starts";setTimeout(()=>$("saved-win").textContent="",3500)};
 
 // ---- matches ----
 async function matches(){const ms=await (await fetch("/api/matches",{cache:"no-store"})).json();

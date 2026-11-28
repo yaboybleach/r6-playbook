@@ -31,6 +31,30 @@ def icon_image(state: str):
     return img
 
 
+def window_screen(number):
+    """pywebview's screen for monitor `number` (numbered like the recorder's: 1 = main, then left
+    to right), None for the default or a monitor that isn't there any more."""
+    if not number:
+        return None
+    try:
+        import webview
+        from ..capture import displays
+        ordered = sorted(displays.outputs(), key=lambda o: (not o.primary, o.left, o.top))
+        o = ordered[int(number) - 1]
+        return next((s for s in webview.screens if (s.x, s.y) == (o.left, o.top)), None)
+    except Exception:                   # noqa: BLE001 - fall back to the main monitor
+        return None
+
+
+def window_options(settings: dict, tray: bool) -> dict:
+    """How the window opens: on which monitor, and normal / minimized / hidden in the tray."""
+    start = settings.get("window_start") or "normal"
+    if start == "tray" and not tray:    # no tray icon to open it from: show it minimized instead
+        start = "minimized"
+    return {"screen": window_screen(settings.get("window_monitor")),
+            "minimized": start == "minimized", "hidden": start == "tray"}
+
+
 def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None) -> None:
     from .confine import confine_children
     if not confine_children():          # from here on, nothing the app starts can outlive it
@@ -100,7 +124,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
 
     if window:
         import webview
-        win = webview.create_window(TITLE, url, width=1180, height=800, min_size=(760, 520))
+        win = webview.create_window(TITLE, url, width=1180, height=800, min_size=(760, 520),
+                                    **window_options(service.settings, tray))
 
         def on_closing():
             if quitting.is_set() or not tray:

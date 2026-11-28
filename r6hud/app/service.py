@@ -32,7 +32,10 @@ DEFAULTS = {
     "mode": "match",                        # "match": one file per match; "session": one per Siege session
     "scan_while_playing": False,            # False: scans wait until Siege is closed
     "replay_folder": None,                  # Siege's MatchReplay folder; None: found automatically
+    "window_monitor": None,                 # the app's window opens here (1 = main, then left to right)
+    "window_start": "normal",               # "normal", "minimized" (taskbar) or "tray" (hidden)
 }
+WINDOW_STARTS = ("normal", "minimized", "tray")
 
 
 def load_settings(path: Path = SETTINGS) -> dict:
@@ -65,6 +68,10 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = (str(v).strip() or None) if v else None
         elif k == "replays":
             s[k] = str(v).strip() or DEFAULTS["replays"]
+        elif k == "window_start":
+            s[k] = v if v in WINDOW_STARTS else "normal"
+        elif k == "window_monitor":
+            s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
         elif k == "replay_folder":
             s[k] = (str(v).strip() or None) if v else None
     return s
