@@ -29,7 +29,12 @@ def main(argv=None):
     ap.add_argument("--imgsz", type=int, default=1280)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--name", default="players")
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=0, help="image loader processes (0: in this one; more crashed on Windows)")
+    ap.add_argument("--mosaic", type=float, default=0.0,
+                    help="share of training images tiled 2x2 (shrinks the already small players; off by default)")
+    ap.add_argument("--scale", type=float, default=0.2, help="random zoom range")
+    ap.add_argument("--patience", type=int, default=30, help="stop after this many epochs without improvement")
+    ap.add_argument("--hours", type=float, default=0, help="stop after this long (0: no limit)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
     from r6hud.priority import lower
@@ -37,8 +42,9 @@ def main(argv=None):
     from ultralytics import YOLO
     model = YOLO(a.model)
     model.train(data=a.data, epochs=a.epochs, imgsz=a.imgsz, batch=a.batch, device=0, workers=a.workers,
-                project=str(ROOT / "runs"), name=a.name, exist_ok=True, patience=20,
-                fliplr=0.5, flipud=0.0, mosaic=0.5, scale=0.3, translate=0.05, degrees=0.0, plots=True)
+                project=str(ROOT / "runs"), name=a.name, exist_ok=True, patience=a.patience,
+                fliplr=0.5, flipud=0.0, mosaic=a.mosaic, scale=a.scale, translate=0.05, degrees=0.0, plots=True,
+                **({"time": a.hours} if a.hours else {}))
     best = ROOT / "runs" / a.name / "weights" / "best.pt"
     dest = ROOT / "r6hud" / "models" / "players.pt"
     shutil.copy(best, dest)
