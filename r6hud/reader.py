@@ -165,10 +165,14 @@ def read_chunk(job: tuple) -> list[dict]:
     model = load_hud_model(lambda *_: None) if use_model else None
     reader = FrameReader(load_layout(layout_name), use_ocr, model)
     prog = Progress(progress_path, "reading", int((end - start) * fps) + 1)
-    rows = []
-    for t, frame in VideoSource(video, fps, start, end):
+    from .motion import MOTION_GAP, paired
+    rows, motion = [], {}
+    for t, frame in VideoSource(video, fps, start, end, MOTION_GAP, paired(reader.layout, motion)):
         rows.append({"video_s": t, **reader.read(frame)})
         prog.step()
+    for r in rows:
+        if r["video_s"] in motion:
+            r["_motion"] = motion[r["video_s"]]
     prog.done = prog.total
     prog._flush()
     return rows

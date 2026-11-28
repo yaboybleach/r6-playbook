@@ -14,6 +14,8 @@ dev = ["pytest"]
 # r6hud listen: speech from the recording's audio. gpu adds the CUDA libraries faster-whisper needs.
 audio = ["av", "faster-whisper"]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
+# faster scans: tesseract inside the scan instead of a program started per read (~17x per read)
+fast-ocr = ["tesserocr"]
 
 [project.scripts]
 r6hud = "r6hud.cli:main"

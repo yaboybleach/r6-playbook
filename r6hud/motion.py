@@ -147,24 +147,45 @@ def smooth(states: list[str]) -> list[str]:
     return out
 
 
-def fill_motion(video_path: str, rows: list[dict], layout: Layout, gap: float = 0.1) -> int:
+SEEK_S = 10.0           # fill_motion: a row further ahead than this is reached by seeking
+MOTION_GAP = 0.1        # s between the two frames compared
+
+
+def paired(layout: Layout, out: dict):
+    """on_pair for VideoSource(pair_gap=MOTION_GAP): the motion state of each sample, by time."""
+    def on_pair(t, a, b):
+        out[t] = estimate(a, b, layout).state if a is not None and b is not None else "unclear"
+    return on_pair
+
+
+def fill_motion(video_path: str, rows: list[dict], layout: Layout, gap: float = MOTION_GAP) -> int:
     """Add a 'motion' column (still / turning / moving / unclear, or 'drone' on a drone or
     camera) to rows that lack it, in one sequential pass: each row's frame is compared with the
-    frame `gap` s later. Returns how many rows were filled."""
+    frame `gap` s later. Rows read with a pair (paired(), during the main read) already carry
+    their result and need no frames; for the rest it jumps ahead instead of decoding the whole
+    gap when the next row is far. Returns how many rows were filled."""
     todo = sorted((r for r in rows if not r.get("motion")), key=lambda r: r["video_s"])
+    n = 0
     for r in todo:
+        pre = r.pop("_motion", None)
         if r.get("drone_view"):
             r["motion"] = "drone"
+        elif pre is not None:
+            r["motion"] = pre
+            n += 1
+    for r in rows:
+        r.pop("_motion", None)
     todo = [r for r in todo if not r.get("motion")]
     if not todo:
-        return 0
+        return n
     cap = cv2.VideoCapture(video_path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    pos, n = 0, 0
+    pos = 0
+    far = int(SEEK_S * fps)
 
     def read_at(i):
         nonlocal pos
-        if i < pos:
+        if i < pos or i - pos > far:
             cap.set(cv2.CAP_PROP_POS_FRAMES, i)
             pos = i
         while pos < i and cap.grab():

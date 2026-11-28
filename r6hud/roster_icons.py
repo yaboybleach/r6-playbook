@@ -89,6 +89,22 @@ def all_templates(stretch: float = 1.0) -> dict[str, np.ndarray]:
 def clear_cache():
     templates.cache_clear()
     starter_templates.cache_clear()
+    _scaled.clear()
+    _last_slots.clear()
+
+
+_scaled: dict = {}       # (template id, scale) -> the template resized (made once, not per frame)
+_last_slots: dict = {}   # (side, slot) -> (crop, result): a slot that hasn't changed isn't matched again
+SAME_SLOT = 2.0          # mean absolute pixel difference under which a slot crop counts as unchanged
+
+
+def _resized(t, s):
+    k = (id(t), t.shape, s)
+    tt = _scaled.get(k)
+    if tt is None:
+        tt = _scaled[k] = cv2.resize(t, (max(4, round(t.shape[1] * s)), max(4, round(t.shape[0] * s))),
+                                     interpolation=cv2.INTER_AREA)
+    return tt
 
 
 def match_slot(slot_img, tpl: dict[str, np.ndarray] | None = None) -> tuple[str | None, float]:
@@ -100,8 +116,7 @@ def match_slot(slot_img, tpl: dict[str, np.ndarray] | None = None) -> tuple[str 
     for slug, t in tpl.items():
         best = -1.0
         for s in SCALES:
-            tt = cv2.resize(t, (max(4, round(t.shape[1] * s)), max(4, round(t.shape[0] * s))),
-                            interpolation=cv2.INTER_AREA)
+            tt = _resized(t, s)
             if tt.shape[0] > slot_img.shape[0] or tt.shape[1] > slot_img.shape[1]:
                 continue
             best = max(best, float(cv2.matchTemplate(slot_img, tt, cv2.TM_CCOEFF_NORMED).max()))
@@ -119,7 +134,15 @@ def read_team(frame, layout: Layout, side: str = "own") -> str:
         return ""
     h, w = frame.shape[:2]
     out = []
-    for b in layout.slots(side, w, h):
+    for i, b in enumerate(layout.slots(side, w, h)):
         slot = _to_720(crop(frame, b), h)
-        out.append(match_slot(slot[:int(slot.shape[0] * 0.8)], tpl)[0] or "")
+        slot = slot[:int(slot.shape[0] * 0.8)]
+        key = (side, i, id(tpl))
+        prev = _last_slots.get(key)
+        if prev is not None and prev[0].shape == slot.shape and slot.size and                 float(cv2.absdiff(prev[0], slot).mean()) < SAME_SLOT:
+            out.append(prev[1])
+            continue
+        r = match_slot(slot, tpl)[0] or ""
+        _last_slots[key] = (slot.copy(), r)
+        out.append(r)
     return ",".join(out)

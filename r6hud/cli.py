@@ -68,9 +68,15 @@ def cmd_scan(a):
                              progress=a.progress)
     else:
         prog.set("reading", int(((a.end if a.end is not None else src.duration) - a.start) * a.fps) + 1)
+        from .motion import MOTION_GAP, paired
+        motion = {}
+        src.pair_gap, src.on_pair = MOTION_GAP, paired(layout, motion)
         for t, frame in src:
             rows.append({"video_s": t, **reader.read(frame)})
             prog.step()
+        for r in rows:
+            if r["video_s"] in motion:
+                r["_motion"] = motion[r["video_s"]]
     prog.set("drones")
     lost = mark_drone_losses(a.video, rows, layout)
     dt = time.time() - t0
