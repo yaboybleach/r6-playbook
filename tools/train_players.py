@@ -3,6 +3,11 @@
     python tools/labelling/ls_to_yolo_det.py export.json --out datasets/players_yolo
     python tools/train_players.py                   # -> r6hud/models/players.pt
 
+Pretraining on a public set first (tools/fetch_roboflow.py), then fine-tuning on ours:
+
+    python tools/train_players.py --data datasets/public/<set>/data_abs.yaml --imgsz 640 --name players_pre --no-install
+    python tools/train_players.py --model runs/players_pre/weights/best.pt --name players_ft
+
 Distant enemies are a few pixels tall, so training is at the full 1280 px width. Left-right
 flips are on (a player is a player either way round); mild scale and shift. The best weights
 are copied to r6hud/models/players.pt (local only, not in git) and the scores on the held-out
@@ -35,6 +40,8 @@ def main(argv=None):
     ap.add_argument("--scale", type=float, default=0.2, help="random zoom range")
     ap.add_argument("--patience", type=int, default=30, help="stop after this many epochs without improvement")
     ap.add_argument("--hours", type=float, default=0, help="stop after this long (0: no limit)")
+    ap.add_argument("--no-install", action="store_true",
+                    help="keep the result in runs/<name> only (a pretraining stage: don't replace players.pt)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
     from r6hud.priority import lower
@@ -46,8 +53,9 @@ def main(argv=None):
                 fliplr=0.5, flipud=0.0, mosaic=a.mosaic, scale=a.scale, translate=0.05, degrees=0.0, plots=True,
                 **({"time": a.hours} if a.hours else {}))
     best = ROOT / "runs" / a.name / "weights" / "best.pt"
-    dest = ROOT / "r6hud" / "models" / "players.pt"
-    shutil.copy(best, dest)
+    dest = best if a.no_install else ROOT / "r6hud" / "models" / "players.pt"
+    if not a.no_install:
+        shutil.copy(best, dest)
     metrics = YOLO(str(dest)).val(data=a.data, imgsz=a.imgsz, device=0, plots=False)
     names = metrics.names
     print("\nper class on the held-out match (mAP50):")
