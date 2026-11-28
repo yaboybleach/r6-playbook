@@ -211,14 +211,53 @@ class Service:
         def done():
             code = p.wait()
             log.close()
-            if code == 0:
+            if job.get("stopped"):
+                self._log(f"scan stopped: {Path(video).name} (it runs again next time the app starts)")
+            elif code == 0:
                 n = self.sync_history(only=Path(out).name)
                 self._log(f"scan done: {Path(video).name}" + (f" (added to your matches: {n})" if n else ""))
             else:
+                Path(out + "_scan.failed").write_text(f"exit code {code}\n", encoding="utf-8")
                 self._log(f"scan failed: {Path(video).name} (see {Path(out).name}_scan.log)")
             self._set(self.state, self.info)
         threading.Thread(target=done, name="r6hud-scan-watch", daemon=True).start()
         return job
+
+    def stop_scans(self) -> int:
+        """Stop running scans (with their worker processes) and forget queued ones. A stopped
+        scan isn't marked failed: it's queued again the next time the app starts."""
+        with self.lock:
+            self.waiting_scans.clear()
+            running = [j for j in self.scans if j["proc"].poll() is None]
+            for j in running:
+                j["stopped"] = True
+        for j in running:
+            kill_tree(j["proc"].pid)
+        return len(running)
+
+    def unscanned(self) -> list[str]:
+        """Recordings in the replays folder with no finished scan (and no failed one)."""
+        folder = Path(self.settings["replays"])
+        if not folder.exists():
+            return []
+        out = []
+        for f in sorted(folder.glob("*.mp4"), key=lambda f: f.stat().st_mtime):
+            pre = self.scans_dir / f.stem
+            done = Path(str(pre) + "_fights.csv").exists() or Path(str(pre) + "_m1_fights.csv").exists()
+            if not done and not Path(str(pre) + "_scan.failed").exists():
+                out.append(str(f))
+        return out
+
+    def resume_scans(self) -> int:
+        """Queue the recordings whose scan never finished (e.g. stopped when the app closed)."""
+        if not self.settings.get("auto_scan"):
+            return 0
+        with self.lock:
+            busy = {j["video"] for j in self.scans if j["proc"].poll() is None} | set(self.waiting_scans)
+        todo = [v for v in self.unscanned() if v not in busy]
+        for v in todo:
+            self.queue_scan(v)
+        return len(todo)
 
     # --- match history ----------------------------------------------------------------------
     def sync_history(self, only: str | None = None) -> int:
@@ -347,6 +386,12 @@ def _sides(prefix: str) -> str:
     from collections import Counter
     c = Counter(r.get("side") or "?" for r in _csv(prefix + "_rounds.csv"))
     return ", ".join(f"{n} {k}" for k, n in c.most_common())
+
+
+def kill_tree(pid: int) -> None:
+    """End a process and every process it started (Windows taskkill /T)."""
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def game_running() -> bool:

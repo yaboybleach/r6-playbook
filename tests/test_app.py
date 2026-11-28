@@ -6,6 +6,7 @@ import time
 from datetime import datetime
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -206,3 +207,50 @@ def test_match_state_is_shown_while_recording(service):
     assert service.status()["recorder"]["state"] == "recording" and service.saved == ["C:/x/r6hud_a.mp4"]
     assert service.save_settings({"mode": "bogus"})["mode"] == "match"
     assert service.save_settings({"mode": "session"})["mode"] == "session"
+
+
+def test_stopped_scans_are_not_failed_and_resume_next_time(service, tmp_path):
+    import subprocess
+    import sys
+    replays = tmp_path / "replays"
+    replays.mkdir()
+    for name in ("done", "stopped", "failed"):
+        (replays / f"r6hud_{name}.mp4").write_bytes(b"x")
+    service.scans_dir.mkdir(parents=True)
+    (service.scans_dir / "r6hud_done_fights.csv").write_text("round\n")
+    (service.scans_dir / "r6hud_failed_scan.failed").write_text("exit code 1\n")
+    assert [Path(v).name for v in service.unscanned()] == ["r6hud_stopped.mp4"]
+    # a scan that would run for a minute: stopping it kills it and doesn't mark it failed
+    service._scan_cmd = lambda video, out: [sys.executable, "-c", "import time; time.sleep(60)"]
+    job = service.scan(str(replays / "r6hud_stopped.mp4"))
+    assert service.stop_scans() == 1
+    assert wait_for(lambda: job["proc"].poll() is not None, 10)
+    assert wait_for(lambda: any("scan stopped" in line for line in service.status()["log"]), 5)
+    assert not (service.scans_dir / "r6hud_stopped_scan.failed").exists()
+    service.settings["auto_scan"] = True
+    service._game_running = lambda: True                  # Siege open: queued, not started
+    assert service.resume_scans() == 1 and service.waiting_scans == [str(replays / "r6hud_stopped.mp4")]
+    service.stop_scans()
+
+
+def test_processes_the_app_starts_end_with_it(tmp_path):
+    """A stand-in app process confines itself, starts a long-running child, then dies without
+    cleaning up: Windows must end the child with it."""
+    import subprocess
+    import sys
+    if sys.platform != "win32":
+        pytest.skip("Windows job objects")
+    pid_file = tmp_path / "child.pid"
+    code = ("import subprocess, sys, os;"
+            "from r6hud.app.confine import confine_children;"
+            "assert confine_children();"
+            "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']);"
+            f"open(r'{pid_file}', 'w').write(str(p.pid));"
+            "os._exit(0)")                                  # no cleanup at all
+    subprocess.run([sys.executable, "-c", code], cwd=str(svc.ROOT), timeout=60, check=True)
+    child = int(pid_file.read_text())
+
+    def alive(pid):
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True).stdout
+        return str(pid) in out
+    assert wait_for(lambda: not alive(child), 10), "the child outlived the app"

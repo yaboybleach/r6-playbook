@@ -32,6 +32,9 @@ def icon_image(state: str):
 
 
 def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None) -> None:
+    from .confine import confine_children
+    if not confine_children():          # from here on, nothing the app starts can outlive it
+        print("note: couldn't tie child processes to the app; scans are still stopped on Quit")
     service = service or svc.Service()
     srv = make_server(service, port)
     url = f"http://localhost:{port}/"
@@ -39,10 +42,13 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     if service.settings.get("watch"):
         service.start_recorder(now=False)
 
-    def first_sync():                   # scans made while the app was closed
+    def first_sync():                   # scans made while the app was closed, scans left unfinished
         n = service.sync_history()
         if n:
             service._log(f"added {n} scanned match{'es' if n != 1 else ''} to your matches")
+        k = service.resume_scans()
+        if k:
+            service._log(f"{k} recording{'s' if k != 1 else ''} still to scan: queued")
     threading.Thread(target=first_sync, name="r6hud-sync", daemon=True).start()
 
     quitting = threading.Event()
@@ -55,6 +61,9 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         quitting.set()
         print("quitting: finishing any recording first")
         service.stop_recorder(wait=120)
+        n = service.stop_scans()
+        if n:
+            print(f"stopped {n} scan{'s' if n != 1 else ''}; it runs again next time the app starts")
         if icon is not None:
             icon.stop()
         if win is not None:
