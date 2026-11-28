@@ -18,35 +18,38 @@ import re
 
 # an instruction or a decision (at the start of a clause)
 DIRECTIVE = re.compile(
-    r"(^|[,.!?]\s*|\b(?:ok(?:ay)?|alright|all right|yeah|so|and|actually|nevermind|never mind|also)\s*,?\s*)"
+    r"(^|[,.!?]\s*|\b(?:ok(?:ay)?|alright|all right|yeah|so|and|actually|nevermind|never mind|also|here|uh|um)\s*,?\s*|(?=\bjust\b))"
     r"(let'?s|lets|let us|we (?:wanna|want to|should|can|could|need to|gotta|have to|gonna|are gonna|'re gonna)|"
-    r"we're gonna|you guys|guys|everyone|you (?:should|can|could|need to|gotta|have to)|"
+    r"we're gonna|you guys|guys|everyone|you (?:should|can|could|need to|gotta|have to)|we should be|"
     r"i'?m (?:gonna|going to)|i'?ll|i (?:can|will|wanna|want to)|"
     r"go|do|just|don'?t|play|hold|rotate|get|use|save|keep|focus|wait|take|push|plant|flash|frag|smoke it)\b", re.I)
 NAME_THEN_YOU = re.compile(r"^\s*[A-Z][a-z]+,?\s+(you|go|do|don'?t|rotate|hold|take|use|keep|save|wait)\b")
 
 RULES: list[tuple[str, re.Pattern, bool]] = [
     # (kind, pattern, needs a directive)
-    ("pick / ban", re.compile(r"\b(get rid of|ban|banning|we'?ll ban|i'?ll (?:keep|play|go|pick|take) (?!it\b|that\b|him\b|them\b)\w+|"
+    ("pick / ban", re.compile(r"\b((?:get|getting) rid of|we need (?:an? )?(?:hard breach(?:er)?|breacher|roamer|anchor|"
+                              r"flex|entry|support|intel)|ban|banning|we'?ll ban|i'?ll (?:keep|play|go|pick|take) (?!it\b|that\b|him\b|them\b)\w+|"
                               r"get \w+ out of here|i'?ll (?:actually |just )?keep \w+|time to go \w+|go mirror|go mira|"
                               r"pick \w+)\b", re.I), False),
     ("tempo", re.compile(r"\b(slow (?:them|it|this) down|play (?:for )?time|buy time|by time|take (?:our|your) time|"
                          r"don'?t (?:push|peek|swing|rush)|let (?:him|them) (?:jump|come|push|walk) in|wait for (?:him|them|the)|"
-                         r"default|go now|send it|just rush|rush (?:it|them|in))\b", re.I), True),
-    ("rotate / retake", re.compile(r"\b(rotate (?:to|through|off|on|over|right|left|back)|retake|fall back|"
+                         r"default|go now|send it|just rush|rush (?:it|them|in)|just wait|wait,? wait)\b", re.I), True),
+    ("rotate / retake", re.compile(r"\b(rotate (?:to|through|off|on|over|right|left|back|the \w+)|just rotate|"
+                                   r"(?:i'?m gonna|let'?s|you can|you should) rotate|(?:you can|let'?s|just) go through \w+|retake|fall back|"
                                    r"let'?s (?:run|go) (?:down|up)stairs|(?:not|don'?t) contest)\b", re.I), True),
     ("plant / defuse", re.compile(r"\b(plant (?:it|now|the|for|in|on|default)|go plant|get (?:the )?(?:defuser|diffuser)|"
                                   r"(?:defuser|diffuser) (?:down|now)|tap (?:it|the defuser)|stop the (?:defuse|diffuse))\b", re.I), True),
     # before site / hit and setup: "I'm gonna take armory" is a role
     ("role", re.compile(r"\b(i'?m (?:gonna|going to) (?:take|roam|anchor|play|hold) \w+|i can (?:burrow|roam|anchor)|"
                         r"i'?ll (?:roam|anchor|take) \w+|go through \w+ side|you (?:roam|anchor))\b", re.I), True),
-    ("setup / hold", re.compile(r"\b((?:do|play) an? \w+ hold|hold (?:it|this|that|the same|\w+ (?:room|site)|window|"
+    ("setup / hold", re.compile(r"\b((?:do|play|try and|try an?) (?:an? )?\w+ hold\b|hold (?:it|this|that|the same|\w+ (?:room|site)|window|"
                                 r"[a-z]+ (?:a little|aggressive))|we hold|reinforce\w*|walls? (?:that|we)|anchor(?:ing)? (?:site|it))\b", re.I), True),
     # Whisper often writes "sight"; "take" counts only with a place ("a bunker take"), not "take it out"
     ("site / hit", re.compile(r"\b(hit (?:site|sight|the site|\w+ site)|(?:play|go) (?:main|backside|site|sight|the site|\w+ side)|"
                               r"(?:a|the|for an?) \w+ take\b|normal (?:site|sight)|same (?:site|sight)|"
                               r"(?:go|take) (?:top|bottom) floor)", re.I), True),
-    ("utility", re.compile(r"\b(frag (?:that|the|it)|flash (?:it|that|them)|smoke (?:it|that|the)|nade (?:it|that)|"
+    ("utility", re.compile(r"\b(save (?:your |those |the )?(?:drones?|utility|util|flash(?:es)?|frags?|smokes?|nades?|gadgets?)|"
+                           r"(?:small|hard|soft) breach(?! charge)|frag (?:that|the|it|him|them)|flash (?:it|that|them)|smoke (?:it|that|the)|nade (?:it|that)|"
                            r"(?:use|save|keep) (?:your|those|that|the) (?:utility|util|flash|frag|smoke|gadgets?|traps?|nades?|those)|"
                            r"traps? for)\b", re.I), True),
     ("utility", re.compile(r"\b(?:rotate|shotgun|murder) hole\b", re.I), False),     # a hole plan, said any way
