@@ -17,9 +17,9 @@ from pathlib import Path
 WRITE_S = 1.0
 # share of the whole scan each stage takes (roughly, from scan timings)
 STAGES = {"starting": (0.0, 0.02), "reading": (0.02, 0.80), "drones": (0.80, 0.82), "fights": (0.82, 0.92),
-          "motion": (0.92, 0.97), "analysis": (0.97, 1.0)}
+          "motion": (0.92, 0.94), "listening": (0.94, 0.99), "analysis": (0.99, 1.0)}
 LABELS = {"starting": "starting", "reading": "reading the HUD", "drones": "checking drone views",
-          "fights": "re-reading fights", "motion": "reading motion", "analysis": "scoring plays"}
+          "fights": "re-reading fights", "motion": "reading motion", "listening": "listening for callouts", "analysis": "scoring plays"}
 
 
 def _write(path: str, data: dict) -> None:

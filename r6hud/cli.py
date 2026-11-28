@@ -82,8 +82,12 @@ def cmd_scan(a):
     t0 = time.time()
     n = fill_motion(a.video, rows, layout)
     print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
+    callouts = None
+    if not a.no_listen:
+        prog.set("listening")
+        callouts = scan_listen(a.video, rows, a.map, a.out)
     prog.set("analysis")
-    analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video)
+    analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts)
     if a.progress:
         from .progress import clear
         clear(a.progress)                   # done: the app sees the scan's files instead
@@ -358,6 +362,36 @@ def cmd_live(a):
         open_page=not a.no_browser, keep_serving=not a.exit_at_end, use_ocr=ocr.AVAILABLE)
 
 
+def listen_parts(rows, map_name=None):
+    """[(start s, end s, map)] per match in a scan's rows, for r6hud.audio.listen."""
+    parts = []
+    for part in split_matches(rows):
+        copy = [dict(r) for r in part]
+        parts.append((part[0]["video_s"], part[-1]["video_s"] + 1, resolve_rows(copy, map_name)))
+    return parts
+
+
+def scan_listen(video, rows, map_name, out, model="small.en", device="auto"):
+    """The listening step of a scan: callouts from the recording's audio tracks, written to
+    <out>_callouts.csv. A failure here (no audio, Whisper missing) leaves the scan without
+    callouts rather than failing it."""
+    from .audio import listen
+    out = Path(out)
+    t0 = time.time()
+    try:
+        calls = listen(video, listen_parts(rows, map_name), model, device)
+    except Exception as e:                      # noqa: BLE001 - the HUD scan is still worth keeping
+        print(f"listening failed, no callouts this time: {type(e).__name__}: {e}")
+        return None
+    write_csv(out.with_name(out.name + "_callouts.csv"), calls)
+    by = {}
+    for c in calls:
+        by[c["source"]] = by.get(c["source"], 0) + 1
+    print(f"{len(calls)} callouts in {time.time() - t0:.0f} s ("
+          + (", ".join(f"{s} {n}" for s, n in sorted(by.items())) or "none") + ")")
+    return calls
+
+
 def cmd_listen(a):
     """Callouts from the recording's audio -> <prefix>_callouts.csv (see r6hud.audio)."""
     from .audio import listen
@@ -369,10 +403,7 @@ def cmd_listen(a):
     if not video:
         raise SystemExit("no video: pass --video (the scan's meta file doesn't name one)")
     rows = load_frames(Path(a.prefix + "_frames.csv"))
-    parts = []
-    for part in split_matches(rows):
-        copy = [dict(r) for r in part]
-        parts.append((part[0]["video_s"], part[-1]["video_s"] + 1, resolve_rows(copy, a.map)))
+    parts = listen_parts(rows, a.map)
     print("matches: " + ", ".join(f"{m or '?'} {s:.0f}-{e:.0f} s" for s, e, m in parts))
     out = prefix.with_name(prefix.name + "_callouts.csv")
     if a.reparse:          # re-read your stored calls with the current words; no transcribing
@@ -521,6 +552,8 @@ def main(argv=None):
     s.add_argument("--no-ocr", action="store_true", help="skip OCR (fast: roster + drone view only)")
     s.add_argument("--jobs", type=int, default=1,
                    help="read the video in this many parallel parts (e.g. 4; each loads its own reader)")
+    s.add_argument("--no-listen", action="store_true",
+                   help="skip the callouts from the audio tracks (r6hud listen can add them later)")
     s.add_argument("--progress", help="keep this JSON file up to date with the scan's progress (the app's Scans tab)")
     s.add_argument("--no-hud-model", action="store_true",
                    help="don't use the trained HUD detector for pop-ups and the kill feed (OCR pop-ups instead)")

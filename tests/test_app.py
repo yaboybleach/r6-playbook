@@ -343,7 +343,31 @@ def test_progress_files_add_up(tmp_path):
     b.done = 50; b._flush()
     o = progress.overall(path)
     assert o["stage"] == "reading the HUD" and o["percent"] == round(100 * (0.02 + 0.78 * 0.75))
+    p.set("listening")
+    assert progress.overall(path)["stage"] == "listening for callouts"
     p.set("analysis")
-    assert progress.overall(path)["percent"] == 97
+    assert progress.overall(path)["percent"] == 99
     progress.clear(path)
     assert progress.overall(path) is None and not list(tmp_path.glob("x_progress*"))
+
+
+def test_scan_listens_for_callouts(tmp_path, monkeypatch):
+    """The scan's listening step writes <out>_callouts.csv; a failure there keeps the scan going."""
+    from r6hud import audio, cli
+    rows = [{"video_s": 0.0}, {"video_s": 1.0}]
+    monkeypatch.setattr(cli, "listen_parts", lambda rows, m=None: [(0.0, 2.0, None)])
+    seen = {}
+
+    def fake_listen(video, parts, model, device):
+        seen["args"] = (video, parts)
+        return [{"video_s": 1.0, "source": "team", "kind": "call", "value": "Ash · Bar"}]
+    monkeypatch.setattr(audio, "listen", fake_listen)
+    calls = cli.scan_listen("v.mp4", rows, None, tmp_path / "x")
+    assert len(calls) == 1 and seen["args"] == ("v.mp4", [(0.0, 2.0, None)])
+    assert (tmp_path / "x_callouts.csv").exists()
+
+    def broken(*a, **k):
+        raise RuntimeError("no audio")
+    monkeypatch.setattr(audio, "listen", broken)
+    assert cli.scan_listen("v.mp4", rows, None, tmp_path / "y") is None
+    assert not (tmp_path / "y_callouts.csv").exists()
