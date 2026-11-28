@@ -32,6 +32,12 @@ create table if not exists fights (
     n integer,
     data text              -- the fight's row from <prefix>_fights.csv, as JSON
 );
+create table if not exists rounds (
+    match_id integer references matches(id) on delete cascade,
+    n integer,             -- the round number
+    data text              -- the round's row from <prefix>_rounds.csv (outcome from the match report,
+                           -- strategy calls made in it), as JSON
+);
 create table if not exists tip_log (
     run text,              -- when tips were worked out
     tip text,              -- tip id
@@ -99,6 +105,11 @@ def ingest(con: sqlite3.Connection, prefix: str) -> int:
         mid = cur.lastrowid
         con.executemany("insert into fights (match_id, n, data) values (?, ?, ?)",
                         [(mid, i, json.dumps(r)) for i, r in enumerate(rows)])
+        rf = Path(prefix + "_rounds.csv")
+        rounds_ = list(csv.DictReader(open(rf, encoding="utf-8"))) if rf.exists() and rf.stat().st_size else []
+        con.executemany("insert into rounds (match_id, n, data) values (?, ?, ?)",
+                        [(mid, int(r["round"]) if str(r.get("round", "")).isdigit() else i, json.dumps(r))
+                         for i, r in enumerate(rounds_)])
     return len(rows)
 
 
@@ -123,6 +134,18 @@ def fights(con: sqlite3.Connection) -> list[dict]:
             "order by m.played, m.prefix, f.n"):
         r = json.loads(data)
         r.update({"_match": prefix, "_video": video, "_map": map_name or "unknown", "_played": played})
+        out.append(r)
+    return out
+
+
+def rounds(con: sqlite3.Connection) -> list[dict]:
+    """Every stored round (for round-level tips), with its match's prefix, map and date added."""
+    out = []
+    for prefix, map_name, played, data in con.execute(
+            "select m.prefix, m.map, m.played, r.data from rounds r join matches m on m.id = r.match_id "
+            "order by m.played, m.prefix, r.n"):
+        r = json.loads(data)
+        r.update({"_match": prefix, "_map": map_name or "unknown", "_played": played})
         out.append(r)
     return out
 

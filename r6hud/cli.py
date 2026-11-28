@@ -30,10 +30,11 @@ from .roster_icons import read_team, templates as operator_templates
 from .source import VideoSource
 
 
-def write_csv(path: Path, rows: list[dict]):
+def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None):
+    """rows as CSV; fields: the header even when there are no rows."""
     with open(path, "w", newline="", encoding="utf-8") as f:
-        if rows:
-            keys = list(dict.fromkeys(k for r in rows for k in r))
+        if rows or fields:
+            keys = fields or list(dict.fromkeys(k for r in rows for k in r))
             w = csv.DictWriter(f, fieldnames=keys)
             w.writeheader()
             w.writerows(rows)
@@ -192,6 +193,39 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
     return res
 
 
+def load_plans(out: Path, rows: list[dict]) -> list[dict]:
+    """The strategy calls in the recording's mic phrases (<recording>_phrases.csv; a split
+    recording's parts share it), placed in this match's rounds (r6hud.strategy.round_plans)."""
+    import csv as _csv
+    import re as _re
+    from .strategy import round_plans
+    base = _re.sub(r"_m\d+$", "", out.name)
+    for name in dict.fromkeys((out.name, base)):
+        f = out.with_name(name + "_phrases.csv")
+        if f.exists():
+            with open(f, encoding="utf-8") as fh:
+                return round_plans(list(_csv.DictReader(fh)), rows)
+    return []
+
+
+def round_outcomes(totals: list[dict], intel: dict | None, plans: list[dict]) -> None:
+    """Each round's row gets what the match report says happened (won, how, the plant, first
+    blood, your kills and death) and the strategy calls made in it (kinds, in order)."""
+    rep = {str(x["round"]): x for x in (intel or {}).get("rounds") or []}
+    for t in totals:
+        x = rep.get(str(t["round"]))
+        kinds = list(dict.fromkeys(p["kind"] for p in plans if str(p["round"]) == str(t["round"])))
+        fb = (x or {}).get("first_blood") or {}
+        t.update({"won": "" if x is None or x.get("won") is None else int(bool(x["won"])),
+                  "win_condition": (x or {}).get("win_condition") or "",
+                  "planted": "" if x is None else int(bool(x.get("plant"))),
+                  "plant_clock": ((x or {}).get("plant") or {}).get("clock") or "",
+                  "first_blood": fb.get("by_team") or "",
+                  "my_kills": "" if x is None else x["me"]["kills"],
+                  "my_died": "" if x is None else int(bool(x["me"]["died"])),
+                  "plans": "|".join(kinds)})
+
+
 def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None, callouts=None, replay=None,
                  callouts_on=True):
     """Everything after reading frames (r6hud.pipeline), then the CSVs and the report. replay:
@@ -207,16 +241,23 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), items)
+    plans = load_plans(out, rows) if callouts_on else []
+    write_csv(out.with_name(out.name + "_plans.csv"), plans,
+              fields=["round", "phase", "clock_s", "video_s", "kind", "who", "match", "text"])
+    round_outcomes(totals, (replay or {}).get("intel"), plans)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     meta_path = out.with_name(out.name + "_meta.json")
     meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
     if video:
-        meta["video"] = str(video)
+        meta["video"] = str(Path(video).resolve())
     meta["map"] = map_name
     meta["rounds"] = len(totals)
     meta["total"] = sum(t["total"] for t in totals if t["total"] is not None)
     if replay:
         meta["replay"], meta["replay_fixes"] = replay.get("key"), m["replay_fixes"]
+    else:                       # a new scan: an earlier scan's corrections no longer apply
+        meta.pop("replay", None)
+        meta.pop("replay_fixes", None)
     meta["callouts_scored"] = bool(callouts_on)   # False: the app's callouts setting is off
     from .report import REPORT_V
     meta["report_v"] = REPORT_V
@@ -225,7 +266,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
                           items=items, totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
                           lineups=lineups, plays=plays, enemies=m.get("enemies"),
-                          intel=(replay or {}).get("intel"))
+                          intel=(replay or {}).get("intel"), plans=plans)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")
@@ -368,6 +409,17 @@ def cmd_analyze(a):
         sys.exit(f"{a.replay}: no round intel in it (r6hud/bin/r6-dissect.exe not built?)")
     analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,
                     replay=replay, split=not a.no_split, callouts_on=not a.no_callouts)
+
+
+def cmd_library(a):
+    import re as _re
+    from .library import LibraryError, build
+    ids = [(_re.search(r"(?:v=|youtu\.be/|shorts/)([\w-]{11})", v) or _re.match(r"([\w-]{11})$", v)).group(1)
+           for v in a.video]
+    try:
+        build(a.channel, ids, limit=a.limit)
+    except LibraryError as e:
+        sys.exit(str(e))
 
 
 def cmd_live(a):
@@ -625,6 +677,12 @@ def main(argv=None):
     z.add_argument("--reread-icons", action="store_true",
                    help="with --video: read gadget and operator icons again (after the templates changed)")
     z.set_defaults(func=cmd_analyze)
+
+    lb = sub.add_parser("library", help="a play library from creators' YouTube videos (official API; titles and chapters only)")
+    lb.add_argument("--channel", action="append", default=[], help="a channel handle, e.g. @Poxonlox (repeatable)")
+    lb.add_argument("--video", action="append", default=[], help="a video id or link (repeatable)")
+    lb.add_argument("--limit", type=int, help="at most this many uploads per channel")
+    lb.set_defaults(func=cmd_library)
 
     im = sub.add_parser("import-operators",
                         help="update operator loadouts (and starter icons) from Ubisoft's operator pages")

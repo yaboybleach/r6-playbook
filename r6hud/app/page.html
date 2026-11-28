@@ -155,6 +155,9 @@ video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;display:bl
 .pl .mk,.pl-legend .mk{width:12px;height:12px;vertical-align:-1px;margin-right:6px}
 .src{font-size:10px;font-weight:700;letter-spacing:.8px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
 .src.s{background:rgba(90,169,255,.14);color:var(--def)}.src.r{background:rgba(255,181,71,.14);color:var(--acc)}
+.planchip{display:inline-block;margin-top:6px;font-size:11.5px;padding:1px 7px;border-radius:99px;background:rgba(255,181,71,.12);color:var(--acc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pl-round .rplan{font-size:13px;margin:6px 0 2px;color:var(--ink)}.pl-round .rplan b{color:var(--acc);font-weight:600}
+.pl.plan .w{color:var(--acc)}
 .pl-legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;margin:0 0 10px}
 .intel{display:grid;gap:10px}
 .iround{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
@@ -391,7 +394,7 @@ async function home(){let h;try{h=await (await fetch("/api/home",{cache:"no-stor
  shot.onclick=()=>{if(b&&m.video)openMatch(m.id,b.t)};
  const top=Math.max(1,...h.rounds.map(r=>Math.abs(r.total||0)));
  $("h-rounds").innerHTML=h.rounds.map(r=>`<div class="rnd${r.best?" best":""}" data-r="${E(r.round)}"><div class="top">Round ${E(r.round)}${SIDE(r.side)}</div>
-  <div class="v num ${r.total>0?"":r.total<0?"neg":"zero"}">${m.limited?WL(r.won):sgn(r.total)+" "+WL(r.won)}</div><div class="f">${m.limited?E(r.operator||""):`${r.fights??0} fight${r.fights==1?"":"s"}`}${!m.limited&&r.operator?" · "+E(r.operator):""}${r.best?" · "+E(r.side||""):""}</div>
+  <div class="v num ${r.total>0?"":r.total<0?"neg":"zero"}">${m.limited?WL(r.won):sgn(r.total)+" "+WL(r.won)}</div><div class="f">${m.limited?E(r.operator||""):`${r.fights??0} fight${r.fights==1?"":"s"}`}${!m.limited&&r.operator?" · "+E(r.operator):""}${r.best?" · "+E(r.side||""):""}</div>${PLANCHIP(r)}
   <div class="meter${r.total<0?" n":""}" style="width:${Math.round(Math.abs(r.total||0)/top*100)}%"></div></div>`).join("");
  document.querySelectorAll("#h-rounds .rnd").forEach(x=>x.onclick=()=>openMatch(m.id,null,m.limited?null:x.dataset.r));
  const good=h.moments.filter(x=>x.score>0),bad=h.moments.filter(x=>x.score<0);
@@ -508,7 +511,7 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
  const v=$("d-video");if(d.video){v.classList.remove("hidden");if(!v.src.endsWith("/video/"+id))v.src="/video/"+id;$("d-novideo").textContent=""}
  else{v.removeAttribute("src");v.load();v.classList.add("hidden");$("d-novideo").textContent="The recording isn't on this PC any more."}
  $("d-report").disabled=!d.report;$("d-report").onclick=()=>{$("d-iframe").src="/report/"+id;$("d-report-card").classList.remove("hidden");$("d-report-card").scrollIntoView({behavior:"smooth"})};
- $("d-rounds").innerHTML=d.rounds.map(r=>{const x=useRep?rep[String(r.round)]:null;return `<div class="rnd" data-r="${E(r.round)}"><div class="top">R${E(r.round)}${x?WL(x.won):SIDE(r.side)}</div><div class="v num">${P(r.total)}</div>${x&&x.my_operator?`<div class="op">${E(x.my_operator)}</div>`:""}</div>`}).join("")||'<div class="sub">no rounds</div>';
+ $("d-rounds").innerHTML=d.rounds.map(r=>{const x=useRep?rep[String(r.round)]:null;return `<div class="rnd" data-r="${E(r.round)}"><div class="top">R${E(r.round)}${x?WL(x.won):SIDE(r.side)}</div><div class="v num">${P(r.total)}</div>${x&&x.my_operator?`<div class="op">${E(x.my_operator)}</div>`:""}${PLANCHIP(r)}</div>`}).join("")||'<div class="sub">no rounds</div>';
  document.querySelectorAll("#d-rounds .rnd").forEach(x=>x.onclick=()=>filterRound(x.classList.contains("on")?null:x.dataset.r));
  renderIntel(d);filterRound(round);if(report&&d.report)$("d-report").click();else if(t!=null&&d.video)seek(+t);else window.scrollTo({top:0})}
 // the replay's round intel (r6hud.dissect): kill feed, plant/defuse, how the round was won,
@@ -519,7 +522,8 @@ function evText(e){if(e.type=="plant")return `${WHO(e.by,e.by_team)} planted the
  return `${WHO(e.by,e.by_team)} ${e.type=="down"?"downed":"killed"} ${WHO(e.target,e.target_team)}${e.headshot?' <span class="sub">headshot</span>':""}`}
 const MK_REPLAY='<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>';
 const MK_REPORT='<svg class="mk" viewBox="0 0 12 12" aria-label="from the match report"><path d="M8.4 1.5l2.1 2.1-6.3 6.3-2.8.7.7-2.8z" fill="none" stroke="#ffb547" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.2 2.7l2.1 2.1" stroke="#ffb547" stroke-width="1.3"/></svg>';
-const PL_ICON={play:"●",item:"◆",call:"”",said:"”",kill:"✕",down:"↓",death:"✝",plant:"◉",defuse:"✓"};
+const PLANCHIP=r=>(r.plans||[]).length?`<div class="planchip" title="${E(r.plans.join(", "))}">⚑ ${E(r.plans[0])}${r.plans.length>1?` +${r.plans.length-1}`:""}</div>`:"";
+const PL_ICON={plan:"⚑",play:"●",item:"◆",call:"”",said:"”",kill:"✕",down:"↓",death:"✝",plant:"◉",defuse:"✓"};
 function plRow(x,d){const jump=x.t!=null&&d.video&&!d.limited;const at=jump?` data-t="${x.t}"`:"";
  if(x.src=="replay"){const e=x.ev;return `<div class="pl${e.by_me||e.on_me?" me":""}"${at}><span class="ck">${MK_REPORT}${E(x.clock)}</span><span class="ic">${PL_ICON[x.kind]||"·"}</span>
   <span>${evText(e)}${x.t==null&&!d.limited?' <span class="sub">(not placed on the video)</span>':""}</span><span></span></div>`}
@@ -533,6 +537,7 @@ function renderPlaylist(d){const L=d.playlist||[];const anyRep=L.some(r=>r.rows.
   const chk=c?(c.ok?'<div class="chk ok">✓ matches the report</div>':`<div class="chk bad">${E(c.note)}</div>`):(r.recorded||d.limited?"":'<div class="chk sub">not in the recording</div>');
   return `<div class="pl-round" data-r="${E(r.round)}"><div class="hd"><h3>Round ${E(r.round)}</h3>${WL(r.won)}${SIDE(r.side)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span>
    <span class="grow"></span>${me?`<span class="sub">You ${me.kills} kill${me.kills==1?"":"s"}, ${me.died?"died":"survived"}</span>`:""}${r.total!=null?P(r.total):""}</div>${chk}
+   ${(r.plans||[]).length?`<div class="rplan">⚑ Round plan: ${r.plans.map(p=>`<b>${E(p.kind)}</b> ${[p.clock,p.who=="self"?"you":p.who=="teammate"?"to a teammate":""].filter(Boolean).length?`<span class="sub">(${E([p.clock,p.who=="self"?"you":p.who=="teammate"?"to a teammate":""].filter(Boolean).join(", "))})</span>`:""}`).join(" · ")}</div>`:""}
    ${r.rows.map(x=>plRow(x,d)).join("")||'<div class="sub">nothing read</div>'}</div>`}).join("")||'<div class="sub">no plays</div>';
  document.querySelectorAll("#d-playlist .pl[data-t]").forEach(x=>x.onclick=()=>seek(parseFloat(x.dataset.t)))}
 function renderIntel(d){renderPlaylist(d);

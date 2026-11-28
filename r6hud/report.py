@@ -47,7 +47,7 @@ if(el)window.parent.postMessage({r6hudSeek:parseFloat(el.dataset.t)},location.or
 
 # Line markers in the play list: what the recording showed (a small red CCTV camera) and what the game's
 # match report recorded (a pen). The app's page uses the same two.
-REPORT_V = 4            # bump when the report's layout changes: the app re-builds older reports
+REPORT_V = 5            # bump when the report's layout changes: the app re-builds older reports
 MARK_REPLAY = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>')
 # the red pin used before the camera (kept to switch back): MARK_REPLAY = MARK_PIN
 MARK_PIN = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><path d="M7 .8C4.3.8 2.4 2.8 2.4 5.3c0 3.1 4.6 7.9 4.6 7.9s4.6-4.8 4.6-7.9C11.6 2.8 9.7.8 7 .8Z" fill="#ff3b30"/><circle cx="7" cy="5.3" r="1.9" fill="#fff"/><circle cx="7" cy="5.3" r=".8" fill="#ff3b30"/></svg>')
@@ -259,7 +259,8 @@ def _timeline(rnd, rows, events, fights) -> str:
     return "".join(s)
 
 
-CSS = """.mk{width:12px;height:12px;vertical-align:-1px;margin-right:6px;flex:none}
+CSS = """.plan{font-size:13px;margin:-4px 0 8px}.plan b{color:#d98e1a}.planrow td{color:#d98e1a}
+.mk{width:12px;height:12px;vertical-align:-1px;margin-right:6px;flex:none}
 .marks{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin:-4px 0 12px}.marks .ok{color:#3ddc97}
 tr.rep td{color:var(--mut)}tr.rep.me td{font-weight:600;color:inherit}.us{color:#3ddc97}.them{color:#ff6b5b}
 .conf{font-size:12.5px;color:#3ddc97;margin-top:4px}
@@ -322,7 +323,7 @@ def _team_txt(team) -> str:
 
 
 def build_report(fights, items, totals, rows, events, map_name=None, video=None, loadouts=None,
-                 lineups=None, plays=None, enemies=None, intel=None) -> str:
+                 lineups=None, plays=None, enemies=None, intel=None, plans=None) -> str:
     """intel: the match report's round intel (r6hud.dissect): its events go into the play list."""
     action_start = {}
     for r in rows:
@@ -409,9 +410,15 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
                      f'{_e(_names_txt(foes))}</div>')
         h.append(_timeline(rnd, rows, events, fights))
         h.append('<table><tr><th>Clock</th><th>What</th><th class="num">Points</th></tr>')
+        mine_plans = [p for p in (plans or []) if str(p.get("round")) == str(rnd)]
+        if mine_plans:
+            h.append('<div class="plan">⚑ Round plan: ' + " · ".join(
+                f'<b>{_e(p["kind"])}</b> <span class="dim">({_e(_clock(p.get("clock_s"), p.get("phase") == "prep"))})</span>'
+                for p in mine_plans) + "</div>")
         rep = reported.get(str(rnd), {"events": []})
         mine = [x for x in entries if x["round"] == rnd]
         lines = [("scan", x["t"], x) for x in mine]
+        lines += [("plan", float(p["video_s"]), p) for p in mine_plans]
         for ev in rep["events"]:          # yours inside a fight fold into it; the rest are lines
             t = ev.get("video_s")
             own = (ev["type"] in ("kill", "down") and ev["by_me"]) or (ev["type"] in ("kill", "death") and ev["on_me"])
@@ -424,6 +431,10 @@ def build_report(fights, items, totals, rows, events, map_name=None, video=None,
         lines.sort(key=lambda z: z[1])
         mark = MARK_REPLAY if reported else ""
         for kind, _, e in lines:
+            if kind == "plan":           # quoted first, so the app's callouts setting can hide the words
+                h.append(f'<tr class="planrow"{_t(e["video_s"])}><td>{mark}{_clock(e.get("clock_s"), e.get("phase") == "prep")}</td>'
+                         f'<td>⚑ &quot;{_e(e.get("text") or "")}&quot; plan: {_e(e["kind"])}</td><td class="num"></td></tr>')
+                continue
             if kind == "report":
                 me = " me" if e["by_me"] or e["on_me"] else ""
                 h.append(f'<tr class="rep{me}"{_t(e.get("video_s"))}><td>{MARK_REPORT}{_e(e.get("clock") or "")}</td>'

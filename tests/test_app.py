@@ -641,3 +641,45 @@ def test_scans_skip_listening_when_callouts_are_off(service, monkeypatch):
     assert seen[0][-1] == "--no-listen" and "--no-listen" not in seen[1]
     for j in service.scans:
         j["proc"].wait()
+
+
+def test_round_outcomes_and_plans_reach_the_round_history(tmp_path):
+    import csv as _csv
+    from r6hud import history
+    from r6hud.cli import round_outcomes, write_csv
+    totals = [{"round": 1, "side": "defense", "total": 3}, {"round": 2, "side": "defense", "total": -1}]
+    intel = {"rounds": [{"round": 1, "won": True, "win_condition": "eliminated the other team", "plant": None,
+                         "first_blood": {"by_team": "us"}, "me": {"kills": 2, "died": False}}]}
+    plans = [{"round": 1, "kind": "setup / hold"}, {"round": 1, "kind": "setup / hold"}, {"round": 1, "kind": "rotate / retake"}]
+    round_outcomes(totals, intel, plans)
+    assert totals[0]["won"] == 1 and totals[0]["first_blood"] == "us" and totals[0]["plans"] == "setup / hold|rotate / retake"
+    assert totals[1]["won"] == "" and totals[1]["plans"] == ""           # no report for round 2
+    pre = tmp_path / "m"
+    write_csv(Path(str(pre) + "_rounds.csv"), totals)
+    write_csv(Path(str(pre) + "_fights.csv"), [{"round": 1, "outcome": "won"}])
+    con = history.connect(tmp_path / "h.db")
+    history.ingest(con, str(pre))
+    got = history.rounds(con)
+    assert [(r["round"], r["won"], r["plans"]) for r in got] == [("1", "1", "setup / hold|rotate / retake"), ("2", "", "")]
+
+
+def test_plan_rows_follow_the_callouts_setting(tmp_path):
+    import csv as _csv
+    pre = tmp_path / "m"
+    with open(str(pre) + "_plans.csv", "w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, ["round", "phase", "clock_s", "video_s", "kind", "who", "match", "text"])
+        w.writeheader()
+        w.writerow({"round": 2, "phase": "action", "clock_s": 80, "video_s": 300, "kind": "rotate / retake",
+                    "who": "team", "match": "rotate", "text": "uh yeah you guys rotate to kitchen"})
+    with open(str(pre) + "_events.csv", "w", newline="", encoding="utf-8") as f:
+        w = _csv.DictWriter(f, ["video_s", "clock_s", "round", "phase", "event", "detail", "source", "value"])
+        w.writeheader()
+        w.writerow({"video_s": 300, "clock_s": 80, "round": 2, "phase": "action", "event": "callout",
+                    "detail": "mic: uh yeah you guys rotate to kitchen", "source": "mic", "value": "rotate"})
+    rows = {m: svc._playlist(str(pre), [], [], m)[0] for m in ("full", "minimal", "hidden")}
+    texts = {m: [x["what"] for x in r["rows"]] for m, r in rows.items()}
+    assert texts["full"] == ["You called “uh yeah you guys rotate to kitchen” · plan: rotate / retake"]   # no duplicate "You said"
+    assert texts["minimal"] == ["Plan: rotate / retake · “rotate” (to the team)"]
+    assert texts["hidden"] == ["Plan call: rotate / retake"]
+    assert rows["full"]["plans"] == [{"kind": "rotate / retake", "who": "team", "clock": "1:20"}]
+    assert svc._playlist(str(pre), [], [], "off") == [] or not any(x["kind"] == "plan" for r in svc._playlist(str(pre), [], [], "off") for x in r["rows"])

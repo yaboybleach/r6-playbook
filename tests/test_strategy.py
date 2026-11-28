@@ -41,3 +41,18 @@ def test_plans_in_your_own_words(text, kind, who):
 @pytest.mark.parametrize("text", NOT_PLANS)
 def test_talk_and_enemy_info_are_not_plans(text):
     assert parse_strategy(text) is None
+
+
+def test_round_plans_are_placed_in_their_round_and_deduped():
+    from r6hud.strategy import round_plans
+    rows = [{"video_s": v, "round": r, "phase": ph, "clock_s": c} for v, r, ph, c in
+            [(100, 1, "prep", 30), (110, 1, "prep", 20), (150, 1, "action", 160), (400, 2, "action", 120),
+             (410, 2, "action", 110)]]
+    phrases = [{"video_s": 105, "text": "Let's do a garage hold."},
+               {"video_s": 108, "text": "Guys let's do a garage hold."},          # the same call again
+               {"video_s": 152, "text": "Ash in bar."},                          # info, not a plan
+               {"video_s": 402, "text": "You guys rotate to kitchen."},
+               {"video_s": 900, "text": "Let's do a garage hold."}]              # after the match's rows
+    got = round_plans(phrases, rows)
+    assert [(p["round"], p["phase"], p["kind"]) for p in got] == [(1, "prep", "setup / hold"), (2, "action", "rotate / retake")]
+    assert got[0]["clock_s"] == 30 and got[1]["who"] == "team"

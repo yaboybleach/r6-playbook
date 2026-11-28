@@ -1,0 +1,1729 @@
+{
+ "source": "docs/strategy_research.md (research notes, 2026-11-28; ranked pool Y11S3)",
+ "sites": {
+  "bank": [
+   {
+    "site": "CEO Office / Executive Lounge",
+    "floor": "2F",
+    "names": [
+     "ceo",
+     "ceo office",
+     "exec",
+     "executive",
+     "executive lounge",
+     "exec lounge",
+     "ceo exec",
+     "top floor",
+     "2f"
+    ],
+    "rooms": [
+     "ceo",
+     "executive lounge",
+     "janitor",
+     "stock",
+     "terrace",
+     "square",
+     "skylight",
+     "banana",
+     "meeting hallway"
+    ]
+   },
+   {
+    "site": "Open Area / Staff Room",
+    "floor": "1F",
+    "names": [
+     "open area",
+     "open",
+     "staff",
+     "staff room",
+     "open staff"
+    ],
+    "rooms": [
+     "open area",
+     "staff room",
+     "admin",
+     "archives",
+     "square",
+     "main stairs",
+     "lobby"
+    ]
+   },
+   {
+    "site": "Tellers' Office / Archives",
+    "floor": "1F",
+    "names": [
+     "tellers",
+     "tellers office",
+     "archives",
+     "tellers archives"
+    ],
+    "rooms": [
+     "tellers",
+     "archives",
+     "lobby",
+     "admin",
+     "banana"
+    ]
+   },
+   {
+    "site": "CCTV Room / Lockers",
+    "floor": "B",
+    "names": [
+     "lockers",
+     "cctv",
+     "lockers cctv",
+     "basement",
+     "base",
+     "b site",
+     "downstairs"
+    ],
+    "rooms": [
+     "lockers",
+     "cctv",
+     "red hallway",
+     "server",
+     "vault",
+     "vault lobby",
+     "blue stairs",
+     "admin",
+     "tunnel",
+     "garage"
+    ]
+   }
+  ],
+  "border": [
+   {
+    "site": "Armory Lockers / Archives",
+    "floor": "2F",
+    "names": [
+     "armory",
+     "armory lockers",
+     "archives",
+     "armory archives",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "armory lockers",
+     "archives",
+     "east balcony",
+     "west balcony",
+     "fountain",
+     "office",
+     "cctv",
+     "break room",
+     "east stairs"
+    ]
+   },
+   {
+    "site": "Workshop / Ventilation Room",
+    "floor": "1F",
+    "names": [
+     "workshop",
+     "vents",
+     "ventilation",
+     "vent room",
+     "workshop vents"
+    ],
+    "rooms": [
+     "workshop",
+     "ventilation room",
+     "main lobby",
+     "east stairs"
+    ]
+   },
+   {
+    "site": "Customs Inspection / Supply Room",
+    "floor": "1F",
+    "names": [
+     "customs",
+     "customs inspection",
+     "supply",
+     "supply room",
+     "customs supply"
+    ],
+    "rooms": [
+     "customs inspection",
+     "supply room",
+     "customs desk",
+     "passport check",
+     "security room"
+    ]
+   },
+   {
+    "site": "Bathroom / Tellers",
+    "floor": "1F",
+    "names": [
+     "tellers",
+     "bathroom",
+     "bathroom tellers"
+    ],
+    "rooms": [
+     "tellers",
+     "bathroom",
+     "fountain",
+     "waiting room",
+     "main lobby"
+    ]
+   }
+  ],
+  "calypso casino": [
+   {
+    "site": "Cigar Room / Pool",
+    "floor": "2F",
+    "names": [
+     "cigar",
+     "cigar room",
+     "pool",
+     "cigar pool",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "cigar room",
+     "pool",
+     "pool hallway",
+     "barista",
+     "high roller",
+     "upper balcony",
+     "vip balcony",
+     "south mezzanine"
+    ]
+   },
+   {
+    "site": "Blackjack / Poker",
+    "floor": "1F",
+    "names": [
+     "blackjack",
+     "poker",
+     "blackjack poker"
+    ],
+    "rooms": [
+     "blackjack",
+     "poker",
+     "humidor",
+     "roulette",
+     "side hall",
+     "main entrance"
+    ]
+   },
+   {
+    "site": "Bar / Betting",
+    "floor": "1F",
+    "names": [
+     "bar",
+     "betting",
+     "betting lounge",
+     "bar betting"
+    ],
+    "rooms": [
+     "bar",
+     "betting lounge",
+     "janitor",
+     "roulette",
+     "main entrance",
+     "upper balcony"
+    ]
+   },
+   {
+    "site": "CCTV / Vault Checkpoint",
+    "floor": "B",
+    "names": [
+     "cctv",
+     "vault",
+     "vault checkpoint",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "cctv",
+     "vault checkpoint",
+     "vault",
+     "surveillance",
+     "lockers",
+     "cash counting"
+    ]
+   }
+  ],
+  "chalet": [
+   {
+    "site": "Master Bedroom / Office",
+    "floor": "2F",
+    "names": [
+     "master",
+     "master bedroom",
+     "office",
+     "master office",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "master bedroom",
+     "master bathroom",
+     "office",
+     "library",
+     "solarium",
+     "catwalk",
+     "library stairs"
+    ]
+   },
+   {
+    "site": "Bar / Gaming Room",
+    "floor": "1F",
+    "names": [
+     "bar",
+     "gaming",
+     "gaming room",
+     "games",
+     "bar gaming",
+     "bar games"
+    ],
+    "rooms": [
+     "bar",
+     "gaming room",
+     "fireplace",
+     "mezzanine",
+     "closet",
+     "trophy room",
+     "fireplace stairs"
+    ]
+   },
+   {
+    "site": "Kitchen / Dining Room",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "dining",
+     "kitchen dining"
+    ],
+    "rooms": [
+     "kitchen",
+     "dining",
+     "office",
+     "lobby",
+     "piano room",
+     "fireplace"
+    ]
+   },
+   {
+    "site": "Wine Cellar / Snowmobile Garage",
+    "floor": "B",
+    "names": [
+     "wine",
+     "wine cellar",
+     "snowmobile",
+     "snowmo",
+     "garage",
+     "wine snowmobile",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "wine cellar",
+     "wine stock",
+     "snowmobile garage",
+     "main garage",
+     "blue"
+    ]
+   }
+  ],
+  "clubhouse": [
+   {
+    "site": "Bedroom / Gym",
+    "floor": "2F",
+    "names": [
+     "gym",
+     "bedroom",
+     "gym bedroom"
+    ],
+    "rooms": [
+     "gym",
+     "bedroom",
+     "logistic office"
+    ]
+   },
+   {
+    "site": "Cash Room / CCTV Room",
+    "floor": "2F",
+    "names": [
+     "cctv",
+     "cash",
+     "cash room",
+     "cctv cash"
+    ],
+    "rooms": [
+     "cctv",
+     "cash",
+     "garage",
+     "rafters",
+     "logistic office",
+     "construction site"
+    ]
+   },
+   {
+    "site": "Bar / Stage",
+    "floor": "1F",
+    "names": [
+     "bar",
+     "stage",
+     "bar stage"
+    ],
+    "rooms": [
+     "bar",
+     "stage",
+     "kitchen",
+     "strip club"
+    ]
+   },
+   {
+    "site": "Church / Arsenal Room",
+    "floor": "B",
+    "names": [
+     "church",
+     "arsenal",
+     "church arsenal",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "church",
+     "arsenal",
+     "blue",
+     "dirt",
+     "kitchen",
+     "tunnel"
+    ]
+   }
+  ],
+  "coastline": [
+   {
+    "site": "Hookah Lounge / Billiards Room",
+    "floor": "2F",
+    "names": [
+     "hookah",
+     "billiards",
+     "pool",
+     "hookah billiards",
+     "hookah lounge"
+    ],
+    "rooms": [
+     "hookah lounge",
+     "billiards room",
+     "vip lounge",
+     "aquarium",
+     "hallway"
+    ]
+   },
+   {
+    "site": "Penthouse / Theater",
+    "floor": "2F",
+    "names": [
+     "penthouse",
+     "theater",
+     "theatre",
+     "penthouse theater"
+    ],
+    "rooms": [
+     "penthouse",
+     "theater",
+     "vip lounge",
+     "hallway"
+    ]
+   },
+   {
+    "site": "Kitchen / Service Entrance",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "service",
+     "service entrance",
+     "kitchen service"
+    ],
+    "rooms": [
+     "kitchen",
+     "service entrance"
+    ]
+   },
+   {
+    "site": "Blue Bar / Sunrise Bar",
+    "floor": "1F",
+    "names": [
+     "blue bar",
+     "blue",
+     "sunrise",
+     "sunrise bar",
+     "blue sunrise"
+    ],
+    "rooms": [
+     "blue bar",
+     "sunrise bar",
+     "main lobby"
+    ]
+   }
+  ],
+  "consulate": [
+   {
+    "site": "Meeting Room / Consul Office",
+    "floor": "2F",
+    "names": [
+     "meeting",
+     "meeting room",
+     "consul",
+     "consul office",
+     "ceo",
+     "office",
+     "meeting consul",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "meeting room",
+     "consul office",
+     "admin",
+     "copy",
+     "long hall",
+     "long desk",
+     "vending",
+     "break room",
+     "meeting balcony",
+     "connector",
+     "top spiral"
+    ]
+   },
+   {
+    "site": "Piano Room / Exposition Room",
+    "floor": "1F",
+    "names": [
+     "piano",
+     "expo",
+     "exposition",
+     "piano expo"
+    ],
+    "rooms": [
+     "piano room",
+     "exposition room",
+     "lounge",
+     "lobby",
+     "visa office"
+    ]
+   },
+   {
+    "site": "Tellers / Servers",
+    "floor": "1F/B",
+    "names": [
+     "tellers",
+     "servers",
+     "archives",
+     "tellers servers",
+     "tellers archives"
+    ],
+    "rooms": [
+     "tellers",
+     "servers",
+     "archives",
+     "visa office"
+    ]
+   },
+   {
+    "site": "Cafeteria / Garage",
+    "floor": "B",
+    "names": [
+     "garage",
+     "cafe",
+     "cafeteria",
+     "garage cafe",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "garage",
+     "cafeteria"
+    ]
+   }
+  ],
+  "fortress": [
+   {
+    "site": "Commander's Office / Bathroom",
+    "floor": "2F",
+    "names": [
+     "commander",
+     "commanders",
+     "commander's office",
+     "bathroom",
+     "bedroom",
+     "commander bedroom"
+    ],
+    "rooms": [
+     "commander's office",
+     "bathroom",
+     "bedroom",
+     "tower hallway",
+     "central stairs"
+    ]
+   },
+   {
+    "site": "Dormitory / Games Room",
+    "floor": "2F",
+    "names": [
+     "dorms",
+     "dormitory",
+     "games",
+     "games room",
+     "briefing",
+     "dorms games"
+    ],
+    "rooms": [
+     "dormitory",
+     "games room",
+     "briefing room",
+     "old tower",
+     "tower renovation"
+    ]
+   },
+   {
+    "site": "Hammam / Sitting Room",
+    "floor": "1F",
+    "names": [
+     "hammam",
+     "sitting",
+     "sitting room",
+     "hammam sitting"
+    ],
+    "rooms": [
+     "hammam",
+     "sitting room",
+     "courtyard"
+    ]
+   },
+   {
+    "site": "Waiting Room / Cafeteria",
+    "floor": "1F",
+    "names": [
+     "cafe",
+     "cafeteria",
+     "waiting",
+     "waiting room",
+     "kitchen",
+     "kitchen cafe"
+    ],
+    "rooms": [
+     "cafeteria",
+     "waiting room",
+     "kitchen",
+     "main hallway",
+     "museum"
+    ]
+   }
+  ],
+  "kafe dostoyevsky": [
+   {
+    "site": "Bar / Cocktail Lounge",
+    "floor": "3F",
+    "names": [
+     "cocktail",
+     "cocktail lounge",
+     "bar",
+     "cocktail bar",
+     "top",
+     "3f"
+    ],
+    "rooms": [
+     "cocktail lounge",
+     "bar",
+     "cigar",
+     "white corridor"
+    ]
+   },
+   {
+    "site": "Fireplace Hall / Mining Room",
+    "floor": "2F",
+    "names": [
+     "mining",
+     "mining room",
+     "fireplace",
+     "fireplace mining",
+     "train",
+     "train museum"
+    ],
+    "rooms": [
+     "mining room",
+     "fireplace hall",
+     "train museum",
+     "pillar room"
+    ]
+   },
+   {
+    "site": "Reading Room / Fireplace Hall",
+    "floor": "2F",
+    "names": [
+     "reading",
+     "reading room",
+     "fireplace",
+     "reading fireplace"
+    ],
+    "rooms": [
+     "reading room",
+     "fireplace hall",
+     "red stairs",
+     "main stairs"
+    ]
+   },
+   {
+    "site": "Kitchen Service / Kitchen Cooking",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "kitchen service",
+     "kitchen cooking",
+     "service",
+     "cooking",
+     "bottom",
+     "1f"
+    ],
+    "rooms": [
+     "kitchen service",
+     "kitchen cooking",
+     "bakery",
+     "freezer"
+    ]
+   }
+  ],
+  "kanal": [
+   {
+    "site": "Server Room / Radar Room",
+    "floor": "2F",
+    "names": [
+     "server",
+     "servers",
+     "radar",
+     "server radar",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "server room",
+     "radar room",
+     "90",
+     "bridge",
+     "control room",
+     "radio room hallway"
+    ]
+   },
+   {
+    "site": "Security Room / Map Room",
+    "floor": "1F",
+    "names": [
+     "security",
+     "security room",
+     "map",
+     "map room",
+     "security map"
+    ],
+    "rooms": [
+     "security room",
+     "map room",
+     "map room corridor",
+     "red",
+     "green",
+     "printer"
+    ]
+   },
+   {
+    "site": "Coast Guard Meeting Room / Lounge",
+    "floor": "1F",
+    "names": [
+     "coast guard",
+     "coastguard",
+     "meeting",
+     "lounge",
+     "coast guard lounge"
+    ],
+    "rooms": [
+     "coast guard meeting room",
+     "lounge",
+     "bridge",
+     "printer"
+    ]
+   },
+   {
+    "site": "Kayaks / Supply Room",
+    "floor": "B",
+    "names": [
+     "kayaks",
+     "kayak",
+     "supply",
+     "supply room",
+     "kayaks supply",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "kayaks",
+     "supply room",
+     "supply room corridor",
+     "trench",
+     "yellow",
+     "scuba",
+     "main"
+    ]
+   }
+  ],
+  "lair": [
+   {
+    "site": "Master Office / R6 Room",
+    "floor": "2F",
+    "names": [
+     "master office",
+     "master",
+     "r6",
+     "r6 room",
+     "master r6",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "master office",
+     "r6 room",
+     "mezzanine",
+     "main stairs"
+    ]
+   },
+   {
+    "site": "Bunks / Briefing",
+    "floor": "1F",
+    "names": [
+     "bunks",
+     "briefing",
+     "bunks briefing"
+    ],
+    "rooms": [
+     "bunks",
+     "briefing"
+    ]
+   },
+   {
+    "site": "Armory / Weapon Maintenance",
+    "floor": "1F",
+    "names": [
+     "armory",
+     "weapon maintenance",
+     "maintenance",
+     "armory maintenance"
+    ],
+    "rooms": [
+     "armory",
+     "weapon maintenance",
+     "missile hallway"
+    ]
+   },
+   {
+    "site": "Lab / Lab Support",
+    "floor": "B",
+    "names": [
+     "lab",
+     "lab support",
+     "labs",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "lab",
+     "lab support",
+     "toxin"
+    ]
+   }
+  ],
+  "nighthaven labs": [
+   {
+    "site": "Command Center / Servers",
+    "floor": "2F",
+    "names": [
+     "command",
+     "command center",
+     "servers",
+     "server",
+     "command servers",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "command center",
+     "servers"
+    ]
+   },
+   {
+    "site": "Control Room / Storage",
+    "floor": "1F",
+    "names": [
+     "control",
+     "control room",
+     "storage",
+     "control storage"
+    ],
+    "rooms": [
+     "control room",
+     "storage"
+    ]
+   },
+   {
+    "site": "Kitchen / Cafeteria",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "cafe",
+     "cafeteria",
+     "kitchen cafe"
+    ],
+    "rooms": [
+     "kitchen",
+     "cafeteria"
+    ]
+   },
+   {
+    "site": "Tank / Assembly",
+    "floor": "B",
+    "names": [
+     "tank",
+     "assembly",
+     "tank assembly",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "tank",
+     "assembly"
+    ]
+   }
+  ],
+  "oregon": [
+   {
+    "site": "Kids' Dorms / Dorms Main Hall",
+    "floor": "2F",
+    "names": [
+     "kids",
+     "kids dorms",
+     "dorms",
+     "main hall",
+     "dorms main hall",
+     "kids dorms",
+     "top",
+     "2f"
+    ],
+    "rooms": [
+     "kids' dorms",
+     "dorms main hall",
+     "master bedroom",
+     "armory",
+     "attic",
+     "big window",
+     "white stairs",
+     "main stairs"
+    ]
+   },
+   {
+    "site": "Kitchen / Dining Hall",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "dining",
+     "dining hall",
+     "kitchen dining"
+    ],
+    "rooms": [
+     "kitchen",
+     "dining hall",
+     "small tower",
+     "showers"
+    ]
+   },
+   {
+    "site": "Meeting Hall / Kitchen",
+    "floor": "1F",
+    "names": [
+     "meeting",
+     "meeting hall",
+     "meeting kitchen"
+    ],
+    "rooms": [
+     "meeting hall",
+     "kitchen",
+     "big tower",
+     "attic"
+    ]
+   },
+   {
+    "site": "Laundry Room / Supply Room",
+    "floor": "B",
+    "names": [
+     "laundry",
+     "supply",
+     "laundry supply",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "laundry room",
+     "supply room",
+     "bunker",
+     "freezer",
+     "tower stairs"
+    ]
+   }
+  ],
+  "outback": [
+   {
+    "site": "Laundry Room / Piano Room",
+    "floor": "2F",
+    "names": [
+     "laundry",
+     "piano",
+     "laundry piano"
+    ],
+    "rooms": [
+     "laundry room",
+     "piano room",
+     "picnic",
+     "games",
+     "shark",
+     "connector"
+    ]
+   },
+   {
+    "site": "Party Room / Office",
+    "floor": "2F",
+    "names": [
+     "party",
+     "party room",
+     "office",
+     "party office"
+    ],
+    "rooms": [
+     "party room",
+     "office",
+     "electrical",
+     "garage stairs",
+     "shark"
+    ]
+   },
+   {
+    "site": "Green Bedroom / Red Bedroom",
+    "floor": "1F",
+    "names": [
+     "green",
+     "green bedroom",
+     "red",
+     "red bedroom",
+     "bedrooms",
+     "green red"
+    ],
+    "rooms": [
+     "green bedroom",
+     "red bedroom",
+     "bunks",
+     "piano"
+    ]
+   },
+   {
+    "site": "Mechanic Shop / Kitchen",
+    "floor": "1F",
+    "names": [
+     "mechanic",
+     "mechanic shop",
+     "kitchen",
+     "mechanic kitchen"
+    ],
+    "rooms": [
+     "mechanic shop",
+     "kitchen",
+     "garage",
+     "restaurant"
+    ]
+   }
+  ],
+  "villa": [
+   {
+    "site": "Aviator Room / Games Room",
+    "floor": "2F",
+    "names": [
+     "aviator",
+     "avi",
+     "games",
+     "games room",
+     "avi games",
+     "aviator games"
+    ],
+    "rooms": [
+     "aviator",
+     "games room",
+     "study",
+     "vault",
+     "90 hall",
+     "red stairs"
+    ]
+   },
+   {
+    "site": "Trophy Room / Statuary Room",
+    "floor": "2F",
+    "names": [
+     "trophy",
+     "statuary",
+     "statue",
+     "trophy statuary",
+     "trophy statue"
+    ],
+    "rooms": [
+     "trophy",
+     "statuary",
+     "astronomy",
+     "astro",
+     "classical hall",
+     "master bedroom",
+     "main stairs",
+     "red stairs"
+    ]
+   },
+   {
+    "site": "Kitchen / Dining",
+    "floor": "1F",
+    "names": [
+     "kitchen",
+     "dining",
+     "kitchen dining"
+    ],
+    "rooms": [
+     "kitchen",
+     "dining",
+     "pantry",
+     "red hall",
+     "red stairs"
+    ]
+   },
+   {
+    "site": "Art Storage / Old Office",
+    "floor": "B",
+    "names": [
+     "art storage",
+     "art",
+     "old office",
+     "art office",
+     "basement",
+     "base"
+    ],
+    "rooms": [
+     "art storage",
+     "old office",
+     "garage",
+     "wine cellar",
+     "crypt",
+     "gallery",
+     "pantry hatch",
+     "hallway hatch"
+    ]
+   }
+  ]
+ },
+ "plans": [
+  {
+   "term": "pick",
+   "kind": "pick / ban",
+   "variants": [
+    "pick",
+    "we pick",
+    "our pick",
+    "map pick",
+    "pick site",
+    "site pick"
+   ]
+  },
+  {
+   "term": "ban",
+   "kind": "pick / ban",
+   "variants": [
+    "ban",
+    "ban it",
+    "we ban",
+    "map ban",
+    "operator ban",
+    "op ban",
+    "ban thatcher",
+    "ban mira"
+   ]
+  },
+  {
+   "term": "prep phase",
+   "kind": "tempo",
+   "variants": [
+    "prep",
+    "prep phase",
+    "drone phase",
+    "prep drone"
+   ]
+  },
+  {
+   "term": "default",
+   "kind": "tempo",
+   "variants": [
+    "default",
+    "play default",
+    "slow default",
+    "slow",
+    "go slow",
+    "take our time",
+    "no rush"
+   ]
+  },
+  {
+   "term": "fast hit",
+   "kind": "tempo",
+   "variants": [
+    "rush",
+    "fast",
+    "fast hit",
+    "early hit",
+    "go fast",
+    "quick"
+   ]
+  },
+  {
+   "term": "late hit",
+   "kind": "tempo",
+   "variants": [
+    "late hit",
+    "last minute",
+    "time",
+    "time's low",
+    "we need to go",
+    "thirty seconds"
+   ]
+  },
+  {
+   "term": "spawn peek",
+   "kind": "tempo",
+   "variants": [
+    "spawn peek",
+    "spawnpeek",
+    "peek spawn",
+    "watch spawn",
+    "spawn kill"
+   ]
+  },
+  {
+   "term": "run out",
+   "kind": "tempo",
+   "variants": [
+    "run out",
+    "runout",
+    "running out",
+    "he's running out",
+    "runner"
+   ]
+  },
+  {
+   "term": "wait",
+   "kind": "tempo",
+   "variants": [
+    "wait",
+    "hold up",
+    "wait for me",
+    "don't push",
+    "stop"
+   ]
+  },
+  {
+   "term": "rotate",
+   "kind": "rotate",
+   "variants": [
+    "rotate",
+    "rotation",
+    "rotating",
+    "they're rotating",
+    "rotate to",
+    "rotate hole",
+    "make a rotate"
+   ]
+  },
+  {
+   "term": "fall back",
+   "kind": "rotate",
+   "variants": [
+    "fall back",
+    "fall",
+    "back off",
+    "get back",
+    "back to site",
+    "go back"
+   ]
+  },
+  {
+   "term": "flank",
+   "kind": "rotate",
+   "variants": [
+    "flank",
+    "flanking",
+    "watch flank",
+    "flank watch",
+    "behind us",
+    "he's flanking"
+   ]
+  },
+  {
+   "term": "switch site",
+   "kind": "rotate",
+   "variants": [
+    "switch",
+    "swap",
+    "audible",
+    "change of plan",
+    "other site",
+    "go other",
+    "pivot"
+   ]
+  },
+  {
+   "term": "retake",
+   "kind": "retake",
+   "variants": [
+    "retake",
+    "retaking",
+    "take it back",
+    "go back in",
+    "everyone to site",
+    "group for retake"
+   ]
+  },
+  {
+   "term": "plant",
+   "kind": "plant",
+   "variants": [
+    "plant",
+    "planting",
+    "plant it",
+    "plant for me",
+    "cover me",
+    "cover the plant",
+    "default plant",
+    "open plant",
+    "i'll plant",
+    "planted",
+    "it's down"
+   ]
+  },
+  {
+   "term": "post-plant",
+   "kind": "plant",
+   "variants": [
+    "post plant",
+    "post-plant",
+    "play post plant",
+    "watch the defuser",
+    "watch the plant",
+    "deny the defuse"
+   ]
+  },
+  {
+   "term": "defuse / disable",
+   "kind": "defuse",
+   "variants": [
+    "defuse",
+    "disable",
+    "deny",
+    "tap it",
+    "kill the defuser",
+    "shoot the defuser",
+    "burn it",
+    "nitro it",
+    "nitro the plant",
+    "grenade it",
+    "stick it"
+   ]
+  },
+  {
+   "term": "anchor",
+   "kind": "role",
+   "variants": [
+    "anchor",
+    "anchoring",
+    "i'll anchor",
+    "on site",
+    "site player",
+    "i'm site"
+   ]
+  },
+  {
+   "term": "roamer",
+   "kind": "role",
+   "variants": [
+    "roam",
+    "roamer",
+    "roaming",
+    "i'm roaming",
+    "half roam"
+   ]
+  },
+  {
+   "term": "entry",
+   "kind": "role",
+   "variants": [
+    "entry",
+    "entry frag",
+    "i'll entry",
+    "first in",
+    "i'm first"
+   ]
+  },
+  {
+   "term": "support",
+   "kind": "role",
+   "variants": [
+    "support",
+    "i'll support",
+    "utility",
+    "util player",
+    "hard breach",
+    "breacher",
+    "thermite",
+    "thatcher"
+   ]
+  },
+  {
+   "term": "flex",
+   "kind": "role",
+   "variants": [
+    "flex",
+    "i'll flex"
+   ]
+  },
+  {
+   "term": "lurk",
+   "kind": "role",
+   "variants": [
+    "lurk",
+    "lurker",
+    "lurking",
+    "i'll lurk"
+   ]
+  },
+  {
+   "term": "igl",
+   "kind": "role",
+   "variants": [
+    "igl",
+    "call it",
+    "who's calling",
+    "your call",
+    "i'll call"
+   ]
+  },
+  {
+   "term": "setup",
+   "kind": "setup",
+   "variants": [
+    "setup",
+    "set up",
+    "setting up",
+    "reinforce",
+    "rein",
+    "wall",
+    "walls",
+    "hatch",
+    "reinforce hatch",
+    "rotate hole",
+    "castle",
+    "barricade"
+   ]
+  },
+  {
+   "term": "wall denial",
+   "kind": "setup",
+   "variants": [
+    "deny wall",
+    "deny",
+    "batteries",
+    "bandit",
+    "claw",
+    "kaid",
+    "trick",
+    "tricking",
+    "bandit trick",
+    "mute",
+    "jammer"
+   ]
+  },
+  {
+   "term": "extension",
+   "kind": "setup",
+   "variants": [
+    "extend",
+    "extension",
+    "play out",
+    "delay",
+    "stall",
+    "burn time",
+    "waste time"
+   ]
+  },
+  {
+   "term": "hold",
+   "kind": "hold",
+   "variants": [
+    "hold",
+    "holding",
+    "hold angle",
+    "hold that",
+    "watch",
+    "eyes on",
+    "i've got",
+    "i got"
+   ]
+  },
+  {
+   "term": "crossfire",
+   "kind": "hold",
+   "variants": [
+    "crossfire",
+    "cross",
+    "double angle",
+    "two angles"
+   ]
+  },
+  {
+   "term": "vertical",
+   "kind": "hold",
+   "variants": [
+    "vert",
+    "vertical",
+    "play under",
+    "play above",
+    "open the floor",
+    "open floor",
+    "drone hole",
+    "from above",
+    "from below"
+   ]
+  },
+  {
+   "term": "site",
+   "kind": "site",
+   "variants": [
+    "site",
+    "site is",
+    "site's",
+    "where's site",
+    "objective",
+    "bomb",
+    "bombs",
+    "top floor",
+    "top",
+    "bottom",
+    "basement",
+    "base"
+   ]
+  },
+  {
+   "term": "execute",
+   "kind": "hit",
+   "variants": [
+    "execute",
+    "exec",
+    "hit",
+    "hit site",
+    "go",
+    "go go",
+    "commit",
+    "push",
+    "push now",
+    "we're going",
+    "on my go",
+    "send it"
+   ]
+  },
+  {
+   "term": "split",
+   "kind": "hit",
+   "variants": [
+    "split",
+    "split hit",
+    "two and three",
+    "pincer",
+    "both sides",
+    "from two sides"
+   ]
+  },
+  {
+   "term": "fake",
+   "kind": "hit",
+   "variants": [
+    "fake",
+    "fake it",
+    "make noise",
+    "show",
+    "pull them",
+    "show them"
+   ]
+  },
+  {
+   "term": "map control",
+   "kind": "hit",
+   "variants": [
+    "take control",
+    "control",
+    "take top",
+    "own",
+    "clear",
+    "clearing",
+    "clear roams",
+    "roam clear",
+    "it's clear",
+    "clean"
+   ]
+  },
+  {
+   "term": "breach",
+   "kind": "hit",
+   "variants": [
+    "breach",
+    "open wall",
+    "open it",
+    "hard breach",
+    "soft breach",
+    "charge",
+    "thermite the wall",
+    "ace the wall",
+    "blow it"
+   ]
+  },
+  {
+   "term": "drop hatch",
+   "kind": "hit",
+   "variants": [
+    "drop",
+    "drop hatch",
+    "drop in",
+    "open hatch",
+    "hatch it"
+   ]
+  },
+  {
+   "term": "drone",
+   "kind": "utility",
+   "variants": [
+    "drone",
+    "drone me",
+    "drone me in",
+    "drone for me",
+    "dead drone",
+    "drone out",
+    "intel",
+    "info",
+    "cam",
+    "camera"
+   ]
+  },
+  {
+   "term": "flash",
+   "kind": "utility",
+   "variants": [
+    "flash",
+    "flashing",
+    "flash in",
+    "blind",
+    "ying"
+   ]
+  },
+  {
+   "term": "smoke",
+   "kind": "utility",
+   "variants": [
+    "smoke",
+    "smoke it",
+    "smoke the plant",
+    "cover smoke"
+   ]
+  },
+  {
+   "term": "frag / nitro",
+   "kind": "utility",
+   "variants": [
+    "nade",
+    "frag",
+    "grenade",
+    "nitro",
+    "c4",
+    "impact"
+   ]
+  },
+  {
+   "term": "emp / clear utility",
+   "kind": "utility",
+   "variants": [
+    "emp",
+    "thatcher it",
+    "clear utility",
+    "clear util",
+    "kill the batteries",
+    "clear electronics"
+   ]
+  },
+  {
+   "term": "trade",
+   "kind": "together",
+   "variants": [
+    "trade",
+    "trade me",
+    "refrag",
+    "re-frag",
+    "frag him",
+    "i'll trade",
+    "follow me",
+    "behind you"
+   ]
+  },
+  {
+   "term": "stack",
+   "kind": "together",
+   "variants": [
+    "together",
+    "group up",
+    "stack",
+    "all together",
+    "five stack",
+    "on me",
+    "with me",
+    "same time"
+   ]
+  },
+  {
+   "term": "numbers",
+   "kind": "numbers",
+   "variants": [
+    "NvN",
+    "5v4",
+    "4v5",
+    "4v4",
+    "3v3",
+    "1vN",
+    "up one",
+    "down one",
+    "we're up",
+    "we're down",
+    "man advantage",
+    "they've got",
+    "last one",
+    "one left",
+    "clutch"
+   ]
+  },
+  {
+   "term": "lit",
+   "kind": "numbers",
+   "variants": [
+    "lit",
+    "hurt",
+    "one shot",
+    "one tap",
+    "low",
+    "tagged"
+   ]
+  }
+ ]
+}

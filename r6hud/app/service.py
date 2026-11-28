@@ -540,7 +540,10 @@ class Service:
                 "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
-                            "fights": _num(r.get("fights"))} for r in _csv(prefix + "_rounds.csv")],
+                            "fights": _num(r.get("fights")),
+                            "plans": [] if mode == "off" else [k for k in (r.get("plans") or "").split("|") if k],
+                            "won": None if r.get("won") in (None, "") else r.get("won") == "1"}
+                           for r in _csv(prefix + "_rounds.csv")],
                 "plays": [{"play": p.get("play"), "round": p.get("round"), "side": p.get("side"),
                            "start_s": _num(p.get("fight_start_s") or p.get("start_s")), "clock": p.get("clock"),
                            "room": p.get("room"), "outcome": p.get("outcome"), "score": _num(p.get("score")),
@@ -637,7 +640,13 @@ class Service:
                 self._log(f"re-scoring {Path(prefix).name} failed (exit {p.returncode})")
                 continue
             fixes = _json(Path(prefix + "_meta.json")).get("replay_fixes") or []
-            self.sync_history(only=Path(prefix).name)
+            from .. import history          # re-read it (older scans live outside scans_dir too)
+            with self.lock:
+                con = history.connect(self.db)
+                try:
+                    history.ingest(con, prefix)
+                finally:
+                    con.close()
             self._log(f"{Path(prefix).name}: re-scored" + (" (callouts off)" if not calls else "")
                       + ("" if r is None else f", {len(fixes)} correction{'s' if len(fixes) != 1 else ''} from the match report"))
             done += 1
@@ -771,7 +780,7 @@ class Service:
                           "sides": _sides(last["prefix"]), "video": d["video"], "report": d["report"],
                           "best": best, "limited": False, "result": d["result"]},
                 "rounds": [{**r, "best": top > 0 and r["total"] == top,
-                            "won": rep.get(str(r["round"]), {}).get("won"),
+                            "won": rep.get(str(r["round"]), {}).get("won", r.get("won")),
                             "operator": rep.get(str(r["round"]), {}).get("my_operator")} for r in rounds],
                 "moments": moments,
                 "calls": _calls(last["prefix"] + "_callouts.csv", mode=d["callouts"]),
@@ -944,7 +953,39 @@ def _scan_rows(prefix: str, mode: str) -> dict:
         if row:
             rounds.setdefault(rnd, []).append({"src": "scan", "t": t, "pts": None, "fixed": e.get("source") == "replay",
                                                "clock": _clock_txt(e.get("clock_s"), e.get("phase") == "prep"), **row})
+    if mode != "off":
+        plan_t = set()
+        for p in _csv(prefix + "_plans.csv"):
+            t = _num(p.get("video_s"))
+            plan_t.add(round(t or 0, 1))
+            rounds.setdefault(str(p.get("round") or ""), []).append({
+                "src": "scan", "kind": "plan", "t": t, "pts": None, "detail": "",
+                "clock": _clock_txt(p.get("clock_s"), p.get("phase") == "prep"), "what": plan_text(p, mode)})
+        for v in rounds.values():
+            v[:] = [r for r in v if not (r["kind"] == "said" and round(r["t"] or 0, 1) in plan_t)]
     return rounds
+
+
+def plan_text(p: dict, mode: str) -> str:
+    """A strategy call as the callouts setting shows it."""
+    who = {"self": "you", "teammate": "to a teammate", "team": "to the team"}.get(p.get("who"), "")
+    if mode == "full":
+        return f'You called “{(p.get("text") or "").strip()}” · plan: {p.get("kind")}'
+    if mode == "minimal":
+        return f'Plan: {p.get("kind")} · “{p.get("match") or ""}”' + (f" ({who})" if who else "")
+    return f'Plan call: {p.get("kind")}'
+
+
+def _round_plans(prefix: str | None, mode: str) -> dict:
+    """Round -> its strategy calls for the play list's "Round plan" line."""
+    out: dict = {}
+    if not prefix or mode == "off":
+        return out
+    for p in _csv(prefix + "_plans.csv"):
+        out.setdefault(str(p.get("round") or ""), []).append(
+            {"kind": p.get("kind"), "who": p.get("who"),
+             "clock": _clock_txt(p.get("clock_s"), p.get("phase") == "prep")})
+    return out
 
 
 def _same_moment(e: dict) -> set:
@@ -961,6 +1002,7 @@ def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], 
     the order they happened. A replay kill or death of yours that the scan also read is folded
     into the scan's row ("confirmed"); corrections made from the replay are marked."""
     rounds = _scan_rows(prefix, mode) if prefix else {}
+    plans = _round_plans(prefix, mode)
     intel = {str(x["round"]): x for x in intel_rounds}
     check = {str(c["round"]): c for c in checks}
     totals = {str(r.get("round")): r for r in (_csv(prefix + "_rounds.csv") if prefix else [])}
@@ -981,7 +1023,8 @@ def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], 
         tot = totals.get(rnd, {})
         out.append({"round": rnd, "side": x.get("role") or tot.get("side"), "total": _num(tot.get("total")),
                     "won": x.get("won"), "win_condition": x.get("win_condition"), "site": x.get("site"),
-                    "me": x.get("me"), "check": check.get(rnd), "recorded": rnd in rounds, "rows": rows})
+                    "me": x.get("me"), "check": check.get(rnd), "recorded": rnd in rounds, "rows": rows,
+                    "plans": plans.get(rnd, [])})
     return out
 
 
