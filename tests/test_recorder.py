@@ -1,19 +1,24 @@
 """Recorder pieces that don't need a screen or sound card: placing audio packets by their
-timestamps, finding a program's top process, the session folder -> MP4 step."""
+timestamps, one-minute pieces, the match tracker, finding a program's top process, and
+cutting a match out of the pieces (with a synthetic video made on the CPU)."""
 import json
+import threading
 
 import numpy as np
 import pytest
 
 from r6hud import recorder
 from r6hud.capture import procs
+from r6hud.capture.matchwatch import MatchTracker
 from r6hud.capture.procs import Proc
 
 BLOCK, RATE = recorder.BLOCK, recorder.RATE
 
 
-def frames(path):
-    return np.frombuffer(path.read_bytes(), np.int16).reshape(-1, 2)
+def frames(folder, name="a"):
+    """A track's pieces joined."""
+    return np.concatenate([np.frombuffer(f.read_bytes(), np.int16)
+                           for f in sorted(folder.glob(f"{name}_*.pcm"))]).reshape(-1, 2)
 
 
 def stamp(t0, seconds):
@@ -21,18 +26,18 @@ def stamp(t0, seconds):
 
 
 def test_a_late_packet_leaves_silence_before_it(tmp_path):
-    t = recorder.Track(tmp_path / "a.pcm", t0=1000)
+    t = recorder.Track(tmp_path, "a", t0=1000)
     tone = np.full(480 * 2, 1000, np.int16).tobytes()          # 10 ms
     t.write(tone, stamp(1000, 0.0))
     t.write(tone, stamp(1000, 1.0))                             # the program was quiet for a second
     t.close()
-    a = frames(tmp_path / "a.pcm")
+    a = frames(tmp_path)
     assert len(a) == RATE + 480
     assert a[480:RATE].max() == 0 and a[RATE:].min() == 1000
 
 
 def test_small_jitter_is_not_corrected_and_overlap_is_dropped(tmp_path):
-    t = recorder.Track(tmp_path / "a.pcm", t0=0)
+    t = recorder.Track(tmp_path, "a", t0=0)
     pkt = np.ones(480 * 2, np.int16).tobytes()
     t.write(pkt, stamp(0, 0.0))
     t.write(pkt, stamp(0, 0.012))                               # 2 ms late: just appended
@@ -43,7 +48,42 @@ def test_small_jitter_is_not_corrected_and_overlap_is_dropped(tmp_path):
     assert t.written == 1440
     t.pad_to(stamp(0, 0.1))
     t.close()
-    assert len(frames(tmp_path / "a.pcm")) == RATE // 10
+    assert len(frames(tmp_path)) == RATE // 10
+
+
+def test_audio_is_cut_into_pieces(tmp_path):
+    t = recorder.Track(tmp_path, "game", t0=0, chunk_s=1)
+    tone = np.full(RATE // 2 * 2, 7, np.int16).tobytes()       # 0.5 s
+    for i in range(5):
+        t.write(tone, stamp(0, i * 0.5))
+    t.close()
+    assert sorted(p.name for p in tmp_path.glob("game_*.pcm")) == ["game_00000.pcm", "game_00001.pcm", "game_00002.pcm"]
+    assert len(frames(tmp_path, "game")) == RATE * 5 // 2
+    across = recorder.read_track(tmp_path, "game", RATE - 10, 20, chunk_s=1)     # across a boundary
+    assert (across == 7).all()
+    past = recorder.read_track(tmp_path, "game", RATE * 3, 100, chunk_s=1)       # past the end: silence
+    assert not past.any()
+    again = recorder.Track(tmp_path, "game", t0=0, chunk_s=1)                    # picks up where it was
+    assert again.written == RATE * 5 // 2
+
+
+def test_tracker_starts_on_a_steady_hud_and_ends_after_a_long_gap():
+    m = MatchTracker(end_gap=240)
+    ev = []
+    for t in range(0, 30):
+        ev += m.update(t, t in (5, 20, 21, 22))                # one stray look at 5 s isn't a match
+    assert ev == [("start", 20)]
+    for t in range(30, 300):
+        ev += m.update(t, t < 100 or 250 <= t < 260)          # 150 s between rounds: the same match
+    assert len(ev) == 1 and m.in_match
+    for t in range(300, 520):
+        ev += m.update(t, False)
+    assert ev[-1] == ("end", 20, 259)                          # 240 s after the last HUD
+    assert m.update(600, False) == []
+    for t in (700, 701, 702):
+        m.update(t, True)
+    assert m.close(710) == [("end", 700, 702)]                 # Siege closed mid-match
+    assert m.close(711) == []
 
 
 def test_root_process_is_the_top_of_its_tree():
@@ -54,48 +94,55 @@ def test_root_process_is_the_top_of_its_tree():
     assert procs.find_root(["obs64.exe"], plist) is None
 
 
-def _session(folder, seconds=2.0, video_late=0.5):
-    """A fake session folder: a short video and three tracks, the game one with a beep at 1 s
-    after the recorder started."""
-    av = pytest.importorskip("av")
-    from fractions import Fraction
+def _record_pieces(folder, seconds=7, segment_s=2):
+    """Real video pieces from a synthetic source (CPU encoder), a session.json on the video's
+    clock (offset 0), and a game track with a beep at 4.5 s."""
+    pytest.importorskip("av")
+    from r6hud.capture import video
     folder.mkdir()
-    t0 = 10_000_000_000
-    c = av.open(str(folder / "video.mkv"), "w", format="matroska")
-    s = c.add_stream("libx264" if "libx264" in av.codecs_available else "mpeg4")
-    s.width, s.height, s.pix_fmt = 64, 48, "yuv420p"
-    s.time_base = Fraction(1, 1000)
-    s.codec_context.time_base = Fraction(1, 1000)
-    s.codec_context.framerate = Fraction(10, 1)
-    for i in range(int(seconds * 10)):
-        fr = av.VideoFrame.from_ndarray(np.zeros((48, 64, 3), np.uint8), format="rgb24").reformat(format="yuv420p")
-        fr.pts, fr.time_base = i * 100, Fraction(1, 1000)
-        for p in s.encode(fr):
-            c.mux(p)
-    for p in s.encode():
-        c.mux(p)
-    c.close()
-    n = int((seconds + video_late) * RATE)
-    game = np.zeros((n, 2), np.int16)
-    game[RATE: RATE + RATE // 10] = 8000                         # beep at 1.0 s after t0
-    (folder / "game.pcm").write_bytes(game.tobytes())
-    (folder / "mic.pcm").write_bytes(np.zeros((n, 2), np.int16).tobytes())
-    (folder / "discord.pcm").write_bytes(np.zeros((n // 2, 2), np.int16).tobytes())   # shorter: padded
-    (folder / "session.json").write_text(json.dumps({"t0_100ns": t0, "started": "2026-11-27T20:00:00", "fps": 10,
+    video.run(str(folder), 0, 10, threading.Event(), str(folder / "video.json"), encoder="libx264",
+              segment_s=segment_s, source=f"testsrc=size=160x120:rate=10:duration={seconds}")
+    t0 = round(json.loads((folder / "video.json").read_text())["video_t0"] * 1e7)
+    (folder / "session.json").write_text(json.dumps({"t0_100ns": t0, "started": "2026-11-27T21:00:00", "fps": 10,
                                                      "tracks": ["game", "mic", "discord"]}))
-    (folder / "video.json").write_text(json.dumps({"video_t0": (t0 / 1e7) + video_late}))
+    game = recorder.Track(folder, "game", t0=t0)
+    a = np.zeros((seconds * RATE, 2), np.int16)
+    a[int(4.5 * RATE): int(4.6 * RATE)] = 8000
+    game.write(a.tobytes(), t0)
+    game.close()
     return folder
 
 
-def test_finish_lines_audio_up_with_the_first_frame(tmp_path):
+def test_video_is_written_in_pieces_with_their_times(tmp_path):
+    pieces = recorder.video_pieces(_record_pieces(tmp_path / "session_x"))
+    assert len(pieces) >= 3 and pieces[0]["start"] == 0.0
+    assert all(p["end"] is not None for p in pieces)
+
+
+def test_a_match_is_cut_from_the_pieces_with_its_sound_in_place(tmp_path):
     av = pytest.importorskip("av")
-    out = recorder.finish(_session(tmp_path / "session_x"), log=lambda *_: None)
-    assert out.name == "r6hud_11-27-2026_20-00-00.mp4"
-    assert not (tmp_path / "session_x").exists()                # raw files cleaned up
+    folder = _record_pieces(tmp_path / "session_x")
+    out = recorder.build(folder, tmp_path / "match.mp4", 2.5, 5.5, log=lambda *_: None)
     c = av.open(str(out))
-    titles = [s.metadata.get("title") or s.metadata.get("handler_name") for s in c.streams.audio]
-    assert titles == ["Mix", "Game (with in-game voice)", "Microphone", "Discord"]
+    assert [s.metadata.get("title") or s.metadata.get("handler_name") for s in c.streams.audio] == \
+        ["Mix", "Game (with in-game voice)", "Microphone", "Discord"]
+    times = [f.time for f in c.decode(video=0)]
+    dur = times[-1]
+    assert times[0] == 0.0 and 0.5 < dur <= 3.0               # from a keyframe at/after 2.5 s to 5.5 s
+    start = 5.5 - dur                                          # where the file starts, in session time (+-0.1)
+    c = av.open(str(out))
     a = np.concatenate([f.to_ndarray().reshape(-1)[::2] for f in c.decode(audio=1)])
     loud = np.flatnonzero(np.abs(a) > 0.05)
-    # the beep was 1.0 s after the recorder started and the video began 0.5 s in: 0.5 s into the file
-    assert abs(loud[0] / RATE - 0.5) < 0.05
+    assert abs(loud[0] / RATE - (4.5 - start)) < 0.15          # the beep at 4.5 s lands where it should
+
+
+def test_old_pieces_are_deleted_and_finish_takes_the_rest(tmp_path):
+    pytest.importorskip("av")
+    folder = _record_pieces(tmp_path / "session_x")
+    before = len(recorder.video_pieces(folder))
+    recorder.delete_pieces(folder, before=4.5)
+    left = recorder.video_pieces(folder)
+    assert 0 < len(left) < before and all(p["start"] >= 2.0 for p in left)
+    out = recorder.finish(folder, log=lambda *_: None)
+    assert out.name == "r6hud_11-27-2026_21-00-00.mp4" and out.exists()
+    assert not folder.exists()                                 # pieces cleaned up

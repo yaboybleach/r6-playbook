@@ -32,6 +32,7 @@ def service(tmp_path):
                     scans_dir=tmp_path / "recorded", db=tmp_path / "history.db")     # nothing in the real out/
     s.settings["replays"] = str(tmp_path / "replays")
     s.settings["auto_scan"] = False
+    s._game_running = lambda: False                     # as if Siege were closed (scans wait for that)
     return s
 
 
@@ -63,7 +64,8 @@ def test_saved_recordings_are_scanned_when_auto_scan_is_on(service, tmp_path):
     service.start_recorder()
     assert wait_for(lambda: service.state == "recording")
     service.stop_recorder(wait=3)
-    assert calls and calls[0][0].endswith("r6hud_test.mp4")
+    assert wait_for(lambda: calls)                       # queued, then run (Siege "closed")
+    assert calls[0][0].endswith("r6hud_test.mp4")
     assert calls[0][1].startswith(str(tmp_path / "recorded"))
     assert not (svc.ROOT / "out" / "recorded" / "r6hud_test_scan.log").exists()
 
@@ -177,3 +179,30 @@ def test_match_api_report_and_video_with_ranges(server, service, tmp_path):
         assert resp.read() == bytes(range(10, 20))
     assert _req(port, "/video/999")[0] == 404
     assert _req(port, "/api/match/999")[0] == 404
+
+
+def test_scans_wait_while_siege_is_open(service, tmp_path):
+    calls = []
+    service._scan_cmd = lambda video, out: calls.append(video) or ["cmd", "/c", "exit", "0"]
+    playing = [True]
+    service._game_running = lambda: playing[0]
+    svc.SCAN_POLL_S, old = 0.05, svc.SCAN_POLL_S
+    try:
+        service.queue_scan(str(tmp_path / "m1.mp4"))
+        time.sleep(0.3)
+        assert calls == [] and service.status()["scans"][-1]["queued"]
+        playing[0] = False                               # Siege closed
+        assert wait_for(lambda: calls == [str(tmp_path / "m1.mp4")])
+    finally:
+        svc.SCAN_POLL_S = old
+
+
+def test_match_state_is_shown_while_recording(service):
+    service._set("recording", {"mode": "match", "started": "2026-11-27T21:00:00"})
+    service._on_state("match", {"in_match": True, "since": "2026-11-27T21:05:00"})
+    r = service.status()["recorder"]
+    assert r["state"] == "recording" and r["in_match"] is True and r["match_since"] == "2026-11-27T21:05:00"
+    service._on_state("saved", {"path": "C:/x/r6hud_a.mp4"})
+    assert service.status()["recorder"]["state"] == "recording" and service.saved == ["C:/x/r6hud_a.mp4"]
+    assert service.save_settings({"mode": "bogus"})["mode"] == "match"
+    assert service.save_settings({"mode": "session"})["mode"] == "session"

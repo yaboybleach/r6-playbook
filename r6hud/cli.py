@@ -452,7 +452,7 @@ def cmd_record(a):
             print(f"scanning {path} -> {out} (low priority, in the background)")
             subprocess.Popen([sys.executable, "-m", "r6hud.cli", "scan", str(path), "--out", str(out), "--jobs", "2"])
     recorder.record(Path(a.out), now=a.now, once=a.once, monitor=a.monitor, mic=a.mic, fps=a.fps,
-                    quality=a.quality, keep=a.keep, after=after, duration=a.duration)
+                    quality=a.quality, keep=a.keep, after=after, duration=a.duration, mode=a.mode)
     # the recordings are saved: exit even if a capture thread or the video process won't let go
     # (a test run once stayed alive after saving its file)
     sys.stdout.flush()
@@ -572,7 +572,7 @@ def main(argv=None):
     rc = sub.add_parser("record", help="record the screen with separate game, Discord and mic tracks")
     rc.add_argument("--out", default="replays", help="where recordings go (default replays/)")
     rc.add_argument("--now", action="store_true", help="start now instead of waiting for the game; Ctrl+C stops")
-    rc.add_argument("--once", action="store_true", help="stop after one game session")
+    rc.add_argument("--once", action="store_true", help="stop after one Siege session")
     rc.add_argument("--monitor", type=int, help="1 = main monitor, then left to right (default: the game's)")
     rc.add_argument("--mic", help="part of the microphone's name (default: Windows' default mic)")
     rc.add_argument("--fps", type=int, default=60)
@@ -583,6 +583,8 @@ def main(argv=None):
     rc.add_argument("--finish", metavar="FOLDER", help="build the MP4 from a session folder left behind")
     rc.add_argument("--game-exe", help="treat this program as the game too (e.g. a new Siege .exe name)")
     rc.add_argument("--duration", type=float, help="stop after this many seconds")
+    rc.add_argument("--mode", choices=["match", "session"], default="match",
+                    help="match: one file per match, menus and queue left out (default); session: one file per Siege session")
     rc.set_defaults(func=cmd_record)
 
     ap_ = sub.add_parser("app", help="the app: recorder, reports and tips in one window, with a tray icon")

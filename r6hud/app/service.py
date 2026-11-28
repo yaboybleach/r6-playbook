@@ -18,6 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / "out" / "app_settings.json"
+SCAN_POLL_S = 15.0                         # how often a waiting scan checks whether Siege is closed
 SCANS = ROOT / "out" / "recorded"          # where scans of new recordings go
 DB = ROOT / "out" / "history.db"           # the match history (r6hud.history)
 DEFAULTS = {
@@ -28,6 +29,8 @@ DEFAULTS = {
     "fps": 60,
     "quality": 23,                          # lower = better and bigger
     "auto_scan": True,                      # scan each recording when it's saved
+    "mode": "match",                        # "match": one file per match; "session": one per Siege session
+    "scan_while_playing": False,            # False: scans wait until Siege is closed
 }
 
 
@@ -47,7 +50,9 @@ def clean_settings(new: dict, old: dict) -> dict:
     for k, v in new.items():
         if k not in DEFAULTS:
             continue
-        if k in ("watch", "auto_scan"):
+        if k == "mode":
+            s[k] = v if v in ("match", "session") else "match"
+        elif k in ("watch", "auto_scan", "scan_while_playing"):
             s[k] = bool(v)
         elif k == "fps":
             s[k] = 30 if int(v) <= 30 else 60
@@ -83,6 +88,9 @@ class Service:
         self._scan_cmd = scan_cmd or (lambda video, out: [sys.executable, "-m", "r6hud.cli", "scan", video,
                                                           "--out", out, "--jobs", "2"])
         self.listeners: list = []            # called with no arguments when the state changes
+        self.waiting_scans: list[str] = []
+        self._scheduler = None
+        self._game_running = game_running
 
     # --- settings ---------------------------------------------------------------------------
     def save_settings(self, new: dict) -> dict:
@@ -112,7 +120,7 @@ class Service:
             try:
                 fn(Path(s["replays"]), now=now, monitor=s["monitor"], mic=s["mic"], fps=s["fps"],
                    quality=s["quality"], after=self._after_save, log=self._log, stop=self._stop,
-                   on_state=self._on_state)
+                   on_state=self._on_state, mode=s["mode"])
             except Exception as e:      # noqa: BLE001  (show it on the page instead of dying quietly)
                 self._log(f"recorder error: {e}")
             finally:
@@ -130,11 +138,19 @@ class Service:
             self._thread.join(wait)
 
     def _on_state(self, name: str, info: dict) -> None:
-        if name == "saved":
+        if name == "saved":             # a match (or the session) was saved: the state stays
             if info.get("path"):
                 with self.lock:
                     self.saved.append(info["path"])
-            name = "finishing"
+                self._log(f"saved {Path(info['path']).name}")
+            self._set(self.state, self.info)
+            return
+        if name == "match":             # in or out of a match, while recording
+            with self.lock:
+                info = {**self.info, "in_match": info.get("in_match"), "match_since": info.get("since")}
+                state = self.state
+            self._set(state, info)
+            return
         if name == "stopped":
             return                      # the thread's finally sets "off"
         self._set(name, info)
@@ -156,7 +172,30 @@ class Service:
     # --- scans ------------------------------------------------------------------------------
     def _after_save(self, path) -> None:
         if self.settings.get("auto_scan"):
-            self.scan(str(path))
+            self.queue_scan(str(path))
+
+    def queue_scan(self, video: str) -> None:
+        """Scan later: one at a time, and (unless scan_while_playing) only once Siege is closed,
+        so a scan never competes with the game."""
+        with self.lock:
+            self.waiting_scans.append(video)
+        self._log(f"scan queued: {Path(video).name}")
+        if self._scheduler is None or not self._scheduler.is_alive():
+            self._scheduler = threading.Thread(target=self._run_scans, name="r6hud-scans", daemon=True)
+            self._scheduler.start()
+
+    def _run_scans(self):
+        while True:
+            with self.lock:
+                if not self.waiting_scans:
+                    return
+                busy = any(j["proc"].poll() is None for j in self.scans)
+            if busy or (not self.settings.get("scan_while_playing") and self._game_running()):
+                time.sleep(SCAN_POLL_S)
+                continue
+            with self.lock:
+                video = self.waiting_scans.pop(0)
+            self.scan(video)
 
     def scan(self, video: str) -> dict:
         out = str(self.scans_dir / Path(video).stem)
@@ -268,6 +307,8 @@ class Service:
             log = list(self.log)[-12:]
             scans = [{"video": Path(j["video"]).name, "started": j["started"],
                       "done": j["proc"].poll() is not None, "ok": j["proc"].poll() in (None, 0)} for j in self.scans]
+            scans += [{"video": Path(v).name, "started": None, "done": False, "ok": True, "queued": True}
+                      for v in self.waiting_scans]
         if state == "recording" and info.get("started"):
             info["elapsed_s"] = int((datetime.now() - datetime.fromisoformat(info["started"])).total_seconds())
         replays = Path(settings["replays"])
