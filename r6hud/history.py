@@ -43,11 +43,29 @@ create table if not exists tip_log (
 """
 
 
-def connect(db: Path | str = DB) -> sqlite3.Connection:
+PROJECT = Path(__file__).resolve().parents[1]
+
+
+def _key(prefix) -> str:
+    """Matches are stored by absolute prefix, so the same match can't be added twice under two
+    spellings (relative paths resolve from the project folder)."""
+    p = Path(str(prefix))
+    return str(p if p.is_absolute() else (PROJECT / p).resolve())
+
+
+def connect(db: Path | str = DB, check_same_thread: bool = True) -> sqlite3.Connection:
     Path(db).parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(db))
+    con = sqlite3.connect(str(db), check_same_thread=check_same_thread)
     con.execute("pragma foreign_keys = on")
     con.executescript(SCHEMA)
+    with con:                                   # older rows stored a relative prefix
+        for mid, prefix in con.execute("select id, prefix from matches").fetchall():
+            k = _key(prefix)
+            if k != prefix:
+                if con.execute("select 1 from matches where prefix = ?", (k,)).fetchone():
+                    con.execute("delete from matches where id = ?", (mid,))
+                else:
+                    con.execute("update matches set prefix = ? where id = ?", (k, mid))
     return con
 
 
@@ -58,7 +76,7 @@ def played_on(video: str) -> str | None:
 
 def ingest(con: sqlite3.Connection, prefix: str) -> int:
     """Add (or replace) one analysed match. Returns how many fights it has."""
-    prefix = str(prefix)
+    prefix = _key(prefix)
     meta_f = Path(prefix + "_meta.json")
     meta = json.loads(meta_f.read_text(encoding="utf-8")) if meta_f.exists() else {}
     rows = list(csv.DictReader(open(prefix + "_fights.csv", encoding="utf-8")))
@@ -99,3 +117,30 @@ def fights(con: sqlite3.Connection) -> list[dict]:
 
 def match_count(con: sqlite3.Connection) -> int:
     return con.execute("select count(*) from matches").fetchone()[0]
+
+
+def matches(con: sqlite3.Connection) -> list[dict]:
+    """Every stored match, newest first: id, prefix, video, map, played, added (UTC), fights."""
+    rows = con.execute("select m.id, m.prefix, m.video, m.map, m.played, m.added, count(f.n) from matches m "
+                       "left join fights f on f.match_id = m.id group by m.id "
+                       "order by coalesce(m.played, '') desc, m.added desc, m.id desc").fetchall()
+    return [{"id": i, "prefix": p, "video": v, "map": m, "played": d, "added": a, "fights": n}
+            for i, p, v, m, d, a, n in rows]
+
+
+def match(con: sqlite3.Connection, match_id: int) -> dict | None:
+    return next((m for m in matches(con) if m["id"] == int(match_id)), None)
+
+
+def stale(con: sqlite3.Connection, prefix: str) -> bool:
+    """True when this match isn't stored, or its fights file changed after it was stored."""
+    from datetime import datetime, timezone
+    row = con.execute("select added from matches where prefix = ?", (_key(prefix),)).fetchone()
+    if row is None:
+        return True
+    f = Path(str(prefix) + "_fights.csv")
+    if not f.exists():
+        return False
+    changed = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).replace(tzinfo=None)
+    return (changed - datetime.fromisoformat(row[0])).total_seconds() > 1   # added is whole seconds
+

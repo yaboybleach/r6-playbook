@@ -28,7 +28,8 @@ def fake_record(root, stop, on_state, log, after, **kw):
 
 @pytest.fixture
 def service(tmp_path):
-    s = svc.Service(settings_path=tmp_path / "settings.json", record_fn=fake_record)
+    s = svc.Service(settings_path=tmp_path / "settings.json", record_fn=fake_record,
+                    scans_dir=tmp_path / "recorded", db=tmp_path / "history.db")     # nothing in the real out/
     s.settings["replays"] = str(tmp_path / "replays")
     s.settings["auto_scan"] = False
     return s
@@ -63,6 +64,8 @@ def test_saved_recordings_are_scanned_when_auto_scan_is_on(service, tmp_path):
     assert wait_for(lambda: service.state == "recording")
     service.stop_recorder(wait=3)
     assert calls and calls[0][0].endswith("r6hud_test.mp4")
+    assert calls[0][1].startswith(str(tmp_path / "recorded"))
+    assert not (svc.ROOT / "out" / "recorded" / "r6hud_test_scan.log").exists()
 
 
 def test_settings_are_cleaned_and_saved(service, tmp_path):
@@ -116,3 +119,61 @@ def test_changes_need_the_token_and_this_pc_as_host(server, service):
     assert wait_for(lambda: service.state == "recording")
     assert _req(port, "/api/recorder/stop", {}, token=srv.token)[0] == 200
     assert wait_for(lambda: service.state == "off")
+
+
+def fake_scan(folder, name, video, map_name="house", total=12):
+    """What r6hud scan writes for one match."""
+    folder.mkdir(parents=True, exist_ok=True)
+    pre = folder / name
+    (folder / (name + "_meta.json")).write_text(json.dumps({"video": str(video), "map": map_name, "rounds": 2, "total": total}))
+    (folder / (name + "_fights.csv")).write_text("round,side,outcome,start_s\n1,defense,won,100\n2,attack,died,300\n")
+    (folder / (name + "_rounds.csv")).write_text("round,side,fights,scored,total\n1,defense,1,1,5\n2,attack,1,1,7\n")
+    (folder / (name + "_plays.csv")).write_text("play,round,side,fight,start_s,fight_start_s,clock,room,outcome,score,reasons\n"
+                                              "1,1,defense,1,85,100,170,Lobby,won,3,engagement +3\n")
+    (folder / (name + "_items.csv")).write_text("round,video_s,clock,item,gadget,score,reasons\n")
+    (folder / (name + "_report.html")).write_text("<html>report</html>")
+    return pre
+
+
+def test_scans_show_up_in_matches_once(service, tmp_path):
+    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video.write_bytes(b"0123456789" * 100)
+    fake_scan(service.scans_dir, video.stem, video)
+    assert service.sync_history() == 1
+    assert service.sync_history() == 0                         # already there, unchanged
+    [m] = service.matches()
+    assert (m["map"], m["played"], m["rounds"], m["score"], m["fights"], m["video"], m["report"]) == \
+        ("House", "2026-11-27", 2, 12, 2, True, True)
+    assert m["sides"] == "1 defense, 1 attack"
+    d = service.match_detail(m["id"])
+    assert d["plays"][0]["start_s"] == 100 and d["plays"][0]["score"] == 3
+    assert [r["total"] for r in d["rounds"]] == [5, 7]
+    assert service.match_file(m["id"], "video") == video
+    assert service.match_file(999, "video") is None
+
+
+def test_a_finished_scan_is_added_to_matches(service, tmp_path):
+    video = tmp_path / "r6hud_11-27-2026_21-00-00.mp4"
+    video.write_bytes(b"x")
+    service._scan_cmd = lambda v, out: ["cmd", "/c", "exit", "0"]
+    fake_scan(service.scans_dir, video.stem, video)            # as if the scan had written it
+    service.scan(str(video))
+    assert wait_for(lambda: len(service.matches()) == 1, 10)
+
+
+def test_match_api_report_and_video_with_ranges(server, service, tmp_path):
+    srv, port = server
+    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video.write_bytes(bytes(range(256)) * 4)
+    fake_scan(service.scans_dir, video.stem, video)
+    code, body = _req(port, "/api/matches/refresh", {}, token=srv.token)
+    assert code == 200 and json.loads(body)["added"] == 1
+    mid = json.loads(_req(port, "/api/matches")[1])[0]["id"]
+    assert json.loads(_req(port, f"/api/match/{mid}")[1])["map"] == "House"
+    assert _req(port, f"/report/{mid}")[1] == b"<html>report</html>"
+    r = urllib.request.Request(f"http://127.0.0.1:{port}/video/{mid}", headers={"Range": "bytes=10-19"})
+    with urllib.request.urlopen(r, timeout=5) as resp:
+        assert resp.status == 206 and resp.headers["Content-Range"] == "bytes 10-19/1024"
+        assert resp.read() == bytes(range(10, 20))
+    assert _req(port, "/video/999")[0] == 404
+    assert _req(port, "/api/match/999")[0] == 404

@@ -39,6 +39,12 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     if service.settings.get("watch"):
         service.start_recorder(now=False)
 
+    def first_sync():                   # scans made while the app was closed
+        n = service.sync_history()
+        if n:
+            service._log(f"added {n} scanned match{'es' if n != 1 else ''} to your matches")
+    threading.Thread(target=first_sync, name="r6hud-sync", daemon=True).start()
+
     quitting = threading.Event()
     win = None
     icon = None

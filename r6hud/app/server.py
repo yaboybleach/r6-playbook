@@ -21,7 +21,7 @@ HOSTS = ("127.0.0.1", "localhost")
 
 def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn=None) -> ThreadingHTTPServer:
     token = secrets.token_urlsafe(24)
-    tips_fn = tips_fn or svc.tips_summary
+    tips_fn = tips_fn or (lambda: svc.tips_summary(service.db))
     devices_fn = devices_fn or svc.devices
 
     class Handler(BaseHTTPRequestHandler):
@@ -57,7 +57,64 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(500, {"error": str(e)})
             if path == "/api/devices":
                 return self._send(200, devices_fn())
+            if path == "/api/matches":
+                return self._send(200, service.matches())
+            parts = path.strip("/").split("/")
+            if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].isdigit():
+                d = service.match_detail(int(parts[2]))
+                return self._send(200, d) if d else self._send(404, {"error": "no such match"})
+            if len(parts) == 2 and parts[0] == "report" and parts[1].isdigit():
+                f = service.match_file(int(parts[1]), "report")
+                if f is None:
+                    return self._send(404, {"error": "no report"})
+                return self._send(200, f.read_bytes(), "text/html; charset=utf-8")
+            if len(parts) == 2 and parts[0] == "video" and parts[1].isdigit():
+                f = service.match_file(int(parts[1]), "video")
+                if f is None:
+                    return self._send(404, {"error": "no video"})
+                return self._send_file(f, "video/mp4")
             return self._send(404, {"error": "not found"})
+
+        def _send_file(self, f: Path, ctype: str):
+            """A file with byte ranges, so the video player can seek."""
+            size = f.stat().st_size
+            start, end = 0, size - 1
+            rng = self.headers.get("Range")
+            if rng and rng.startswith("bytes="):
+                a, _, b = rng[6:].split(",")[0].partition("-")
+                try:
+                    if a:
+                        start, end = int(a), (int(b) if b else size - 1)
+                    else:
+                        start = max(0, size - int(b))
+                except ValueError:
+                    start, end = 0, size - 1
+                end = min(end, size - 1)
+                if start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            else:
+                self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.end_headers()
+            left = end - start + 1
+            try:
+                with open(f, "rb") as fh:
+                    fh.seek(start)
+                    while left > 0:
+                        chunk = fh.read(min(left, 1 << 20))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                pass                    # the player moved on (a seek): normal
 
         def do_POST(self):
             if not self._host_ok():
@@ -76,6 +133,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/recorder/stop":
                 service.stop_recorder()
                 return self._send(200, {"stopping": True})
+            if path == "/api/matches/refresh":
+                return self._send(200, {"added": service.sync_history()})
             if path == "/api/settings":
                 try:
                     return self._send(200, service.save_settings(body))

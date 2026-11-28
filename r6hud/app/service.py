@@ -18,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SETTINGS = ROOT / "out" / "app_settings.json"
+SCANS = ROOT / "out" / "recorded"          # where scans of new recordings go
+DB = ROOT / "out" / "history.db"           # the match history (r6hud.history)
 DEFAULTS = {
     "replays": str(ROOT / "replays"),       # where recordings go
     "watch": True,                          # wait for Siege and record it as soon as the app starts
@@ -64,8 +66,10 @@ class Service:
     """Owns the recorder thread and the scan jobs. record_fn is r6hud.recorder.record (a stand-in
     in tests)."""
 
-    def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None):
+    def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None,
+                 scans_dir: Path = None, db: Path = None):
         self.settings_path = Path(settings_path)
+        self.scans_dir, self.db = Path(scans_dir or SCANS), Path(db or DB)
         self.settings = load_settings(self.settings_path)
         self.lock = threading.Lock()
         self.state = "off"                   # off, waiting, recording, finishing
@@ -155,8 +159,8 @@ class Service:
             self.scan(str(path))
 
     def scan(self, video: str) -> dict:
-        out = str(ROOT / "out" / "recorded" / Path(video).stem)
-        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        out = str(self.scans_dir / Path(video).stem)
+        self.scans_dir.mkdir(parents=True, exist_ok=True)
         log = open(out + "_scan.log", "w", encoding="utf-8")
         p = subprocess.Popen(self._scan_cmd(video, out), stdout=log, stderr=subprocess.STDOUT, cwd=str(ROOT),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -164,7 +168,98 @@ class Service:
         with self.lock:
             self.scans.append(job)
         self._log(f"scanning {Path(video).name}")
+
+        def done():
+            code = p.wait()
+            log.close()
+            if code == 0:
+                n = self.sync_history(only=Path(out).name)
+                self._log(f"scan done: {Path(video).name}" + (f" (added to your matches: {n})" if n else ""))
+            else:
+                self._log(f"scan failed: {Path(video).name} (see {Path(out).name}_scan.log)")
+            self._set(self.state, self.info)
+        threading.Thread(target=done, name="r6hud-scan-watch", daemon=True).start()
         return job
+
+    # --- match history ----------------------------------------------------------------------
+    def sync_history(self, only: str | None = None) -> int:
+        """Add scans in scans_dir that the history doesn't have yet (or that changed). only: a
+        scan's name (its _m1, _m2 parts included). Returns how many were added."""
+        from .. import history
+        if not self.scans_dir.exists():
+            return 0
+        n = 0
+        with self.lock:
+            con = history.connect(self.db)
+            try:
+                for prefix in history.analysed([self.scans_dir]):
+                    name = Path(prefix).name
+                    if only and not (name == only or name.startswith(only + "_m")):
+                        continue
+                    if history.stale(con, prefix):
+                        history.ingest(con, prefix)
+                        n += 1
+            finally:
+                con.close()
+        return n
+
+    def matches(self) -> list[dict]:
+        from .. import history
+        if not self.db.exists():
+            return []
+        con = history.connect(self.db)
+        try:
+            rows = history.matches(con)
+        finally:
+            con.close()
+        out = []
+        for m in rows:
+            meta = _json(Path(m["prefix"] + "_meta.json"))
+            out.append({"id": m["id"], "name": Path(m["prefix"]).name, "map": (m["map"] or "unknown").title(),
+                        "played": m["played"], "rounds": meta.get("rounds"), "score": meta.get("total"),
+                        "fights": m["fights"], "sides": _sides(m["prefix"]),
+                        "video": bool(m["video"] and Path(m["video"]).exists()),
+                        "report": Path(m["prefix"] + "_report.html").exists()})
+        return out
+
+    def match_detail(self, match_id: int) -> dict | None:
+        m = self._match(match_id)
+        if m is None:
+            return None
+        prefix = m["prefix"]
+        return {"id": m["id"], "name": Path(prefix).name, "map": (m["map"] or "unknown").title(), "played": m["played"],
+                "score": _json(Path(prefix + "_meta.json")).get("total"),
+                "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
+                            "fights": _num(r.get("fights"))} for r in _csv(prefix + "_rounds.csv")],
+                "plays": [{"play": p.get("play"), "round": p.get("round"), "side": p.get("side"),
+                           "start_s": _num(p.get("fight_start_s") or p.get("start_s")), "clock": p.get("clock"),
+                           "room": p.get("room"), "outcome": p.get("outcome"), "score": _num(p.get("score")),
+                           "reasons": p.get("reasons")} for p in _csv(prefix + "_plays.csv")],
+                "items": [{"round": r.get("round"), "video_s": _num(r.get("video_s")), "score": _num(r.get("score")),
+                           "reasons": r.get("reasons")} for r in _csv(prefix + "_items.csv")],
+                "video": bool(m["video"] and Path(m["video"]).exists()),
+                "report": Path(prefix + "_report.html").exists()}
+
+    def match_file(self, match_id: int, kind: str) -> Path | None:
+        """The match's report or video, only for matches in the history."""
+        m = self._match(match_id)
+        if m is None:
+            return None
+        if kind == "video":
+            p = Path(m["video"]) if m["video"] else None
+        else:
+            p = Path(m["prefix"] + "_report.html")
+        return p if p is not None and p.exists() else None
+
+    def _match(self, match_id: int) -> dict | None:
+        from .. import history
+        if not self.db.exists():
+            return None
+        con = history.connect(self.db)
+        try:
+            return history.match(con, int(match_id))
+        finally:
+            con.close()
 
     # --- what the page shows ----------------------------------------------------------------
     def status(self) -> dict:
@@ -180,6 +275,37 @@ class Service:
         return {"recorder": {"state": state, **info}, "game_running": game_running(),
                 "disk_free_gb": round(disk.free / 1e9, 1), "recordings": recordings(replays),
                 "scans": scans[-5:], "log": log, "settings": settings, "time": time.time()}
+
+
+def _json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _csv(path: str) -> list[dict]:
+    import csv
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return list(csv.DictReader(fh))
+    except OSError:
+        return []
+
+
+def _num(v):
+    try:
+        f = float(v)
+        return int(f) if f.is_integer() else f
+    except (TypeError, ValueError):
+        return None
+
+
+def _sides(prefix: str) -> str:
+    """'3 defense, 2 attack' from the rounds file."""
+    from collections import Counter
+    c = Counter(r.get("side") or "?" for r in _csv(prefix + "_rounds.csv"))
+    return ", ".join(f"{n} {k}" for k, n in c.most_common())
 
 
 def game_running() -> bool:
@@ -199,7 +325,7 @@ def recordings(folder: Path, n: int = 8) -> list[dict]:
              "saved": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes")} for f in files]
 
 
-def tips_summary(db: Path = ROOT / "out" / "history.db", top: int = 3) -> dict:
+def tips_summary(db: Path = DB, top: int = 3) -> dict:
     """The top tips and watched patterns from the match history (r6hud.tips), for the page."""
     if not db.exists():
         return {"matches": 0, "fights": 0, "tips": [], "watching": []}

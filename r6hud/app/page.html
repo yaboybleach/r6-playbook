@@ -23,6 +23,14 @@ button.b.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}select,input[type=text],input[type=number]{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
 .check{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--ink);font-size:14px}.ok{color:var(--pos)}.bad{color:var(--neg)}
 .hidden{display:none}
+.tbl{width:100%;border-collapse:collapse;margin-top:10px;font-size:14px}.tbl th{text-align:left;color:var(--mut);font-weight:600;font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}.tbl .n{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:var(--btn)}.tbl td.why{color:var(--mut);font-size:12.5px;max-width:420px}
+.pos{color:var(--pos);font-weight:650}.neg{color:var(--neg);font-weight:650}.zero{color:var(--zero)}
+.split{display:grid;grid-template-columns:2fr 1fr;gap:14px}@media (max-width:900px){.split{grid-template-columns:1fr}}
+video{width:100%;border-radius:8px;background:#000;aspect-ratio:16/9}
+.rounds{display:flex;gap:8px;flex-wrap:wrap}.rnd{border:1px solid var(--line);border-radius:10px;padding:6px 10px;text-align:center;min-width:72px}
+iframe{width:100%;height:80vh;border:0;border-radius:12px;background:#fff}
 </style></head><body>
 <header><h1>r6hud</h1><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="tips">Tips</button>
@@ -40,7 +48,22 @@ label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mut)}select,inp
  <div class="card"><h2>Activity</h2><div class="log" id="log"></div></div>
 </div></section>
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
-<section id="matches" class="hidden"><div class="card"><h2>Matches</h2><div class="sub">The match list and reports with the video player come next.</div></div></section>
+<section id="matches" class="hidden">
+ <div id="m-list" class="card"><div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0">Matches</h2>
+  <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
+  <table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Rounds</th><th>Fights</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
+  <div class="sub" id="m-empty"></div></div>
+ <div id="m-detail" class="hidden">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><button class="b" id="m-back">&larr; All matches</button>
+   <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div></div>
+   <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
+  <div class="split"><div class="card vid"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
+   <div class="sub" style="margin-top:6px">Click a play to jump to it (3 s before the fight). The sound is the mix track.</div></div>
+   <div class="card"><h2>Rounds</h2><div class="rounds" id="d-rounds"></div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Plays</h2><table class="tbl"><thead><tr><th>Round</th><th>Clock</th><th>Room</th><th>Outcome</th><th class="n">Score</th><th>Why</th></tr></thead>
+   <tbody id="d-plays"></tbody></table></div>
+  <div class="card hidden" id="d-report-card" style="margin-top:14px;padding:0"><iframe id="d-iframe" title="Full report"></iframe></div>
+ </div></section>
 <section id="settings" class="hidden"><div class="grid"><div class="card"><h2>Recording</h2>
  <label>Monitor</label><select id="s-monitor"></select>
  <label>Microphone</label><select id="s-mic"></select>
@@ -90,5 +113,24 @@ $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-mon
 $("watch").onclick=()=>post("/api/recorder/start",{now:false}).then(tick);
 $("now").onclick=()=>post("/api/recorder/start",{now:true}).then(tick);
 $("stop").onclick=()=>post("/api/recorder/stop").then(tick);
+const P=n=>n==null?'<span class="zero">–</span>':`<span class="${n>0?"pos":n<0?"neg":"zero"}">${n>0?"+":""}${n}</span>`;
+const mmss=s=>s==null?"":`${s/60|0}:${String(Math.round(s%60)).padStart(2,"0")}`;
+async function matches(){const ms=await (await fetch("/api/matches",{cache:"no-store"})).json();
+ $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${m.id}"><td>${E(m.played||"?")}</td><td>${E(m.map)}</td><td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td>
+  <td>${m.fights}</td><td class="n">${P(m.score)}</td><td class="sub">${m.video?"video":""}</td></tr>`).join("");
+ $("m-empty").textContent=ms.length?"":"No matches yet. Recordings appear here once they're scanned.";
+ document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
+async function openMatch(id){const d=await (await fetch("/api/match/"+id,{cache:"no-store"})).json();
+ $("m-list").classList.add("hidden");$("m-detail").classList.remove("hidden");$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
+ $("d-title").innerHTML=`${E(d.map)} ${P(d.score)}`;$("d-sub").textContent=`${d.played||""} · ${d.name}`;
+ const v=$("d-video");if(d.video){v.classList.remove("hidden");v.src="/video/"+id;$("d-novideo").textContent=""}else{v.removeAttribute("src");v.classList.add("hidden");$("d-novideo").textContent="The recording isn't on this PC any more."}
+ $("d-report").disabled=!d.report;$("d-report").onclick=()=>{$("d-iframe").src="/report/"+id;$("d-report-card").classList.remove("hidden");$("d-report-card").scrollIntoView({behavior:"smooth"})};
+ $("d-rounds").innerHTML=d.rounds.map(r=>`<div class="rnd"><div>R${E(r.round)}</div><div class="sub">${E(r.side||"?")}</div>${P(r.total)}</div>`).join("")||'<div class="sub">no rounds</div>';
+ $("d-plays").innerHTML=d.plays.map(p=>`<tr class="click" data-t="${p.start_s??""}"><td>R${E(p.round)}</td><td>${E(p.clock)}</td><td>${E(p.room)}</td><td>${E(p.outcome)}</td>
+  <td class="n">${P(p.score)}</td><td class="why">${E(p.reasons)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">no plays</td></tr>';
+ document.querySelectorAll("#d-plays tr[data-t]").forEach(tr=>tr.onclick=()=>{const t=parseFloat(tr.dataset.t);if(!isNaN(t)&&d.video){v.currentTime=Math.max(0,t-3);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})}})}
+$("m-back").onclick=()=>{const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden");matches()};
+$("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();$("m-empty").textContent=r.added?`added ${r.added}`:($("m-rows").children.length?"":"No matches yet.")};
+document.querySelector('nav button[data-tab="matches"]').addEventListener("click",matches);
 tick();tips();setInterval(tick,1000);setInterval(tips,60000);
 </script></body></html>
