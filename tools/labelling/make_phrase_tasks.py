@@ -127,7 +127,8 @@ def main(argv=None):
     ap.add_argument("--skip", nargs="*", default=[], help="labels.json files whose phrases are done (a fresh batch)")
     ap.add_argument("--name", default="labelstudio_tasks.json", help="the tasks file's name")
     a = ap.parse_args(argv)
-    done = {(r["recording"], round(float(r["video_s"]), 1)) for f in a.skip
+    # matched by the words and their time, not the file name: recordings are renamed after their scan
+    done = {(r["text"].strip(), round(float(r["video_s"]), 1)) for f in a.skip
             for r in json.loads(Path(f).read_text(encoding="utf-8"))}
     out = Path(a.out)
     cands = []
@@ -152,7 +153,7 @@ def main(argv=None):
                           "map": map_title(meta.get("map")), "round": fr.get("round", ""),
                           "side": fr.get("side", ""), "phase": fr.get("phase", "") or "between rounds",
                           "sites": sites.get(fr.get("round", ""), "")})
-    cands = [c for c in cands if (c["recording"], round(c["video_s"], 1)) not in done]
+    cands = [c for c in cands if (c["text"], round(c["video_s"], 1)) not in done]
     print(f"{len(cands)} phrases in {len({c['recording'] for c in cands})} recordings" + (f" ({len(done)} already labelled, left out)" if done else ""))
     chosen = pick(cands, a.n, a.plan_share, a.seed)
     tasks = []
