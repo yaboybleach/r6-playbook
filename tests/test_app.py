@@ -443,6 +443,11 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     d = json.loads(_req(port, "/api/match/" + bank["id"])[1])
     assert d["limited"] and [r["won"] for r in d["replay"]] == [False, True, False] and d["team"][0]["me"]
     assert _req(port, "/api/match/rMatch-../../etc")[0] == 404
+    assert bank["stats"]["sides"] and not bank["stats"]["intel"]           # no round intel: results only
+    assert d["stats"]["line"]["rounds"] == 3 and d["stats"]["team"][0]["me"]
+    hist = json.loads(_req(port, "/api/history")[1])
+    assert [m["map"] for m in hist["matches"]] == ["Bank", "House"] and hist["missing_intel"] == 2
+    assert hist["trends"]["windows"][-1]["wins"] == 1
     h = json.loads(_req(port, "/api/home")[1])
     assert h["match"]["limited"] and h["match"]["map"] == "Bank"            # the last match wasn't recorded
     assert [x["map"] for x in h["session"]] == ["House", "Bank"] and h["session"][0]["score"] == 30

@@ -100,7 +100,7 @@ def test_phone_server_end_to_end(service):
         cookie = headers["Set-Cookie"].split(";")[0]
         status, _, body = _get(base + "api/home", cookie)
         assert status == 200 and json.loads(body)["match"]["map"] == "Bank"
-        for path in ("api/matches", "api/tips", "api/profile", "api/playbook?map=Bank&side=attack", "api/match/rMatch-2026-11-28_20-00-00-1"):
+        for path in ("api/matches", "api/history", "api/tips", "api/profile", "api/playbook?map=Bank&side=attack", "api/match/rMatch-2026-11-28_20-00-00-1"):
             status, _, body = _get(base + path, cookie)
             assert status == 200, path
             assert '"video"' not in body.decode() and '"report"' not in body.decode(), path

@@ -111,10 +111,15 @@ async function home(){let h;try{h=await get("/api/home")}catch(e){return fail("h
 
 // ---- Matches ----
 let MATCHES=null;
-async function matches(){try{MATCHES=await get("/api/matches")}catch(e){return fail("matches",e)}
- $("matches").innerHTML=MATCHES.length?`<div class="card" style="padding:0 16px">`+MATCHES.map(m=>`<button class="row" data-m="${E(m.id)}">
-  <div class="grow"><div class="t">${E(m.map)} ${result(m.result)}</div><div class="sub">${E(when(m.at))} · ${E(m.rounds??"?")} rounds${m.limited?" · report only":""}</div></div>
-  <div class="score ${SC(m.score)}">${PTS(m.score)}</div></button>`).join("")+`</div>`:'<div class="empty">No matches yet.</div>'}
+const PC=x=>x==null?"–":Math.round(100*x)+"%",KD=x=>x==null?"–":x.toFixed(2);
+const KDA=s=>s&&s.intel?` · ${s.kills}–${s.deaths}–${s.assists??0} · K/D ${KD(s.kd)} · HS ${PC(s.hs_pct)}`:"";
+function histCard(h){const W=h.trends.windows;if(!W.length)return"";
+ return `<h2>History</h2><div class="card" style="padding:4px 16px">`+W.map(w=>`<div class="row"><div class="grow"><div class="t">${w.label=="all"?"All "+w.matches+" matches":"Last "+w.label.slice(5)}</div>
+  <div class="sub">Won ${PC(w.win_rate)} · K/D ${KD(w.kd)} · HS ${PC(w.hs_pct)} · opening duels ${w.opening_won}–${w.opening_lost}</div></div></div>`).join("")+`</div><h2>Matches</h2>`}
+async function matches(){let H=null;try{[MATCHES,H]=await Promise.all([get("/api/matches"),get("/api/history").catch(()=>null)])}catch(e){return fail("matches",e)}
+ $("matches").innerHTML=(H?histCard(H):"")+(MATCHES.length?`<div class="card" style="padding:0 16px">`+MATCHES.map(m=>`<button class="row" data-m="${E(m.id)}">
+  <div class="grow"><div class="t">${E(m.map)} ${result(m.result)}</div><div class="sub">${E(when(m.at))} · ${E(m.rounds??"?")} rounds${m.limited?" · report only":""}${E(KDA(m.stats))}</div></div>
+  <div class="score ${SC(m.score)}">${PTS(m.score)}</div></button>`).join("")+`</div>`:'<div class="empty">No matches yet.</div>')}
 async function match(id){$("matches").innerHTML='<div class="empty">loading…</div>';let d;
  try{d=await get("/api/match/"+encodeURIComponent(id))}catch(e){return fail("matches",e)}
  const mine={};(d.replay||[]).forEach(x=>mine[String(x.round)]=x);
@@ -122,11 +127,12 @@ async function match(id){$("matches").innerHTML='<div class="empty">loading…</
  const top=Math.max(0,...rs.map(r=>r.total||0));rs.forEach(r=>r.best=top>0&&r.total==top);
  const plays=(d.plays||[]).filter(p=>p.score!=null).sort((a,b)=>Math.abs(b.score)-Math.abs(a.score)).slice(0,8);
  $("matches").innerHTML=`<button class="back" id="back">‹ Matches</button>
-  <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>
+  <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>${d.stats&&d.stats.line.intel?`<div class="sub">You: ${E(KDA(d.stats.line).slice(3))} · opening duels ${d.stats.line.opening.won}–${d.stats.line.opening.lost}</div>`:""}
   ${d.score!=null?`<div class="big">${PTS(d.score)}</div><div class="sub">points</div>`:""}</div>
   <h2>Rounds</h2>${rounds(rs)}`+
   (plays.length?`<h2>Biggest fights</h2><div class="card" style="padding:4px 16px">`+plays.map(p=>`<div class="row"><div class="score ${SC(p.score)}">${PTS(p.score)}</div><div class="grow"><div class="t">${E((p.outcome||"fight").replace(/^./,c=>c.toUpperCase()))} in ${E(p.room||"an unknown room")}</div><div class="sub">R${E(p.round)}${p.clock!=null&&p.clock!==""?" · "+E(CLK(p.clock)):""}</div></div></div>`).join("")+`</div>`:"")+
-  (d.team&&d.team.length?`<h2>Team</h2><div class="card">`+d.team.map(t=>`<div class="sub"><b style="color:var(--ink)">${E(t.name)}</b>${t.me?" (you)":""}: ${E(Object.values(t.operators||{}).join(", "))}</div>`).join("")+`</div>`:"");
+  (d.stats&&d.stats.team.length?`<h2>Team</h2><div class="card" style="padding:4px 16px">`+d.stats.team.map(t=>`<div class="row"><div class="grow"><div class="t">${E(t.name)}${t.me?" (you)":""}</div><div class="sub">${E(t.top_operators.join(", "))}</div></div><div class="sub">${t.kills==null?"":E(t.kills+"–"+t.deaths+(t.kd!=null?" · "+KD(t.kd):""))}</div></div>`).join("")+`</div>`:
+  d.team&&d.team.length?`<h2>Team</h2><div class="card">`+d.team.map(t=>`<div class="sub"><b style="color:var(--ink)">${E(t.name)}</b>${t.me?" (you)":""}: ${E(Object.values(t.operators||{}).join(", "))}</div>`).join("")+`</div>`:"");
  $("back").onclick=matches;scrollTo(0,0)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b)match(b.dataset.m)});
 
