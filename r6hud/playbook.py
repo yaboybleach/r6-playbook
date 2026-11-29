@@ -335,7 +335,7 @@ def voice_calls(said: list[dict], plays: list[dict], map_name: str | None, sides
         if rnd in out:
             continue
         clock = p.get("clock_s")
-        early = p.get("phase") == "prep" or (p.get("phase") == "action" and clock not in (None, "")
+        early = p.get("phase") in ("prep", "ban") or (p.get("phase") == "action" and clock not in (None, "")
                                               and float(clock) >= 180 - ROUND_START_S)
         if not early:
             continue

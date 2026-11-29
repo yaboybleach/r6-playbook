@@ -194,11 +194,14 @@ def parse_strategy(text: str, map_name: str | None = None) -> dict | None:
 DEDUPE_S = 10.0          # the same kind of plan said again within this long is one call
 
 
-def place_phrases(phrases: list[dict], rows: list[dict]) -> list[dict]:
+def place_phrases(phrases: list[dict], rows: list[dict], brs: list[dict] | None = None) -> list[dict]:
     """The player's mic phrases (the scan's _phrases.csv) placed in their round: {round, phase,
-    clock_s, video_s, text}. Phrases outside the scanned rows (another match of the recording) and
-    between rounds are left out."""
+    clock_s, video_s, text}. Phrases outside the scanned rows (another match of the recording) are
+    left out. brs: the ban phases (r6hud.rounds.breaks); what's said in one is about the round
+    that follows, so it goes to that round with phase 'ban'. Without them, phrases between
+    rounds are left out."""
     import bisect
+    from .rounds import break_at
     timed = sorted((float(r["video_s"]), r) for r in rows if r.get("round") not in (None, ""))
     if not timed:
         return []
@@ -208,6 +211,11 @@ def place_phrases(phrases: list[dict], rows: list[dict]) -> list[dict]:
         try:
             t = float(p["video_s"])
         except (KeyError, TypeError, ValueError):
+            continue
+        b = break_at(brs or [], t)
+        if b is not None:
+            out.append({"round": b["before"], "phase": "ban", "clock_s": None,
+                        "video_s": round(t, 2), "text": (p.get("text") or "").strip()})
             continue
         if t < ts[0] - 1 or t > ts[-1] + 1:
             continue
@@ -219,13 +227,14 @@ def place_phrases(phrases: list[dict], rows: list[dict]) -> list[dict]:
     return out
 
 
-def round_plans(phrases: list[dict], rows: list[dict], map_name: str | None = None) -> list[dict]:
+def round_plans(phrases: list[dict], rows: list[dict], map_name: str | None = None,
+                brs: list[dict] | None = None) -> list[dict]:
     """The strategy calls in the player's mic phrases (the scan's _phrases.csv), each placed in
     its round (place_phrases): {round, phase, clock_s, video_s, kind, who, site, detail, text,
     match}. The same kind said again within DEDUPE_S keeps the first (it's the call; the rest
     repeat it)."""
     out, last = [], {}
-    for p in place_phrases(phrases, rows):
+    for p in place_phrases(phrases, rows, brs):
         got = parse_strategy(p["text"], map_name)
         if got is None:
             continue

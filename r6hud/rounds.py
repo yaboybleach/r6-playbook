@@ -90,3 +90,76 @@ def segment(rows: list[dict]) -> None:
     for r in rows:
         if r["round"] in renumber:
             r["round"] = renumber[r["round"]]
+
+
+# Between rounds (and before the first) the game shows the ban phase and operator select: the
+# map's name is on screen, then the lineup cards. No round clock, so segment() leaves those
+# rows with the round that just ended; breaks() splits them off. Ranked and Unranked play 6
+# rounds, then overtime from round 7, where the ban phase changes; Quick Match has no bans.
+REGULATION = 6
+BAN_MODES = ("ranked", "unranked")
+
+
+def _f(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _rnd(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _set(v) -> bool:
+    return v not in (None, "") and str(v).strip(",") != ""
+
+
+def break_kind(before: int, match_type: str | None = None) -> str:
+    """'ban' (the ban phase), 'overtime' (the break before an overtime round) or 'select'
+    (operator select only: a mode without bans)."""
+    if match_type and match_type.strip().lower() not in BAN_MODES:
+        return "select"
+    return "overtime" if before > REGULATION else "ban"
+
+
+BREAK_NAMES = {"ban": "Ban phase", "overtime": "Overtime", "select": "Operator select"}
+
+
+def breaks(rows: list[dict], match_type: str | None = None) -> list[dict]:
+    """The ban phase / operator select before each round, from a scan's rows (in memory or read
+    back from _frames.csv): [{"before": round, "start": s, "end": s, "kind", "name", "map"}].
+    It starts at the first frame after the last round clock that shows the map name or the
+    lineup cards (the scoreboard and kill cam before that stay with the round) and ends where
+    the next round's prep begins. A gap where neither screen was read isn't a break."""
+    rs = [(t, _rnd(r.get("round")), r) for r in rows if (t := _f(r.get("video_s"))) is not None]
+    first: dict[int, float] = {}
+    order: list[int] = []
+    for t, n, _ in rs:
+        if n is not None and n not in first:
+            first[n] = t
+            order.append(n)
+    out = []
+    for k, n in enumerate(order):
+        prev = order[k - 1] if k else None
+        mine = [(t, r) for t, m, r in rs if t < first[n] and m == prev]
+        clocks = [t for t, r in mine if _set(r.get("clock_s")) or _set(r.get("clock_est"))]
+        after = clocks[-1] if clocks else None
+        screen = [(t, r) for t, r in mine if (after is None or t > after)
+                  and (_set(r.get("map_name")) or _set(r.get("lineup")))]
+        if not screen:
+            continue
+        kind = break_kind(n, match_type)
+        maps = [r.get("map_name") for _, r in screen if _set(r.get("map_name"))]
+        out.append({"before": n, "start": screen[0][0], "end": first[n], "kind": kind,
+                    "name": BREAK_NAMES[kind], "map": max(set(maps), key=maps.count) if maps else None})
+    return out
+
+
+def break_at(brs: list[dict], t) -> dict | None:
+    """The break a moment falls in, or None."""
+    t = _f(t)
+    return next((b for b in brs if t is not None and b["start"] <= t < b["end"]), None)

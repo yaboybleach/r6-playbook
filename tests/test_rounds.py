@@ -75,3 +75,79 @@ def test_next_prep_that_lines_up_with_the_old_clock_is_still_a_new_round():
     segment(rows)
     got = [(r["round"], r["phase"]) for r in rows]
     assert got[2] == (1, "action") and got[5] == (2, "prep") and got[9] == (2, "action")
+
+
+def _match(n_rounds=8):
+    """A scan's rows: per round a ban phase (map name, then lineup cards), prep, action, then
+    the scoreboard; times in seconds."""
+    rows, t = [], 0.0
+    for n in range(1, n_rounds + 1):
+        for k in range(6):                                   # ban phase / operator select
+            rows.append({"video_s": t, "round": n - 1 or None, "phase": "action" if n > 1 else None, "clock_s": None,
+                         "map_name": "oregon" if k < 3 else "", "lineup": "" if k < 3 else "ash,,,,"})
+            t += 10
+        for c in (40, 20, 5):
+            rows.append({"video_s": t, "round": n, "phase": "prep", "clock_s": c, "map_name": "", "lineup": ""})
+            t += 10
+        for c in (170, 100, 30):
+            rows.append({"video_s": t, "round": n, "phase": "action", "clock_s": c, "map_name": "", "lineup": ""})
+            t += 10
+        rows.append({"video_s": t, "round": n, "phase": "action", "clock_s": None, "map_name": "", "lineup": ""})
+        t += 10                                              # scoreboard: stays with the round
+    return rows
+
+
+def test_ban_phases_between_rounds_and_overtime():
+    from r6hud.rounds import break_at, breaks
+    rows = _match()
+    got = breaks(rows, "Ranked")
+    assert [b["before"] for b in got] == list(range(1, 9))
+    assert [b["kind"] for b in got] == ["ban"] * 6 + ["overtime"] * 2
+    b2 = got[1]
+    assert b2["start"] == 130 and b2["end"] == 190 and b2["map"] == "oregon"
+    assert break_at(got, 120) is None and break_at(got, 135)["before"] == 2 and break_at(got, 190) is None
+    assert {b["kind"] for b in breaks(rows, "Quick Match")} == {"select"}
+    assert breaks([dict(r, map_name="", lineup="") for r in rows]) == []      # nothing read: no break
+
+
+def test_said_in_the_ban_phase_is_for_the_next_round():
+    from r6hud.rounds import breaks
+    from r6hud.strategy import place_phrases
+    rows = [dict(r, round=r["round"] or None) for r in _match(3)]
+    said = [{"video_s": 5, "text": "what do we ban"}, {"video_s": 140, "text": "go vertical"},
+            {"video_s": 100, "text": "one left"}]
+    got = place_phrases(said, rows, breaks(rows))
+    assert [(p["round"], p["phase"]) for p in got] == [(1, "ban"), (1, "action"), (2, "ban")]
+    assert [p["round"] for p in place_phrases(said, rows)] == [1, 1]        # without breaks: as before
+
+
+def test_report_has_a_ban_phase_card_before_each_round():
+    from r6hud.report import build_report
+    rows = _match(7)
+    totals = [{"round": n, "side": "attack", "total": 0} for n in range(1, 8)]
+    plans = [{"round": 2, "phase": "ban", "clock_s": None, "video_s": 140.0, "kind": "pick / ban", "text": "ban the Thatcher"}]
+    page = build_report([], [], totals, rows, [], map_name="oregon", plans=plans, match_type="Ranked")
+    assert page.count('class="card ban"') == 7 and page.count(">Overtime<") == 1
+    ban2, r1, r2 = page.index('id="b2"'), page.index('id="r1"'), page.index('id="r2"')
+    assert r1 < ban2 < r2                                      # between round 1 and round 2
+    assert ban2 < page.index("ban the Thatcher") < r2 and "+0:10" in page[ban2:r2]
+    assert "overtime starts" in page and "before the match" in page
+
+
+def test_app_play_list_has_ban_phases(tmp_path):
+    import csv
+    from r6hud.app import service as sv
+    pre = str(tmp_path / "m")
+    rows = _match(2)
+    with open(pre + "_frames.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["video_s", "round", "phase", "clock_s", "map_name", "lineup"])
+        w.writeheader()
+        w.writerows({**r, "round": r["round"] or ""} for r in rows)
+    with open(pre + "_plans.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=["round", "phase", "clock_s", "video_s", "kind", "who", "text", "match"])
+        w.writeheader()
+        w.writerow({"round": 2, "phase": "ban", "clock_s": "", "video_s": 140, "kind": "pick / ban", "text": "ban it"})
+        w.writerow({"round": 1, "phase": "action", "clock_s": 100, "video_s": 100, "kind": "rotate", "text": "rotate"})
+    got = sv._playlist(pre, [], [], "full", "Ranked")
+    assert [(r["round"], bool(r.get("break"))) for r in got] == [("1", True), ("1", False), ("2", True), ("2", False)]
+    assert [x["clock"] for x in got[2]["rows"]] == ["+0:10"] and len(got[1]["rows"]) == 1 and not got[3]["rows"]

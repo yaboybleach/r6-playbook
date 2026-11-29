@@ -156,6 +156,7 @@ video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9;display:bl
 .src{font-size:10px;font-weight:700;letter-spacing:.8px;padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
 .src.s{background:rgba(90,169,255,.14);color:var(--def)}.src.r{background:rgba(255,181,71,.14);color:var(--acc)}
 .planchip{display:inline-block;margin-top:6px;font-size:11.5px;padding:1px 7px;border-radius:99px;background:rgba(255,181,71,.12);color:var(--acc);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.pl-round.ban{background:transparent;border-style:dashed}.pl-round.ban .hd h3{color:var(--mut)}
 .pl-round .rplan{font-size:13px;margin:6px 0 2px;color:var(--ink)}.pl-round .rplan b{color:var(--acc);font-weight:600}
 .pl.plan .w{color:var(--acc)}
 .pl-legend{display:flex;gap:16px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;margin:0 0 10px}
@@ -1030,7 +1031,10 @@ function plRow(x,d){const jump=x.t!=null&&d.video&&!d.limited;const at=jump?` da
 function renderPlaylist(d){const L=d.playlist||[];const anyRep=L.some(r=>r.rows.some(x=>x.src=="replay"||x.confirmed));
  $("d-pl-hint").textContent=d.video&&!d.limited?"click a row to jump to it":"";
  $("d-pl-legend").innerHTML=anyRep?`<span>${MK_REPLAY}Replay: what your recording showed</span><span>${MK_REPORT}Report: the game's record of the match</span><span style="color:var(--pos)">✓ the report confirms it</span><span style="color:var(--acc)">▍ corrected by the report</span>`:"";
- $("d-playlist").innerHTML=L.map(r=>{const me=r.me,c=r.check;
+ $("d-playlist").innerHTML=L.map(r=>{if(r.break){const m=Math.floor(r.secs/60),s=String(r.secs%60).padStart(2,"0");
+   return `<div class="pl-round ban" data-r="${E(r.round)}"><div class="hd"><h3>${E(r.name)}</h3><span class="sub">${r.round=="1"?"before the match":"before round "+E(r.round)} · ${m}:${s}</span></div>
+   ${r.rows.map(x=>plRow(x,d)).join("")||'<div class="sub">nothing said or read</div>'}</div>`}
+  const me=r.me,c=r.check;
   const chk=c?(c.ok?'<div class="chk ok">✓ matches the report</div>':`<div class="chk bad">${E(c.note)}</div>`):(r.recorded||d.limited?"":'<div class="chk sub">not in the recording</div>');
   const cd=((d.rounds||[]).find(x=>String(x.round)==String(r.round))||{}).called;
   return `<div class="pl-round" data-r="${E(r.round)}"><div class="hd"><h3>Round ${E(r.round)}</h3>${WL(r.won)}${SIDE(r.side)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span>

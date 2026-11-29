@@ -206,11 +206,11 @@ def load_phrases(out: Path) -> list[dict]:
     return []
 
 
-def load_plans(out: Path, rows: list[dict], map_name: str | None = None) -> list[dict]:
+def load_plans(out: Path, rows: list[dict], map_name: str | None = None, brs: list[dict] | None = None) -> list[dict]:
     """The strategy calls in the recording's mic phrases, placed in this match's rounds
     (r6hud.strategy.round_plans)."""
     from .strategy import round_plans
-    return round_plans(load_phrases(out), rows, map_name)
+    return round_plans(load_phrases(out), rows, map_name, brs)
 
 
 def round_outcomes(totals: list[dict], intel: dict | None, plans: list[dict]) -> None:
@@ -246,12 +246,15 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     write_csv(out.with_name(out.name + "_plays.csv"), plays)
     # scored things that aren't fights (prep intel, wasted utility), in time order
     write_csv(out.with_name(out.name + "_items.csv"), items)
-    plans = load_plans(out, rows, map_name) if callouts_on else []
+    from .rounds import breaks
+    match_type = (replay or {}).get("match_type")
+    brs = breaks(rows, match_type)
+    plans = load_plans(out, rows, map_name, brs) if callouts_on else []
     write_csv(out.with_name(out.name + "_plans.csv"), plans,
               fields=["round", "phase", "clock_s", "video_s", "kind", "who", "site", "detail", "match", "text"])
     # every mic phrase in its round: the playbook hears play names said as calls (r6hud.playbook)
     from .strategy import place_phrases
-    write_csv(out.with_name(out.name + "_said.csv"), place_phrases(load_phrases(out), rows) if callouts_on else [],
+    write_csv(out.with_name(out.name + "_said.csv"), place_phrases(load_phrases(out), rows, brs) if callouts_on else [],
               fields=["round", "phase", "clock_s", "video_s", "text"])
     round_outcomes(totals, (replay or {}).get("intel"), plans)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
@@ -275,7 +278,7 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
                           items=items, totals=totals, rows=rows,
                           events=events, map_name=map_name, video=meta.get("video"), loadouts=loadouts,
                           lineups=lineups, plays=plays, enemies=m.get("enemies"),
-                          intel=(replay or {}).get("intel"), plans=plans)
+                          intel=(replay or {}).get("intel"), plans=plans, match_type=match_type)
     print(f"map: {map_name or 'unknown (callouts kept as cleaned OCR)'}")
     print("rounds: " + (", ".join(f"R{n} {s or '?'}" for n, s in rounds) or "none found"))
     print(f"{len(events)} events, {len(fights)} fights -> {out}_events.csv, {out}_fights.csv")

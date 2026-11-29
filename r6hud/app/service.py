@@ -603,7 +603,8 @@ class Service:
         intel = _intel(rep, prefix)
         called = self.round_plays(rep, [m])
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
-                "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode),
+                "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode,
+                                                        (rep or {}).get("match_type")),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
                             "fights": _num(r.get("fights")),
@@ -1331,6 +1332,8 @@ def call_words(reasons: str) -> str:
 
 
 def _clock_txt(c, prep=False) -> str:
+    if prep == "ban":
+        return "ban phase"
     if prep:
         return "prep"
     try:
@@ -1389,7 +1392,7 @@ def _scan_rows(prefix: str, mode: str) -> dict:
             plan_t.add(round(t or 0, 1))
             rounds.setdefault(str(p.get("round") or ""), []).append({
                 "src": "scan", "kind": "plan", "t": t, "pts": None, "detail": "",
-                "clock": _clock_txt(p.get("clock_s"), p.get("phase") == "prep"), "what": plan_text(p, mode)})
+                "clock": _clock_txt(p.get("clock_s"), "ban" if p.get("phase") == "ban" else p.get("phase") == "prep"), "what": plan_text(p, mode)})
         for v in rounds.values():
             v[:] = [r for r in v if not (r["kind"] == "said" and round(r["t"] or 0, 1) in plan_t)]
     return rounds
@@ -1413,7 +1416,7 @@ def _round_plans(prefix: str | None, mode: str) -> dict:
     for p in _csv(prefix + "_plans.csv"):
         out.setdefault(str(p.get("round") or ""), []).append(
             {"kind": p.get("kind"), "who": p.get("who"),
-             "clock": _clock_txt(p.get("clock_s"), p.get("phase") == "prep")})
+             "clock": _clock_txt(p.get("clock_s"), "ban" if p.get("phase") == "ban" else p.get("phase") == "prep")})
     return out
 
 
@@ -1426,10 +1429,13 @@ def _same_moment(e: dict) -> set:
     return set()
 
 
-def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], mode: str) -> list[dict]:
+def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], mode: str,
+              match_type: str | None = None) -> list[dict]:
     """The match's play list, round by round: what the scan read and what the replay recorded, in
     the order they happened. A replay kill or death of yours that the scan also read is folded
-    into the scan's row ("confirmed"); corrections made from the replay are marked."""
+    into the scan's row ("confirmed"); corrections made from the replay are marked. With a scan,
+    the ban phase before a round (r6hud.rounds.breaks) is its own entry ("break": True) with
+    what was said and read in it, ahead of the round."""
     rounds = _scan_rows(prefix, mode) if prefix else {}
     plans = _round_plans(prefix, mode)
     intel = {str(x["round"]): x for x in intel_rounds}
@@ -1454,7 +1460,33 @@ def _playlist(prefix: str | None, intel_rounds: list[dict], checks: list[dict], 
                     "won": x.get("won"), "win_condition": x.get("win_condition"), "site": x.get("site"),
                     "me": x.get("me"), "check": check.get(rnd), "recorded": rnd in rounds, "rows": rows,
                     "plans": plans.get(rnd, [])})
-    return out
+    return _with_breaks(out, prefix, match_type) if prefix else out
+
+
+def _with_breaks(out: list[dict], prefix: str, match_type: str | None) -> list[dict]:
+    from ..rounds import break_at, breaks
+    brs = breaks(_csv(prefix + "_frames.csv"), match_type)
+    if not brs:
+        return out
+    held: dict = {}
+    for r in out:
+        keep = []
+        for x in r["rows"]:
+            b = break_at(brs, x.get("t"))
+            (held.setdefault(b["before"], []) if b else keep).append(x)
+        r["rows"] = keep
+    res = []
+    for r in out:
+        b = next((b for b in brs if str(b["before"]) == str(r["round"])), None)
+        if b:
+            rows = sorted(held.get(b["before"], []), key=lambda x: x["t"])
+            for x in rows:
+                d = max(0, int(x["t"] - b["start"]))
+                x["clock"] = f"+{d // 60}:{d % 60:02d}"
+            res.append({"break": True, "round": str(b["before"]), "kind": b["kind"], "name": b["name"],
+                        "start": b["start"], "secs": round(b["end"] - b["start"]), "rows": rows})
+        res.append(r)
+    return res
 
 
 def _intel(r: dict | None, prefix: str | None) -> dict:
