@@ -59,6 +59,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, devices_fn())
             if path == "/api/matches":
                 return self._send(200, service.matches())
+            if path == "/api/history":
+                return self._send(200, service.match_history())
             if path == "/api/scans":
                 return self._send(200, service.scan_list())
             if path == "/api/home":

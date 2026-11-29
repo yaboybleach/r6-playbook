@@ -253,6 +253,25 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .modal textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;min-height:90px;resize:vertical}
 .modal .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .modal>div.wide{width:560px}
+/* match history */
+.hs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.hs-tiles .stat .v{font-size:22px}.hs-tiles .stat .l b{color:var(--ink);font-weight:600}
+.kda{white-space:nowrap;font-variant-numeric:tabular-nums}.kda .k{color:var(--ink);font-weight:650}.kda .sl{color:var(--dim);margin:0 2px}
+.ops-s{font-size:12.5px;color:var(--dim);margin-top:2px}
+.fb-w{color:var(--pos)}.fb-l{color:var(--neg)}
+.rt td{padding:8px 10px}.rt tr.feed td{background:var(--bg2);padding:6px 14px 10px}
+.rt tr.feed .ev{font-size:13.5px}
+.hb{display:grid;grid-template-columns:1fr 44px;gap:8px;align-items:center;min-width:110px}
+.hb .tr{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden}.hb .tr i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.hb span{text-align:right;font-variant-numeric:tabular-nums}
+.chart svg{width:100%;height:auto;display:block}.chart .ax{fill:var(--dim);font-size:11px}
+.chart .grid{stroke:var(--line);stroke-width:1}.chart .ref{stroke:var(--line2);stroke-dasharray:3 3}
+.chart rect.w{fill:var(--pos)}.chart rect.l{fill:var(--neg)}.chart rect.u{fill:var(--zero)}.chart rect:hover{opacity:.75}
+.chart .avg{fill:none;stroke:var(--acc);stroke-width:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.cmp{font-size:12px;margin-left:4px}.cmp.up{color:var(--pos)}.cmp.dn{color:var(--neg)}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:900px){.charts{grid-template-columns:1fr}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><nav>
@@ -367,17 +386,36 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
 
 <section id="matches" class="hidden">
- <div id="m-list"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><h2 style="margin:0">All matches</h2>
+ <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px" id="m-head"><div class="subtabs" id="m-view" style="margin:0"><button data-v="list" class="on">All matches</button><button data-v="hist">History &amp; trends</button></div>
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
+ <div id="m-hist" class="hidden">
+  <div class="sub" id="hs-note" style="margin-bottom:12px"></div>
+  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Matches</th><th class="n">Played</th><th>Win rate</th><th class="n">K/D</th><th class="n">K – D – A</th><th class="n">HS %</th><th>Opening duels won</th><th>Rounds won</th></tr></thead><tbody id="hs-windows"></tbody></table></div>
+  <h2>Over time <small>one bar per match, oldest on the left; hover a bar for the match</small></h2>
+  <div class="charts"><div class="card chart"><div class="sub">K/D per match <span class="dim">· line: average of the last 5</span></div><div id="hs-kd"></div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>Won</span><span><i style="background:var(--neg)"></i>Lost</span><span><i style="background:var(--acc);height:2px;vertical-align:3px"></i>5-match average</span><span>- - K/D 1.0</span></div></div>
+   <div class="card chart"><div class="sub">Headshot % per match <span class="dim">· line: average of the last 5</span></div><div id="hs-hs"></div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>Won</span><span><i style="background:var(--neg)"></i>Lost</span><span><i style="background:var(--acc);height:2px;vertical-align:3px"></i>5-match average</span></div></div>
+   <div class="card chart"><div class="sub">Opening duels per match <span class="dim">· up: first kill was yours, down: you died first</span></div><div id="hs-open"></div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>Won the opening duel</span><span><i style="background:var(--neg)"></i>Lost it</span></div></div>
+   <div class="card chart"><div class="sub">Win rate <span class="dim">· running, over the last 10 matches (from the 5th match on)</span></div><div id="hs-wr"></div>
+    <div class="legend"><span><i style="background:var(--acc);height:2px;vertical-align:3px"></i>Win rate, last 10</span><span>- - 50%</span></div></div></div>
+  <div class="grid2"><div><h2>By map</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th class="n">Played</th><th>Win rate</th><th class="n">K/D</th><th class="n">HS %</th><th>Openings</th></tr></thead><tbody id="hs-maps"></tbody></table></div></div>
+   <div><h2>By mode</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Mode</th><th class="n">Played</th><th>Win rate</th><th class="n">K/D</th><th class="n">HS %</th></tr></thead><tbody id="hs-modes"></tbody></table></div></div></div>
+  <h2>By operator <small>the rounds you played each one (2 or more)</small></h2>
+  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Operator</th><th>Side</th><th class="n">Rounds</th><th>Rounds won</th><th class="n">K/D</th><th class="n">Kills / round</th><th class="n">HS %</th><th>Openings</th></tr></thead><tbody id="hs-ops"></tbody></table></div>
+  <div class="foot"><span>From the game's own match reports only (the Match Replay files), read on this PC. K/D, headshots and opening duels need a report's round data; matches without it still count for wins.</span></div>
+ </div>
+ <div id="m-list">
   <div class="toolbar"><input type="search" id="m-search" placeholder="Search map, date, Ranked, won…">
    <select id="m-show" title="Show"><option value="all">All matches</option><option value="recorded">Recorded</option>
     <option value="limited">Limited (no recording)</option><option value="won">Won</option><option value="lost">Lost</option>
     <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option></select>
    <select id="m-sort" title="Sort by"><option value="recent">Most recent</option><option value="oldest">Oldest first</option>
     <option value="map">Map (A–Z)</option><option value="result">Result (wins first)</option>
-    <option value="rounds">Rounds (most first)</option><option value="score">Score (highest first)</option></select>
+    <option value="rounds">Rounds (most first)</option><option value="kd">K/D (highest first)</option><option value="score">Score (highest first)</option></select>
    <span class="sub" id="m-count"></span></div>
-  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Result</th><th>Rounds</th><th class="n">Fights</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
+  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Result</th><th>Rounds won</th><th class="n">K – D – A</th><th class="n">K/D</th><th class="n">HS %</th><th class="n" title="Opening duels: first kill of the round was yours – you died first">Opening</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
   <div class="empty" id="m-empty"></div></div></div>
  <div id="m-detail" class="hidden">
   <div class="dhead"><button class="b" id="m-back">&larr; All matches</button>
@@ -388,6 +426,11 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
    <div class="sub" style="margin:8px 4px 0">Click a row of the play list, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
    <div class="card"><h2>Rounds <small id="d-filter"></small></h2><div class="drounds" id="d-rounds"></div></div></div>
+  <div id="d-stats" class="hidden" style="margin-top:16px"><div class="hs-tiles" id="d-tiles"></div>
+   <h2 style="margin-top:6px">Rounds <small>from the match report · click a round for its kill feed</small></h2>
+   <div class="card" style="padding:6px 8px;margin-bottom:6px"><table class="tbl rt"><thead><tr><th>Round</th><th>Side</th><th>Site</th><th>Result</th><th>You</th><th class="n">Kills</th><th>First blood</th><th>Bomb</th></tr></thead><tbody id="d-rtable"></tbody></table></div>
+   <h2>Your team <small id="d-team-src"></small></h2>
+   <div class="card" style="padding:6px 8px;margin-bottom:16px"><table class="tbl team"><thead><tr><th>Player</th><th class="n">K – D – A</th><th class="n">K/D</th><th class="n">HS %</th><th>Operators by round</th></tr></thead><tbody id="d-team2"></tbody></table></div></div>
   <div class="card hidden" id="d-lrounds-card" style="margin-top:0"><h2>Rounds</h2><div class="rounds" id="d-lrounds"></div></div>
   <div id="d-plays-wrap"><h2>Play list <small id="d-pl-hint"></small></h2>
    <div class="card hidden" id="d-checks" style="margin-bottom:10px"></div>
@@ -932,12 +975,12 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
   map:(a,b)=>(a.map||"").localeCompare(b.map||"")||at(b).localeCompare(at(a)),
   result:(a,b)=>num(won(b)===true?2:won(b)===false?1:0)-num(won(a)===true?2:won(a)===false?1:0)||at(b).localeCompare(at(a)),
   rounds:(a,b)=>num(b.rounds,-1)-num(a.rounds,-1)||at(b).localeCompare(at(a)),
-  score:(a,b)=>num(b.score,-1e9)-num(a.score,-1e9)||at(b).localeCompare(at(a))}[sort];
+  score:(a,b)=>num(b.score,-1e9)-num(a.score,-1e9)||at(b).localeCompare(at(a)),
+  kd:(a,b)=>num((b.stats||{}).kd,-1)-num((a.stats||{}).kd,-1)||at(b).localeCompare(at(a))}[sort];
  ms=ms.slice().sort(by);
  $("m-count").textContent=ms.length==allMatches.length?`${ms.length} matches`:`${ms.length} of ${allMatches.length}`;
- $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
-  <td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td>
-  <td class="n">${m.fights??"–"}</td><td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
+ $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}${m.stats&&m.stats.operators.length?`<div class="ops-s">${E(m.stats.operators.join(", "))}</div>`:""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
+  ${STATCELLS(m)}<td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
  $("m-empty").textContent=ms.length?"":allMatches.length?"No match fits that search.":"No matches yet. Recordings appear here once they're scanned.";
  document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
 function seek(t){const v=$("d-video");if(t==null||isNaN(t)||!v.src)return;const go=()=>{v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})};
@@ -948,7 +991,7 @@ function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEa
  if($("d-all"))$("d-all").onclick=()=>filterRound(null)}
 let current=null;
 async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;
- $("m-list").classList.add("hidden");$("m-detail").classList.remove("hidden");$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
+ $("m-list").classList.add("hidden");$("m-hist").classList.add("hidden");$("m-head").classList.add("hidden");$("m-detail").classList.remove("hidden");renderStats(d);$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
  $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`;
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
  ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
@@ -1002,8 +1045,90 @@ function renderIntel(d){renderPlaylist(d);
   ((d.fixes||[]).length?`<div class="sub">Corrected from the match report (scores include these): ${d.fixes.map(E).join(" · ")}</div>`:"");
  const ts=d.team_stats||[];$("d-tstats").classList.toggle("hidden",!ts.length);
  $("d-tstats").innerHTML=ts.length?`<table class="tbl"><thead><tr><th>Your team this match</th><th class="n">Kills</th><th class="n">Deaths</th><th class="n">Assists</th><th class="n">Headshots</th></tr></thead><tbody>${
-  ts.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.kills??""}</td><td class="n">${p.deaths??""}</td><td class="n">${p.assists??""}</td><td class="n">${p.headshotPercentage!=null?Math.round(p.headshotPercentage)+"%":""}</td></tr>`).join("")}</tbody></table>`:""}
-function backToList(){const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-list").classList.remove("hidden")}
+  ts.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.kills??""}</td><td class="n">${p.deaths??""}</td><td class="n">${p.assists??""}</td><td class="n">${p.headshotPercentage!=null?Math.round(p.headshotPercentage)+"%":""}</td></tr>`).join("")}</tbody></table>`:"";
+ if(d.stats&&d.stats.team.length){$("d-tstats").classList.add("hidden");$("d-team-wrap").classList.add("hidden")}}
+function backToList(){const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-head").classList.remove("hidden");mView(mv)}
+let mv="list";
+function mView(v){mv=v;document.querySelectorAll("#m-view button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
+ $("m-list").classList.toggle("hidden",v!="list");$("m-hist").classList.toggle("hidden",v!="hist");if(v=="hist")historyView()}
+document.querySelectorAll("#m-view button").forEach(b=>b.onclick=()=>mView(b.dataset.v));
+// ---- match history (r6hud.match_stats): from the game's match reports only ----
+const PC=x=>x==null?"–":Math.round(100*x)+"%";
+const KD=x=>x==null?"–":x.toFixed(2);
+const KDA=s=>s&&s.kills!=null?`<span class="kda"><span class="k">${s.kills}</span><span class="sl">–</span>${s.deaths??"–"}<span class="sl">–</span>${s.assists??"–"}</span>`:'<span class="dim">–</span>';
+const OPEN=o=>o?`<span class="kda"><span class="fb-w">${o.won}</span><span class="sl">–</span><span class="fb-l">${o.lost}</span></span>`:'<span class="dim">–</span>';
+const SIDES=sd=>sd?["attack","defense"].filter(k=>sd[k][1]).map(k=>`${SIDE(k)} <span class="num">${sd[k][0]}/${sd[k][1]}</span>`).join(" "):"";
+function STATCELLS(m){const s=m.stats;
+ if(!s)return `<td>${m.rounds??"?"} <span class="sub">${E(m.sides)}</span></td><td class="n dim">–</td><td class="n dim">–</td><td class="n dim">–</td><td class="n dim">–</td>`;
+ if(!s.intel)return `<td style="white-space:nowrap">${SIDES(s.sides)}</td><td class="n" colspan="4"><span class="dim" title="This match report has no round data">no round data in this report</span></td>`;
+ return `<td style="white-space:nowrap">${SIDES(s.sides)}</td><td class="n">${KDA(s)}</td>
+  <td class="n"><span class="${s.kd>=1?"pos":"neg"}">${KD(s.kd)}</span></td><td class="n">${PC(s.hs_pct)}</td><td class="n">${OPEN(s.opening)}</td>`}
+const HB=(x,label,more)=>x==null?'<span class="dim">–</span>':`<div style="display:flex;gap:8px;align-items:center"><div class="hb" title="${E(label||"")}"><div class="tr"><i style="width:${Math.round(100*x)}%"></i></div><span>${PC(x)}</span></div>${more||""}</div>`;
+function cmp(v,base,pct){if(v==null||base==null)return"";const d=v-base;if(Math.abs(d)<(pct?.02:.05))return"";
+ return ` <span class="cmp ${d>0?"up":"dn"}" title="against all matches">${d>0?"▲":"▼"}${pct?Math.round(Math.abs(100*d)):Math.abs(d).toFixed(2)}</span>`}
+// one bar per match, with a hover title. vals: [{v, won, tip}] (or {up, down, tip} with diverge)
+// opt: {max, ticks, fmt, ref (dashed line), avg (a line, one value per bar), nobars, diverge}
+function barChart(vals,opt){const W=560,H=150,L=34,B=10,T=8,n=vals.length;
+ if(!n)return'<div class="sub" style="padding:20px 0">No matches with round data yet.</div>';
+ const w=(W-L-4)/n,gap=Math.min(2,w*.25),bw=Math.max(1,w-gap),ph=H-B-T,rx=Math.min(3,bw/2);
+ const hit=(x,i)=>`<rect x="${(L+i*w).toFixed(1)}" y="${T}" width="${w.toFixed(1)}" height="${ph}" fill="transparent"/>`;
+ const grid=(ticks,y,fmt)=>ticks.map(t=>`<line class="grid" x1="${L}" x2="${W}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/><text class="ax" x="${L-6}" y="${(y(t)+4).toFixed(1)}" text-anchor="end">${fmt(t)}</text>`).join("");
+ if(opt.diverge){const m=Math.max(1,...vals.map(x=>Math.max(x.up,x.down))),zero=T+ph/2,y=v=>zero-(v/m)*(ph/2);
+  const bars=vals.map((x,i)=>{const X=(L+i*w+gap/2).toFixed(1);
+   return `<g><title>${E(x.tip)}</title>${hit(x,i)}${x.up?`<rect class="w" x="${X}" y="${y(x.up).toFixed(1)}" width="${bw.toFixed(1)}" height="${(zero-y(x.up)).toFixed(1)}" rx="${rx}"/>`:""}${x.down?`<rect class="l" x="${X}" y="${zero}" width="${bw.toFixed(1)}" height="${(y(-x.down)-zero).toFixed(1)}" rx="${rx}"/>`:""}</g>`}).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="opening duels per match">${grid([m,0,-m],y,t=>Math.abs(t))}${bars}</svg>`}
+ const max=opt.max,zero=T+ph,y=v=>zero-(Math.min(v,max)/max)*ph;
+ const ref=opt.ref!=null?`<line class="ref" x1="${L}" x2="${W}" y1="${y(opt.ref).toFixed(1)}" y2="${y(opt.ref).toFixed(1)}"/>`:"";
+ const bars=vals.map((x,i)=>{const h=x.v==null?0:Math.max(zero-y(x.v),1.5);
+  return `<g><title>${E(x.tip)}</title>${hit(x,i)}${opt.nobars||x.v==null?"":`<rect class="${x.won==null?"u":x.won?"w":"l"}" x="${(L+i*w+gap/2).toFixed(1)}" y="${(zero-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${rx}"/>`}</g>`}).join("");
+ const pts=(opt.avg||[]).map((a,i)=>a==null?null:`${(L+i*w+w/2).toFixed(1)},${y(a).toFixed(1)}`).filter(Boolean);
+ const line=pts.length>1?`<polyline class="avg" points="${pts.join(" ")}" pointer-events="none"/>`:"";
+ return `<svg viewBox="0 0 ${W} ${H}" role="img">${grid(opt.ticks,y,opt.fmt)}${ref}${bars}${line}</svg>`}
+const rolling=(xs,n,f)=>xs.map((_,i)=>f(xs.slice(Math.max(0,i-n+1),i+1)));
+const sumOf=(w,k)=>w.reduce((a,x)=>a+(x[k]||0),0);
+let HS=null;
+async function historyView(){HS=await (await fetch("/api/history",{cache:"no-store"})).json();const t=HS.trends,all=t.windows[t.windows.length-1];
+ $("hs-note").textContent=`${HS.matches.length} match${HS.matches.length==1?"":"es"} in the history`+(HS.missing_intel?` · ${HS.missing_intel} without round data (they count for wins and rounds only)`:"")+` · ${HS.me}`;
+ $("hs-windows").innerHTML=t.windows.map(w=>{const b=w.label=="all"?null:all;return `<tr><td><b>${w.label=="all"?"All matches":"Last "+w.label.slice(5)}</b></td><td class="n">${w.matches}</td>
+  <td>${HB(w.win_rate,`${w.wins} won, ${w.losses} lost`,b?cmp(w.win_rate,b.win_rate,1):"")}</td><td class="n"><b>${KD(w.kd)}</b>${b?cmp(w.kd,b.kd):""}</td><td class="n">${KDA(w)}</td>
+  <td class="n">${PC(w.hs_pct)}${b?cmp(w.hs_pct,b.hs_pct,1):""}</td><td>${HB(w.opening_rate,`${w.opening_won} won, ${w.opening_lost} lost`,`<span class="sub">${w.opening_won}–${w.opening_lost}</span>`+(b?cmp(w.opening_rate,b.opening_rate,1):""))}</td>
+  <td>${HB(w.round_rate,`${w.rounds_won} of ${w.rounds}`)}</td></tr>`}).join("");
+ const S=t.series,st=S.filter(x=>x.kd!=null);
+ const tip=x=>`${fmtWhen(x.started)} · ${x.map||"?"}${x.won==null?"":x.won?" · won":" · lost"}`;
+ const kdMax=Math.max(2,Math.ceil(Math.max(...st.map(x=>Math.min(x.kd,4)),0)));
+ $("hs-kd").innerHTML=barChart(st.map(x=>({v:x.kd,won:x.won,tip:`${tip(x)} · K/D ${KD(x.kd)} (${x.kills}–${x.deaths})`})),
+  {max:kdMax,ticks:[0,1,kdMax],fmt:v=>v.toFixed(1),ref:1,avg:rolling(st,5,w=>sumOf(w,"deaths")?sumOf(w,"kills")/sumOf(w,"deaths"):null)});
+ $("hs-hs").innerHTML=barChart(st.map(x=>({v:x.hs_pct,won:x.won,tip:`${tip(x)} · ${PC(x.hs_pct)} headshots (${x.headshots} of ${x.kills})`})),
+  {max:1,ticks:[0,.5,1],fmt:PC,avg:rolling(st,5,w=>sumOf(w,"kills")?sumOf(w,"headshots")/sumOf(w,"kills"):null)});
+ $("hs-open").innerHTML=barChart(st.map(x=>({up:x.opening.won,down:x.opening.lost,tip:`${tip(x)} · opening duels: ${x.opening.won} won, ${x.opening.lost} lost`})),{diverge:1});
+ const dec=S.filter(x=>x.won!=null),wr=rolling(dec,10,w=>w.length<5?null:w.filter(x=>x.won).length/w.length);
+ $("hs-wr").innerHTML=barChart(dec.map((x,i)=>({v:null,tip:`${tip(x)} · win rate of the last 10: ${PC(wr[i])}`})),{max:1,ticks:[0,.5,1],fmt:PC,ref:.5,nobars:1,avg:wr});
+ const opn=r=>r.opening_won+r.opening_lost?HB(r.opening_rate,`${r.opening_won} won, ${r.opening_lost} lost`,`<span class="sub">${r.opening_won}–${r.opening_lost}</span>`):'<span class="dim">–</span>';
+ $("hs-maps").innerHTML=t.by_map.map(r=>`<tr><td><b>${E(r.name)}</b></td><td class="n">${r.matches}</td><td>${HB(r.win_rate,`${r.wins} won, ${r.losses} lost`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${PC(r.hs_pct)}</td><td>${opn(r)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">A map shows here once you\'ve played it twice.</td></tr>';
+ $("hs-modes").innerHTML=t.by_mode.map(r=>`<tr><td><b>${E(r.name)}</b></td><td class="n">${r.matches}</td><td>${HB(r.win_rate,`${r.wins} won, ${r.losses} lost`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${PC(r.hs_pct)}</td></tr>`).join("")||'<tr><td colspan="5" class="sub">–</td></tr>';
+ $("hs-ops").innerHTML=t.by_operator.map(r=>`<tr><td><b>${E(r.name)}</b></td><td>${SIDE(r.side)}</td><td class="n">${r.rounds}</td><td>${HB(r.round_rate,`${r.won} of ${r.rounds}`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${r.kpr??"–"}</td><td class="n">${PC(r.hs_pct)}</td><td>${opn(r)}</td></tr>`).join("")||'<tr><td colspan="8" class="sub">–</td></tr>'}
+const BOMB=r=>[r.plant?`planted${r.plant.by?" by "+r.plant.by:""}`:"",r.defuse?`defused${r.defuse.by?" by "+r.defuse.by:""}`:""].filter(Boolean).join(", ");
+function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!S);if(!S)return;const L=S.line;
+ const tile=(v,l,wide)=>`<div class="stat"${wide?' style="grid-column:span 2"':""}><div class="v num">${v}</div><div class="l">${l}</div></div>`;
+ $("d-tiles").innerHTML=(L.intel?tile(KDA(L),"kills – deaths – assists")+tile(`<span class="${L.kd>=1?"pos":"neg"}">${KD(L.kd)}</span>`,"K/D")+tile(PC(L.hs_pct),`headshots: <b>${L.headshots}</b>`)+
+  tile(OPEN(L.opening),"opening duels won – lost")+tile(L.plants,"your plants"):tile('<span class="dim">–</span>',"no round data in this report"))+
+  ["attack","defense"].filter(k=>L.sides[k][1]).map(k=>tile(`${L.sides[k][0]}/${L.sides[k][1]}`,`rounds won on ${k}`)).join("")+
+  tile(`<span style="font-size:15px">${E(L.operators.map(o=>o.name+(o.rounds>1?" ×"+o.rounds:"")).join(", ")||"–")}</span>`,"your operators",1);
+ $("d-rtable").innerHTML=S.rounds.map(r=>{const fb=r.first_blood;
+  const fbt=!fb?'<span class="dim">–</span>':fb.mine?`<span class="fb-w">You got it</span> <span class="sub">on ${E(fb.target)}</span>`:fb.on_me?`<span class="fb-l">You died first</span> <span class="sub">to ${E(fb.by)}</span>`:
+   `${WHO(fb.by,fb.by_team)} <span class="sub">on</span> ${WHO(fb.target,fb.by_team=="us"?"them":"us")}`;
+  return `<tr class="click" data-r="${r.round}"><td>R${r.round}${r.score_after?` <span class="sub">${r.score_after.join("–")}</span>`:""}</td><td>${SIDE(r.side)}</td><td class="sub">${E(r.site||"")}</td><td>${WL(r.won)} <span class="sub">${E(r.win_condition||"")}</span></td>
+   <td>${E(r.operator||"")}${r.kills==null?"":r.died?' <span class="neg" style="font-weight:400">died</span>':' <span class="pos" style="font-weight:400">survived</span>'}</td>
+   <td class="n">${r.kills==null?"–":r.kills}${r.headshots?` <span class="sub">(${r.headshots} HS)</span>`:""}</td><td>${fbt}</td><td class="sub">${E(BOMB(r))}</td></tr>
+   <tr class="feed hidden" data-f="${r.round}"><td colspan="8">${r.events.map(e=>`<div class="ev${e.by_me||e.on_me?" me":""}"><span class="ck">${E(e.clock||"")}</span><span>${evText(e)}</span></div>`).join("")||'<span class="sub">no kill feed for this round</span>'}</td></tr>`}).join("");
+ document.querySelectorAll("#d-rtable tr.click").forEach(tr=>tr.onclick=()=>document.querySelector(`#d-rtable tr[data-f="${tr.dataset.r}"]`).classList.toggle("hidden"));
+ const src=S.team.some(p=>p.source=="scoreboard")?"totals from the game's scoreboard":S.team.some(p=>p.source=="feed")?"counted from the kill feed":"no round data: operators only";
+ $("d-team-src").textContent=src;
+ $("d-team2").innerHTML=S.team.map(p=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':p.match_name&&p.match_name!=p.name?` <span class="sub">(${E(p.match_name)})</span>`:""}</td>
+  <td class="n">${KDA(p)}</td><td class="n">${p.kd==null?"–":`<span class="${p.kd>=1?"pos":"neg"}">${KD(p.kd)}</span>`}</td><td class="n">${PC(p.hs_pct)}</td>
+  <td class="ops">${p.operators.map((o,i)=>`<span title="Round ${i+1}">${E(o||"–")}</span>`).join(" · ")}</td></tr>`).join("");
+}
+
 $("m-back").onclick=()=>{backToList();matches()};
 ["m-search","m-show","m-sort"].forEach(x=>$(x).addEventListener("input",showMatches));
 $("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();homeKey="";home();toast(r.added?`Added ${r.added} match${r.added>1?"es":""}`:"Nothing new")};

@@ -45,6 +45,7 @@ WINDOW_STARTS = ("normal", "minimized", "tray")
 # of what was said shown; off: callouts aren't recognised (no listening) or scored
 CALLOUT_MODES = ("full", "minimal", "hidden", "off")
 from ..report import REPORT_V  # noqa: E402  (older reports are re-built)
+from .. import match_stats  # noqa: E402
 
 
 def load_settings(path: Path = SETTINGS) -> dict:
@@ -586,9 +587,10 @@ class Service:
                         "fights": m["fights"], "sides": _sides(m["prefix"]),
                         "video": bool(m["video"] and Path(m["video"]).exists()),
                         "report": Path(m["prefix"] + "_report.html").exists(),
-                        "result": _result(linked.get(m["id"])), "limited": False})
+                        "result": _result(linked.get(m["id"])), "limited": False,
+                        "stats": _stats_line(linked.get(m["id"]))})
         for r in alone:
-            out.append(_replay_row(r))
+            out.append({**_replay_row(r), "stats": _stats_line(r)})
         return sorted(out, key=lambda m: m["at"] or "", reverse=True)
 
     def match_detail(self, match_id: int, mode: str | None = None) -> dict | None:
@@ -619,7 +621,7 @@ class Service:
                 "report": Path(prefix + "_report.html").exists(),
                 "limited": False, "result": _result(rep), "replay": _replay_rounds(rep),
                 "fixes": _json(Path(prefix + "_meta.json")).get("replay_fixes") or [],
-                **intel}
+                "stats": match_stats.detail(rep, self._player_names()), **intel}
 
     def match_file(self, match_id: int, kind: str) -> Path | None:
         """The match's report or video, only for matches in the history."""
@@ -798,10 +800,35 @@ class Service:
         return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
                 "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
+                "stats": match_stats.detail(r, self._player_names()),
                 "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None,
                             "called": called.get(str(x["round"]))} for x in r["rounds"]]}
 
     # --- Playbook --------------------------------------------------------------------------
+    def _player_names(self) -> dict:
+        """{profile_id: the name to show}: yours from the Profile (streamer mode renames you every
+        match), your squad's from the team roster when there is one."""
+        from .. import profile, replays, team
+        names = {}
+        t = team.load_team(self.team_folder())
+        for m in (t or {}).get("members") or []:
+            if m.get("profile_id") and m.get("name"):
+                names[m["profile_id"]] = m["name"]
+        mine = profile.load(self.profile_path).get("name")
+        me = team.me_of(replays.stored(self.replay_store))
+        if me and mine:
+            names[me["profile_id"]] = mine
+        return names
+
+    def match_history(self) -> dict:
+        """The History view of the Matches tab (r6hud.match_stats), from the match reports only."""
+        from .. import replays
+        reps = replays.stored(self.replay_store)
+        names = self._player_names()
+        from .. import team
+        me = team.me_of(reps)
+        return match_stats.history(reps, names.get((me or {}).get("profile_id")))
+
     def _voice_calls(self, plays: list[dict], rows: list[dict] | None = None) -> dict:
         """{(replay key, round): call} heard on the mic of recorded matches (r6hud.playbook)."""
         from .. import playbook
@@ -1262,6 +1289,14 @@ def _result(r: dict | None) -> dict | None:
     if not r:
         return None
     return {"won": r.get("won"), "final": r.get("final"), "match_type": r.get("match_type")}
+
+
+def _stats_line(r: dict | None) -> dict | None:
+    """A match list row's stats from its match report (K/D/A, HS, openings, operators)."""
+    if not r:
+        return None
+    x = match_stats.match_line(r)
+    return {k: x[k] for k in ("kills", "deaths", "assists", "kd", "hs_pct", "opening", "plants", "sides", "intel")} |         {"operators": [o["name"] for o in x["operators"][:3]]}
 
 
 def _replay_rounds(r: dict | None) -> list[dict]:

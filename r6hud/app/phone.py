@@ -270,6 +270,8 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT) ->
                 return self._send(200, private(service.tips()))
             if path == "/api/matches":
                 return self._send(200, private(service.matches()))
+            if path == "/api/history":
+                return self._send(200, private(service.match_history()))
             if path == "/api/profile":
                 return self._send(200, private(service.profile()))
             if path == "/api/playbook":
