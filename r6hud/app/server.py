@@ -67,6 +67,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.profile())
             if path == "/api/phone":
                 return self._send(200, service.phone_status())
+            if path == "/api/team":
+                try:
+                    return self._send(200, service.team_view())
+                except Exception as e:      # noqa: BLE001
+                    return self._send(500, {"error": f"{type(e).__name__}: {e}"})
             if path == "/api/snapshot":
                 return self._send(200, service.snapshot_status())
             if path == "/api/playbook":
@@ -179,6 +184,13 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, {"added": service.sync_history()})
             if path == "/api/profile":
                 return self._send(200, service.profile_save(body))
+            if path == "/api/team/save":
+                try:
+                    return self._send(200, service.team_save(body.get("team") or {}))
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/phone/pair":
                 return self._send(200, service.phone.pair_link())
             if path == "/api/phone/remove":

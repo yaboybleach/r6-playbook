@@ -185,6 +185,22 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .team td.ops{color:var(--mut);font-size:13px}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .toolbar input[type=search]{flex:1;min-width:200px;width:auto}.toolbar select{width:auto}
+/* team */
+.tm-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:6px 0 4px}
+.tm-tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tm-tile .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.tm-tile .k{color:var(--mut);font-size:12.5px}
+.tm-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+@media (max-width:980px){.tm-grid{grid-template-columns:1fr}.tm-tiles{grid-template-columns:repeat(2,1fr)}}
+.tm-weak{padding:12px 0;border-top:1px solid var(--line)}.tm-weak:first-child{border-top:0;padding-top:0}
+.tm-weak h3{font-size:15.5px;margin:0 0 4px}.tm-weak .try{margin-top:6px;font-size:14px}
+.tm-pat{display:grid;grid-template-columns:1fr 120px 48px;gap:10px;align-items:center;font-size:13.5px;margin:7px 0}
+.tm-pat .tr{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden}.tm-pat .tr i{display:block;height:100%}
+.tm-players{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tm-p{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.tm-p h3{margin:0;font-size:16px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.badge{font-size:10.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:6px;background:var(--card2);color:var(--mut)}
+.badge.igl{background:rgba(255,181,71,.15);color:var(--acc)}.badge.bk{background:rgba(90,169,255,.12);color:var(--def)}
+.wr{font-variant-numeric:tabular-nums}.wr.lo{color:var(--neg)}.wr.hi{color:var(--pos)}
 .ph-status{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);font-size:13.5px}
 .ph-status b{display:block;margin-bottom:2px}.ph-status.ok b{color:var(--pos)}.ph-status.warn b{color:var(--acc)}
 #ph-qr svg{width:220px;height:220px;border-radius:10px}
@@ -229,7 +245,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><nav>
-<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="tips">Tips</button>
+<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="tips">Tips</button>
 <button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
 <span id="conn"></span>
 <button class="pill" id="pill" title="Recorder"><span class="dot" id="pill-dot"></span><span id="pill-text">…</span></button></header>
@@ -305,6 +321,23 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  </div>
  <div class="btns" style="max-width:1100px"><button class="b primary" id="pf-save">Save</button><span class="sub" id="pf-saved"></span></div>
  <div class="foot">Auto reads the operator you played every round from the game's match reports, so it follows you when your picks change. Which operators count for which role is a first draft (r6hud/data/roles.json); an operator's main role counts a full round, its other roles half.</div>
+</section>
+
+<section id="team" class="hidden">
+ <div class="pb-bar"><h2 style="margin:0" id="tm-name">Team</h2><span class="sub" id="tm-folder"></span>
+  <button class="b" id="tm-roster" style="margin-left:auto">Roster</button></div>
+ <div id="tm-setup"></div>
+ <div class="tm-tiles" id="tm-tiles"></div>
+ <div class="tm-grid">
+  <div><h2>Weak points <small>where the squad loses clearly more rounds than its usual</small></h2><div class="card" id="tm-weak"></div>
+   <h2>Maps</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th>Attack</th><th>Defense</th></tr></thead><tbody id="tm-maps"></tbody></table></div></div>
+  <div><h2>Round patterns</h2><div class="card" id="tm-patterns"></div>
+   <h2>Shared habits</h2><div class="card" id="tm-habits"></div></div>
+ </div>
+ <h2>Players <small>roles from their own app, or from the operators they played</small></h2><div class="tm-players" id="tm-players"></div>
+ <h2>Lineups <small>which of you played together</small></h2>
+ <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Squad</th><th>Matches</th><th>Rounds won</th></tr></thead><tbody id="tm-lineups"></tbody></table></div>
+ <div class="foot">From the match reports of everyone whose snapshot is in the team folder, plus yours. A squad match has at least two roster members on your team. Weak points need 5 rounds on each side of the comparison and an 80% sure gap; fewer rounds show as watching.</div>
 </section>
 
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
@@ -403,6 +436,12 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="btns"><button class="b primary" id="save">Save</button><span class="sub" id="saved"></span></div>
  <div class="sub" style="margin-top:10px">Changes apply to the next recording.</div></div></div></section>
 </main>
+<div class="modal hidden" id="tm-modal"><div class="wide"><h3>Roster</h3>
+ <div class="sub">Pick the squad from the players you've played with. The IGL and backups can change the roster and, later, the team playbook.</div>
+ <label>Team name</label><input type="text" id="tm-m-name" maxlength="40">
+ <table class="tbl" style="margin-top:12px"><thead><tr><th>In squad</th><th>Player</th><th>Together</th><th>Main or secondary</th><th>IGL</th><th>Backup</th></tr></thead><tbody id="tm-m-rows"></tbody></table>
+ <div class="sub" id="tm-m-err" style="color:var(--neg);margin-top:8px"></div>
+ <div class="btns"><button class="b primary" id="tm-m-save">Save roster</button><button class="b" id="tm-m-cancel">Cancel</button></div></div></div>
 <div class="modal hidden" id="ph-modal"><div><h3>Pair a phone</h3>
  <div class="sub">On your phone, turn on Tailscale, then scan this code with the camera. The link works once, for 10 minutes.</div>
  <div id="ph-qr" style="display:grid;place-items:center;margin:16px 0"></div>
@@ -543,7 +582,7 @@ $("pb-hidden-btn").onclick=async()=>{for(const p of PB.all.filter(p=>p.hidden))a
 function show(tab){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));clearInterval(scanTimer);
  if(tab=="settings")loadSettings();if(tab=="matches"&&$("m-detail").classList.contains("hidden"))matches();
- if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook")playbook();if(tab=="profile")profile()}
+ if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook")playbook();if(tab=="profile")profile();if(tab=="team")team()}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab=="matches")backToList();show(b.dataset.tab)});
 $("pill").onclick=e=>{e.stopPropagation();$("panel").classList.toggle("hidden")};$("h-log").onclick=e=>{e.stopPropagation();$("panel").classList.remove("hidden")};
 document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel").classList.add("hidden")});
@@ -615,6 +654,59 @@ async function home(){let h;try{h=await (await fetch("/api/home",{cache:"no-stor
  const W=h.session.filter(x=>x.result&&x.result.won===true).length,L=h.session.filter(x=>x.result&&x.result.won===false).length;
  $("h-sess").innerHTML=h.session.length>1?[`${h.session.length} matches`,W+L?`<span class="res w">${W} won</span>, <span class="res l">${L} lost</span>`:"",
   avg!=null?`average <b style="color:var(--ink)">${sgn(avg)}</b>${ss.length<h.session.length?` <span class="dim">(${ss.length} recorded)</span>`:""}`:""].filter(Boolean).join(" · "):"Play a few in a row and they line up here."}
+
+// ---- team ----
+let TM=null;
+const WR=(w,n)=>n?`<span class="wr ${w/n<.4?"lo":w/n>.6?"hi":""}">${Math.round(100*w/n)}%</span> <span class="sub">${w}/${n}</span>`:'<span class="sub">–</span>';
+async function team(){const t=await (await fetch("/api/team")).json();if(t.error){$("tm-weak").textContent=t.error;return}TM=t;
+ $("tm-name").textContent=(t.team&&t.team.name)||"Team";
+ $("tm-folder").textContent=t.folder_ok?`${t.snapshots.length} player${t.snapshots.length==1?"":"s"} sharing stats`:"";
+ $("tm-roster").classList.toggle("hidden",!t.can_edit);
+ let setup="";
+ if(!t.folder_ok)setup=`<div class="limited"><div><b>Choose the team folder</b>Make a folder in Google Drive, share it with the squad, and set it as the stats snapshot folder (Settings, Phone). Until then the team view uses your own match reports only.</div></div>`;
+ else if(!t.team)setup=`<div class="limited"><div><b>Set up the roster</b>Pick the squad, the IGL and the backup IGL. Until then the team is you and whoever's snapshot is in the folder. <button class="link" id="tm-setup-btn">Set up roster</button></div></div>`;
+ $("tm-setup").innerHTML=setup;if($("tm-setup-btn"))$("tm-setup-btn").onclick=rosterModal;
+ const r=t.record,p=t.patterns;
+ $("tm-tiles").innerHTML=[[`${r.won}–${r.lost}`,`squad matches won–lost (${r.matches})`],[r.rounds?Math.round(100*r.rounds_won/r.rounds)+"%":"–",`rounds won (${r.rounds})`],
+  [p.attack.n?Math.round(100*p.attack.won/p.attack.n)+"%":"–",`attack rounds won (${p.attack.n})`],[p.defense.n?Math.round(100*p.defense.won/p.defense.n)+"%":"–",`defense rounds won (${p.defense.n})`]]
+  .map(([v,k])=>`<div class="tm-tile"><div class="v">${v}</div><div class="k">${E(k)}</div></div>`).join("");
+ const weak=t.weak.filter(w=>w.status=="weak"),watch=t.weak.filter(w=>w.status!="weak");
+ $("tm-weak").innerHTML=(weak.map(w=>`<div class="tm-weak"><h3>${E(w.title)}</h3><div class="sub">${E(w.evidence)} ${Math.round(w.sure*100)}% sure.</div><div class="try"><b>Try:</b> ${E(w.advice)}</div></div>`).join("")||'<div class="sub">Nothing clearly weak yet.</div>')+
+  (watch.length?`<div class="sub" style="margin-top:12px"><b style="color:var(--ink)">Watching</b> (not enough rounds yet): ${watch.slice(0,6).map(w=>E(w.title)).join(" · ")}</div>`:"");
+ $("tm-maps").innerHTML=t.maps.map(m=>`<tr><td>${E(m.map)}</td><td>${WR(...m.attack)}</td><td>${WR(...m.defense)}</td></tr>`).join("")||'<tr><td colspan="3" class="sub">No squad matches yet.</td></tr>';
+ const pat=(k,o,col)=>`<div class="tm-pat"><span>${k}</span><div class="tr"><i style="width:${o.n?Math.round(100*o.won/o.n):0}%;background:${col}"></i></div><span class="num">${o.n?Math.round(100*o.won/o.n)+"%":"–"}</span></div>`;
+ $("tm-patterns").innerHTML=pat("We got first blood",p.first_blood_ours,"var(--acc)")+pat("Won after our first blood",p.after_first_blood,"var(--pos)")+
+  pat("Won after losing first blood",p.after_first_death,"var(--neg)")+pat("Attack rounds we planted",p.plants,"var(--acc)")+
+  pat("Won after planting",p.after_plant,"var(--pos)")+pat("Retakes won (they planted)",p.retakes,"var(--def)")+
+  `<div class="sub" style="margin-top:8px">Out of ${p.first_blood_ours.n} rounds with a first blood, ${p.plants.n} attack rounds and ${p.retakes.n} enemy plants.</div>`;
+ $("tm-habits").innerHTML=t.habits.length?t.habits.map(h=>`<div class="tm-weak"><h3>${E(h.title)}</h3><div class="sub">${h.players.map(x=>`${E(x.player)} (died ${Math.round(x.rate*100)}% vs ${Math.round(x.base*100)}%)`).join(" · ")}</div></div>`).join(""):
+  `<div class="sub">A habit shows here when it's a tip for two or more players. It needs fight stats, which come from teammates' snapshots of recorded matches${t.snapshots.length<2?" (so far only "+t.snapshots.length+" in the folder)":""}.</div>`;
+ const ops=o=>(o||[]).slice(0,3).map(x=>`${E(x.name)} ${x.rounds}`).join(", ")||"–";
+ $("tm-players").innerHTML=t.players.map(p=>`<div class="tm-p"><h3>${E(p.name)}${p.igl?'<span class="badge igl">IGL</span>':""}${p.backup?'<span class="badge bk">BACKUP IGL</span>':""}${!p.main?'<span class="badge">SECONDARY</span>':""}${p.me?'<span class="badge">YOU</span>':""}</h3>
+  <div class="sub" style="margin-top:4px">Attack <b style="color:var(--ink)">${E(p.roles.attack||"–")}</b> · Defense <b style="color:var(--ink)">${E(p.roles.defense||"–")}</b></div>
+  <div class="sub" style="margin-top:6px">${p.rounds} squad rounds · ${WR(p.won,p.rounds)} won</div>
+  <div class="sub">Opening fights: ${p.first_kills} won, ${p.first_deaths} lost</div>
+  <div class="sub" style="margin-top:6px">ATK: ${ops(p.operators.attack)}<br>DEF: ${ops(p.operators.defense)}</div>
+  ${p.tips.length?`<div class="sub" style="margin-top:6px">Working on: <b style="color:var(--ink)">${E(p.tips[0].title)}</b></div>`:""}
+  <div class="sub" style="margin-top:6px;color:var(--dim)">${p.has_app?"Shares stats: "+E(fmtWhen(p.snapshot)):"No app yet: from match reports only"}</div></div>`).join("");
+ $("tm-lineups").innerHTML=t.lineups.map(l=>`<tr><td>${l.players.map(E).join(", ")}</td><td>${l.match_won}–${l.match_lost}</td><td>${WR(l.rounds_won,l.rounds)}</td></tr>`).join("")||'<tr><td colspan="3" class="sub">No squad matches yet.</td></tr>'}
+function rosterModal(){const t=TM;if(!t)return;const cur=t.team||{members:[],igl:t.me&&t.me.profile_id,backups:[]};
+ const inTeam=new Set(cur.members.map(m=>m.profile_id)),main={};cur.members.forEach(m=>main[m.profile_id]=m.main);
+ const people=[...t.candidates];cur.members.forEach(m=>{if(!people.some(c=>c.profile_id==m.profile_id))people.push({profile_id:m.profile_id,name:m.name,matches:0})});
+ $("tm-m-name").value=cur.name||"";$("tm-m-err").textContent="";
+ $("tm-m-rows").innerHTML=people.map(c=>{const id=E(c.profile_id),on=inTeam.has(c.profile_id)||(!t.team&&c.me);
+  return `<tr data-pid="${id}" data-name="${E(c.name)}"><td><input type="checkbox" class="tm-in"${on?" checked":""}></td><td>${E(c.name)}${c.me?' <span class="badge">YOU</span>':""}</td><td>${c.matches} matches</td>
+   <td><select class="tm-main"><option value="1"${main[c.profile_id]!==false?" selected":""}>Main</option><option value="0"${main[c.profile_id]===false?" selected":""}>Secondary</option></select></td>
+   <td><input type="radio" name="tm-igl" value="${id}"${cur.igl==c.profile_id?" checked":""}></td><td><input type="checkbox" class="tm-bk"${(cur.backups||[]).includes(c.profile_id)?" checked":""}></td></tr>`}).join("");
+ $("tm-modal").classList.remove("hidden")}
+$("tm-roster").onclick=rosterModal;$("tm-m-cancel").onclick=()=>$("tm-modal").classList.add("hidden");
+$("tm-m-save").onclick=async()=>{const rows=[...document.querySelectorAll("#tm-m-rows tr")];
+ const members=rows.filter(r=>r.querySelector(".tm-in").checked).map(r=>({profile_id:r.dataset.pid,name:r.dataset.name,main:r.querySelector(".tm-main").value=="1"}));
+ const igl=(document.querySelector('input[name="tm-igl"]:checked')||{}).value||null;
+ const backups=rows.filter(r=>r.querySelector(".tm-bk").checked&&r.querySelector(".tm-in").checked).map(r=>r.dataset.pid);
+ if(!igl||!members.some(m=>m.profile_id==igl)){$("tm-m-err").textContent="Pick the IGL, and keep them in the squad.";return}
+ const r=await post("/api/team/save",{team:{name:$("tm-m-name").value,members,igl,backups}});
+ if(r.error){$("tm-m-err").textContent=r.error;return}$("tm-modal").classList.add("hidden");toast("Roster saved to the team folder");team()};
 
 // ---- profile ----
 let PF=null;

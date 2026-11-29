@@ -958,6 +958,27 @@ class Service:
         out["calls"] = self.call_tips() if eff["team"] == "igl" else []
         return out
 
+    # --- Team ------------------------------------------------------------------------------
+    def team_folder(self) -> Path | None:
+        """The shared team folder: where snapshots go (Google Drive)."""
+        f = self.settings.get("snapshot_folder")
+        return Path(f) if f else None
+
+    def team_view(self) -> dict:
+        """The Team tab (r6hud.team): your snapshot is brought up to date first."""
+        from .. import replays, team
+        self.snapshot()
+        return team.view(self.team_folder(), replays.stored(self.replay_store))
+
+    def team_save(self, body: dict) -> dict:
+        """The roster (IGL and backups only, or anyone while there's none)."""
+        from .. import replays, team
+        folder = self.team_folder()
+        if folder is None:
+            raise ValueError("choose the team folder first")
+        me = team.me_of(replays.stored(self.replay_store))
+        return team.save_team(folder, body, (me or {}).get("profile_id"))
+
     # --- Home: the last match ------------------------------------------------------------
     def home(self, mode: str | None = None) -> dict:
         """The last match played and the session around it, for the Home tab. A match with only
