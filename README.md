@@ -269,3 +269,11 @@ adjust `inset_*`/`scale` until the boxes line up, and add a labelled frame to th
 
 `.\.venv\Scripts\python.exe -m pytest`. Detector tests use labelled frames in `samples/`
 (kept local, not committed) and skip when the frames are missing.
+
+## Licence
+
+R6 Playbook is licensed under the GNU Affero General Public License v3.0 ([LICENSE](LICENSE)).
+The HUD and player models are trained with Ultralytics YOLO (AGPL-3.0), so everyone who gets the
+app can also get its source: `tools/build.py` puts `r6playbook-<version>-source.zip` next to each
+installer. The bundled third-party parts and their licences are listed in `THIRD_PARTY_NOTICES.txt`
+in the installed app.

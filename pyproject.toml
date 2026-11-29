@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "r6playbook"
 dynamic = ["version"]            # r6playbook.__version__
 description = "R6 Playbook: Rainbow Six Siege match reader and team playbook"
+license = {text = "AGPL-3.0-only"}   # LICENSE
 requires-python = ">=3.11"
 # what the app needs to run (the installer bundles these); the HUD and player models run on
 # onnxruntime-directml (any Windows GPU, else the CPU), not PyTorch

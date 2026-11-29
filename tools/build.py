@@ -48,7 +48,8 @@ EXCLUDE = ["torch", "torchvision", "torchaudio", "ultralytics", "transformers", 
 COLLECT_ALL = ["webview", "faster_whisper", "ctranslate2", "onnxruntime", "tesserocr", "segno", "av",
                "nvidia.cublas", "tokenizers"]          # cuBLAS: whisper on NVIDIA cards (CTranslate2 brings its own cuDNN loader; the cuDNN and NVRTC packages are never loaded)
 
-THIRD_PARTY = """R6 Playbook {v} includes other people's work. Thank you to all of them.
+THIRD_PARTY = """R6 Playbook {v} is free software under the GNU Affero General Public License,
+version 3 (LICENSE.txt next to this file). It includes other people's work. Thank you to all of them.
 
 - Python and its standard library (PSF licence)
 - Ultralytics YOLO11: the HUD and player models were trained with it (AGPL-3.0). Whoever gets
@@ -125,6 +126,7 @@ def stage() -> list[tuple[Path, str]]:
     for f in whisper_model().iterdir():          # the cache keeps links: copy what they point to
         shutil.copy2(f.resolve(), wm / f.name)
     (STAGE / "THIRD_PARTY_NOTICES.txt").write_text(THIRD_PARTY.format(v=__version__), encoding="utf-8")
+    shutil.copy2(ROOT / "LICENSE", STAGE / "LICENSE.txt")
     return [(tess, "r6playbook/bin/tesseract"), (wm, f"r6playbook/models/whisper-{WHISPER}")]
 
 
@@ -135,7 +137,8 @@ def pyinstaller(extra: list[tuple[Path, str]]) -> Path:
              (PKG / "maps", "r6playbook/maps"), (PKG / "data", "r6playbook/data"),
              (PKG / "app" / "page.html", "r6playbook/app"), (PKG / "app" / "phone.html", "r6playbook/app"),
              (PKG / "models" / "hud.onnx", "r6playbook/models"), (PKG / "models" / "players.onnx", "r6playbook/models"),
-             (PKG / "bin" / "r6-dissect.exe", "r6playbook/bin"), (STAGE / "THIRD_PARTY_NOTICES.txt", "."), *extra]
+             (PKG / "bin" / "r6-dissect.exe", "r6playbook/bin"), (STAGE / "THIRD_PARTY_NOTICES.txt", "."),
+             (STAGE / "LICENSE.txt", "."), *extra]
     args = [str(ROOT / "r6playbook" / "launcher.py"), "--name", EXE, "--onedir", "--windowed", "--noconfirm",
             "--clean", "--icon", str(ICON), "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"),
             "--specpath", str(BUILD), "--collect-submodules", "r6playbook", "--hidden-import", "pystray._win32",
