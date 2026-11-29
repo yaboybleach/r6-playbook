@@ -194,17 +194,16 @@ def parse_strategy(text: str, map_name: str | None = None) -> dict | None:
 DEDUPE_S = 10.0          # the same kind of plan said again within this long is one call
 
 
-def round_plans(phrases: list[dict], rows: list[dict], map_name: str | None = None) -> list[dict]:
-    """The strategy calls in the player's mic phrases (the scan's _phrases.csv), each placed in
-    its round: {round, phase, clock_s, video_s, kind, who, site, detail, text, match}. Phrases outside the
-    scanned rows (another match of the recording) and between rounds are left out; the same kind
-    said again within DEDUPE_S keeps the first (it's the call; the rest repeat it)."""
+def place_phrases(phrases: list[dict], rows: list[dict]) -> list[dict]:
+    """The player's mic phrases (the scan's _phrases.csv) placed in their round: {round, phase,
+    clock_s, video_s, text}. Phrases outside the scanned rows (another match of the recording) and
+    between rounds are left out."""
     import bisect
     timed = sorted((float(r["video_s"]), r) for r in rows if r.get("round") not in (None, ""))
     if not timed:
         return []
     ts = [t for t, _ in timed]
-    out, last = [], {}
+    out = []
     for p in sorted(phrases, key=lambda p: float(p.get("video_s") or 0)):
         try:
             t = float(p["video_s"])
@@ -212,18 +211,29 @@ def round_plans(phrases: list[dict], rows: list[dict], map_name: str | None = No
             continue
         if t < ts[0] - 1 or t > ts[-1] + 1:
             continue
-        got = parse_strategy(p.get("text") or "", map_name)
-        if got is None:
-            continue
         row = timed[max(0, bisect.bisect_right(ts, t) - 1)][1]
-        rnd = row.get("round")
         if row.get("phase") not in ("prep", "action"):
             continue
-        key = (rnd, got["kind"])
-        if key in last and t - last[key] <= DEDUPE_S:
+        out.append({"round": row.get("round"), "phase": row.get("phase"), "clock_s": row.get("clock_s"),
+                    "video_s": round(t, 2), "text": (p.get("text") or "").strip()})
+    return out
+
+
+def round_plans(phrases: list[dict], rows: list[dict], map_name: str | None = None) -> list[dict]:
+    """The strategy calls in the player's mic phrases (the scan's _phrases.csv), each placed in
+    its round (place_phrases): {round, phase, clock_s, video_s, kind, who, site, detail, text,
+    match}. The same kind said again within DEDUPE_S keeps the first (it's the call; the rest
+    repeat it)."""
+    out, last = [], {}
+    for p in place_phrases(phrases, rows):
+        got = parse_strategy(p["text"], map_name)
+        if got is None:
             continue
-        last[key] = t
-        out.append({"round": rnd, "phase": row.get("phase"), "clock_s": row.get("clock_s"), "video_s": round(t, 2),
+        key = (p["round"], got["kind"])
+        if key in last and p["video_s"] - last[key] <= DEDUPE_S:
+            continue
+        last[key] = p["video_s"]
+        out.append({"round": p["round"], "phase": p["phase"], "clock_s": p["clock_s"], "video_s": p["video_s"],
                     "kind": got["kind"], "who": got["who"], "site": got["site"], "detail": got["detail"],
-                    "match": got["match"], "text": (p.get("text") or "").strip()})
+                    "match": got["match"], "text": p["text"]})
     return out

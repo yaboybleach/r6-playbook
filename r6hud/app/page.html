@@ -185,15 +185,52 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .team td.ops{color:var(--mut);font-size:13px}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .toolbar input[type=search]{flex:1;min-width:200px;width:auto}.toolbar select{width:auto}
+.ph-status{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);font-size:13.5px}
+.ph-status b{display:block;margin-bottom:2px}.ph-status.ok b{color:var(--pos)}.ph-status.warn b{color:var(--acc)}
+#ph-qr svg{width:220px;height:220px;border-radius:10px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:50}
 .modal>div{background:var(--card);border:1px solid var(--line2);border-radius:var(--r);padding:22px;width:440px;max-width:calc(100vw - 40px)}
 .modal h3{margin:0 0 8px;font-size:18px}
 button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-weight:650}
+/* playbook */
+.pb-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.pb-bar select{width:auto;min-width:150px}.pb-bar .subtabs{margin:0}
+.pb-call{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.pb-call .grow{flex:1;min-width:240px}
+.pb-called{display:flex;gap:12px;align-items:center;padding:12px 16px;border-radius:14px;margin-bottom:16px;flex-wrap:wrap;
+ background:linear-gradient(135deg,rgba(61,220,151,.12),rgba(61,220,151,.03));border:1px solid rgba(61,220,151,.35)}
+.pb-called b{color:var(--pos)}
+.pb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:8px}
+.pcard:hover{border-color:var(--line2)}
+.pcard.rec{border-color:rgba(61,220,151,.45)}.pcard.avoid{border-color:rgba(255,107,91,.35)}
+.pcard .hd{display:flex;align-items:flex-start;gap:8px}.pcard .hd .t{font-weight:700;font-size:16px;flex:1}
+.pcard .scope{font-size:12.5px;color:var(--dim)}
+.pcard .sum{font-size:13.5px;color:#d9dee5}
+.pcard ol{margin:0;padding-left:20px;font-size:13px;color:var(--mut)}
+.pcard .recd{font-size:13px;color:var(--mut)}.pcard .recd b{color:var(--ink)}
+.pcard .acts{display:flex;gap:6px;align-items:center;margin-top:auto;padding-top:6px;flex-wrap:wrap}
+.vd{font-size:11px;font-weight:700;letter-spacing:.5px;padding:2px 8px;border-radius:6px;white-space:nowrap;background:var(--card2);color:var(--mut)}
+.vd.recommended{background:rgba(61,220,151,.15);color:var(--pos)}.vd.avoid{background:rgba(255,107,91,.14);color:var(--neg)}
+.vd.trying{background:rgba(90,169,255,.12);color:var(--def)}
+/* profile */
+.pf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;max-width:1100px}
+.pf-grid .card h2{margin-top:0}.pf-about{margin-top:8px;min-height:18px}
+.pf-found{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.pf-row{display:grid;grid-template-columns:110px 1fr 40px;gap:10px;align-items:center;font-size:13px;margin-top:6px}
+.pf-row .pct{color:var(--mut);text-align:right}.pf-row.top b{color:var(--acc)}
+.pf-ops{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.meter2{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden;position:relative}
+.meter2 i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.meter2 u{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink);opacity:.6}
+.modal textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;min-height:90px;resize:vertical}
+.modal .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal>div.wide{width:560px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><nav>
-<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="tips">Tips</button>
-<button data-tab="scans">Scans</button><button data-tab="settings">Settings</button></nav>
+<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="tips">Tips</button>
+<button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
 <span id="conn"></span>
 <button class="pill" id="pill" title="Recorder"><span class="dot" id="pill-dot"></span><span id="pill-text">…</span></button></header>
 
@@ -233,6 +270,41 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   </div>
  </div>
  <div class="foot"><span id="h-foot"></span><button class="link" id="h-log" style="font-size:12.5px;padding:0">Recorder &amp; activity</button></div>
+</section>
+
+<section id="playbook" class="hidden">
+ <div class="pb-bar"><h2 style="margin:0">Playbook</h2>
+  <select id="pb-map" title="Map"></select>
+  <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
+  <select id="pb-site" title="Site"></select>
+  <button class="b" id="pb-new" style="margin-left:auto">New play</button></div>
+ <div class="pb-called hidden" id="pb-called"></div>
+ <div class="card focus" id="pb-pick" style="margin-bottom:6px"></div>
+ <h2>Plays <small id="pb-hint"></small></h2>
+ <div class="pb-grid" id="pb-plays"></div>
+ <div class="empty hidden" id="pb-empty"></div>
+ <h2>Recent calls <small>a call counts for the round being played or about to start; it's judged once the game's match report is read</small></h2>
+ <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Called</th><th>Play</th><th>Round</th><th>Result</th><th>How</th><th></th></tr></thead>
+  <tbody id="pb-recent"></tbody></table><div class="empty hidden" id="pb-recent-empty">No calls yet. Pick a play above before a round and press Call.</div></div>
+ <div class="foot"><span>Score per round: a win is 1, a lost attack round where you planted is ½, anything else 0. A play is judged after 5 rounds on a map and side, against your usual score there; saying a play's name in prep (“let's run Fast Hit”) counts when you forgot to click, in recorded matches.</span>
+  <button class="link" id="pb-hidden-btn" style="font-size:12.5px;padding:0"></button></div>
+</section>
+
+<section id="profile" class="hidden">
+ <h2 style="margin-top:0">Profile <small>your roles shape the tips: the habits that matter for your role come first, with advice for it</small></h2>
+ <div class="pf-grid">
+  <div class="card"><h2>Team role</h2>
+   <label class="choice"><input type="radio" name="pf-team" value="igl"><span><b>IGL (in-game leader)</b>
+    <span class="sub">You call the plays. Tips add your play calls: which plays from the Playbook do better or worse than your usual rounds on each map and side.</span></span></label>
+   <label class="choice"><input type="radio" name="pf-team" value="player"><span><b>Player</b>
+    <span class="sub">Tips are about your own fights.</span></span></label></div>
+  <div class="card"><h2>Attack role</h2><select id="pf-attack"></select><div class="sub pf-about" id="pf-attack-about"></div>
+   <div class="pf-found" id="pf-attack-found"></div></div>
+  <div class="card"><h2>Defense role</h2><select id="pf-defense"></select><div class="sub pf-about" id="pf-defense-about"></div>
+   <div class="pf-found" id="pf-defense-found"></div></div>
+ </div>
+ <div class="btns" style="max-width:1100px"><button class="b primary" id="pf-save">Save</button><span class="sub" id="pf-saved"></span></div>
+ <div class="foot">Auto reads the operator you played every round from the game's match reports, so it follows you when your picks change. Which operators count for which role is a first draft (r6hud/data/roles.json); an operator's main role counts a full round, its other roles half.</div>
 </section>
 
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
@@ -280,7 +352,21 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
 </section>
 
-<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button></div>
+<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button></div>
+<div id="st-phone" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Phone access</h2>
+ <div class="sub">See your stats in your phone's browser from anywhere: last match, matches, tips, playbook and profile. View only, no video. It goes through Tailscale, a private network between your own devices; nothing passes through anyone else's server.</div>
+ <div class="check"><input type="checkbox" id="s-phone"><span>Let paired phones view my stats</span></div>
+ <div class="check"><input type="checkbox" id="s-phone_transcripts"><span>Show callout transcripts on phones (off: “Callout at 1:57”)</span></div>
+ <div class="btns"><button class="b primary" id="save-phone">Save</button><span class="sub" id="saved-phone"></span></div>
+ <div class="ph-status" id="ph-status"></div></div>
+<div class="card" style="max-width:640px;margin-bottom:16px"><h2>Paired phones</h2>
+ <div id="ph-devices"></div>
+ <div class="btns"><button class="b" id="ph-pair">Pair a phone</button></div></div>
+<div class="card" style="max-width:640px"><h2>Stats snapshot</h2>
+ <div class="sub">After each match the app saves a file of your stats (no video, no voice, no file paths) to this folder. Choose a folder in Google Drive and Drive uploads it: your team will share stats this way, and it's a copy you have when the PC is off.</div>
+ <label>Folder (empty: no snapshots)</label><input type="text" id="s-snapshot_folder" placeholder="for example G:\My Drive\r6hud">
+ <div class="btns"><button class="b" id="sn-drive">Use Google Drive</button><button class="b primary" id="save-snap">Save</button><button class="b" id="sn-now">Save a snapshot now</button><span class="sub" id="saved-snap"></span></div>
+ <div class="sub" id="sn-status" style="margin-top:8px"></div></div></div>
 <div id="st-audio" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Recording audio</h2>
  <label>Microphone</label><select id="s-mic"></select>
  <div class="sub" style="margin-top:6px">Recordings keep four tracks: the mix, the game (with team voice), your mic and Discord.</div></div>
@@ -317,11 +403,30 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="btns"><button class="b primary" id="save">Save</button><span class="sub" id="saved"></span></div>
  <div class="sub" style="margin-top:10px">Changes apply to the next recording.</div></div></div></section>
 </main>
+<div class="modal hidden" id="ph-modal"><div><h3>Pair a phone</h3>
+ <div class="sub">On your phone, turn on Tailscale, then scan this code with the camera. The link works once, for 10 minutes.</div>
+ <div id="ph-qr" style="display:grid;place-items:center;margin:16px 0"></div>
+ <div class="sub" style="word-break:break-all;font-size:12px" id="ph-url"></div>
+ <div class="sub" style="margin-top:10px">Then add the page to your home screen (Share, Add to Home Screen) to open it like an app.</div>
+ <div class="btns"><button class="b primary" id="ph-done">Done</button></div></div></div>
 <div class="modal hidden" id="del-modal"><div><h3 id="del-title">Delete scans</h3>
  <div class="sub" id="del-text"></div>
  <div class="check"><input type="checkbox" id="del-video"><span>Also delete the recordings (the video files)</span></div>
  <div class="sub" style="margin-top:6px" id="del-note">Without this, the recordings stay and can be scanned again later; they won't be scanned again by themselves.</div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="del-cancel">Cancel</button><button class="b danger" id="del-go">Delete</button></div>
+</div></div>
+<div class="modal hidden" id="pb-modal"><div class="wide"><h3 id="pb-m-title">New play</h3>
+ <label>Name</label><input type="text" id="pb-m-name" maxlength="60" placeholder="e.g. Garage Hold">
+ <div class="row2"><div><label>Side</label><select id="pb-m-side"><option value="attack">Attack</option><option value="defense">Defense</option><option value="any">Either side</option></select></div>
+  <div><label>Kind</label><select id="pb-m-kind"></select></div></div>
+ <div class="row2"><div><label>Map</label><select id="pb-m-map"></select></div>
+  <div><label>Site</label><select id="pb-m-site"></select></div></div>
+ <label>What the play is</label><input type="text" id="pb-m-sum" maxlength="400" placeholder="One or two sentences your team will recognise">
+ <label>Steps (one per line)</label><textarea id="pb-m-steps" maxlength="1400"></textarea>
+ <label>Voice names (comma separated; used when you forget to click)</label><input type="text" id="pb-m-alias" placeholder="garage hold, hold garage">
+ <div class="sub" id="pb-m-err" style="color:var(--neg);margin-top:8px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b danger hidden" id="pb-m-del" style="margin-right:auto">Delete</button>
+  <button class="b" id="pb-m-cancel">Cancel</button><button class="b primary" id="pb-m-save">Save</button></div>
 </div></div>
 <script>
 const TOKEN="__TOKEN__";
@@ -342,11 +447,103 @@ function when(iso){if(!iso)return"";const d=new Date(iso),now=new Date(),t=d.toL
  return d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})+", "+t}
 function toast(msg){const t=document.createElement("div");t.className="toast";t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),2600)}
 
+
+// ---- playbook ----
+let PB=null,pbState=JSON.parse(localStorage.getItem("pb")||"{}");
+const PCT=x=>x==null?"–":Math.round(100*x)+"%";
+const VERD={recommended:"Recommended",avoid:"Avoid here",even:"About usual",trying:"Trying",new:"New"};
+const RN=(n)=>n==1?"1 round":n+" rounds";
+function pbSave(){localStorage.setItem("pb",JSON.stringify(pbState))}
+async function playbook(){const q=new URLSearchParams();if(pbState.map)q.set("map",pbState.map);q.set("side",pbState.side||"attack");if(pbState.site)q.set("site",pbState.site);
+ try{PB=await (await fetch("/api/playbook?"+q,{cache:"no-store"})).json()}catch(e){return}
+ if(PB.error){$("pb-pick").innerHTML=`<div class="sub">${E(PB.error)}</div>`;return}
+ pbState.map=PB.map;pbState.side=PB.side;if(pbState.site&&!PB.sites.includes(pbState.site))pbState.site="";pbSave();
+ $("pb-map").innerHTML=PB.maps.map(m=>`<option${m==PB.map?" selected":""}>${E(m)}</option>`).join("");
+ document.querySelectorAll("#pb-side button").forEach(b=>b.classList.toggle("on",b.dataset.side==PB.side));
+ $("pb-site").innerHTML=`<option value="">Any site</option>`+PB.sites.map(x=>`<option${x==pbState.site?" selected":""}>${E(x)}</option>`).join("");
+ renderPick();renderPlays();renderRecent();renderCalled()}
+function renderPick(){const b=PB.base,where=b.where=="all maps"?"across all your maps":"on "+PB.map;
+ const usual=`Your usual on ${PB.side}: <b>${PCT(b.rate)}</b> a round ${where} (${RN(b.rounds)}).`;
+ if(PB.picks.length){const k=PB.picks[0];
+  $("pb-pick").innerHTML=`<div class="eyebrow">Call this</div><div class="pb-call"><div class="grow"><div class="t">${E(k.name)}${k.site?` <span class="sub">on ${E(k.site)}</span>`:""}</div>
+   <div class="sub">${PCT(k.rate)} a round over ${RN(k.n)} here (${k.won} won), against your usual ${PCT(b.rate)}. ${Math.min(99,Math.round(k.sure*100))}% sure it's better.</div>
+   ${PB.picks.slice(1).map(x=>`<div class="sub">Also good: <b>${E(x.name)}</b>${x.site?" on "+E(x.site):""}, ${PCT(x.rate)} over ${RN(x.n)}</div>`).join("")}</div>
+   <button class="b primary" data-call="${E(k.play_id)}" data-site="${E(k.site||"")}">Call ${E(k.name)}</button></div><div class="sub" style="margin-top:10px">${usual}</div>`}
+ else{const tried=PB.plays.filter(p=>p.here.n>0).sort((a,b)=>b.here.n-a.here.n)[0];
+  $("pb-pick").innerHTML=`<div class="eyebrow">Call this</div><div class="t">No pick yet for ${E(PB.map)} ${E(PB.side)}</div>
+   <div class="sub">A play is judged after ${PB.min_uses} rounds here. ${PB.called_here?`You've called ${RN(PB.called_here)} on ${E(PB.map)} ${E(PB.side)} so far`+(tried?`; ${E(tried.name)} needs ${tried.here.needed} more.`:"."):"Call plays before your rounds and the record builds up."}</div>
+   <div class="sub" style="margin-top:10px">${usual}</div>`}
+ $("pb-pick").querySelectorAll("[data-call]").forEach(x=>x.onclick=()=>pbCall(x.dataset.call,x.dataset.site))}
+function recLine(r,label,base){if(!r||!r.n)return `<div class="recd">${label}: not called yet</div>`;
+ return `<div class="recd">${label}: <b>${PCT(r.rate)}</b> over ${RN(r.n)} (${r.won} won)</div>
+  <div class="meter2" title="score per round; the line is your usual"><i style="width:${Math.round(100*r.rate)}%"></i><u style="left:${Math.round(100*base)}%"></u></div>`}
+function renderPlays(){const L=PB.plays,b=PB.base.rate;
+ $("pb-hint").textContent=`${L.length} that fit ${PB.map} ${PB.side}`;
+ L.sort((x,y)=>({recommended:0,even:1,trying:2,new:3,avoid:4}[x.here.verdict]-{recommended:0,even:1,trying:2,new:3,avoid:4}[y.here.verdict])||y.here.shrunk-x.here.shrunk);
+ $("pb-plays").innerHTML=L.map(p=>{const v=p.here.verdict;
+  const scope=[p.side=="any"?"Either side":p.side=="attack"?"Attack":"Defense",p.map||"any map",p.site].filter(Boolean).join(" · ");
+  const best=p.sites.filter(x=>x.n).slice(0,2).map(x=>`${E(x.site)} ${PCT(x.rate)} (${x.n})`).join(", ");
+  return `<div class="pcard${v=="recommended"?" rec":v=="avoid"?" avoid":""}"><div class="hd"><div class="t">${E(p.name)}</div><span class="vd ${v}">${VERD[v]}${v=="trying"?` · ${p.here.needed} to go`:""}</span></div>
+   <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.origin=="mine"?' <span class="tag">yours</span>':""}</div>
+   ${p.summary?`<div class="sum">${E(p.summary)}</div>`:""}
+   ${(p.steps||[]).length?`<details><summary class="sub" style="cursor:pointer">Steps</summary><ol>${p.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol></details>`:""}
+   ${recLine(p.here,"On "+PB.map,b)}${p.all.n>p.here.n?`<div class="recd">All maps: ${PCT(p.all.rate)} over ${RN(p.all.n)}</div>`:""}
+   ${best?`<div class="recd">By site: ${best}</div>`:""}
+   <div class="acts"><button class="b primary" data-call="${E(p.id)}">Call</button><button class="b" data-edit="${E(p.id)}">Edit</button>
+    ${!p.map?`<button class="link" data-copy="${E(p.id)}" title="Make your own version of this play for ${E(PB.map)}">Copy for ${E(PB.map)}</button>`:""}</div></div>`}).join("");
+ const hid=PB.all.filter(p=>p.hidden).length;$("pb-hidden-btn").textContent=hid?`Show ${hid} hidden starter play${hid==1?"":"s"}`:"";
+ $("pb-empty").classList.toggle("hidden",L.length>0);$("pb-empty").textContent="No plays fit this map and side. Add one with New play.";
+ $("pb-plays").querySelectorAll("[data-call]").forEach(x=>x.onclick=()=>pbCall(x.dataset.call,pbState.site||""));
+ $("pb-plays").querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>pbEdit(PB.all.find(p=>p.id==x.dataset.edit)));
+ $("pb-plays").querySelectorAll("[data-copy]").forEach(x=>x.onclick=()=>{const p=PB.all.find(p=>p.id==x.dataset.copy);
+  pbEdit({...p,id:"",name:p.name+" ("+PB.map+")",map:PB.map,site:pbState.site||"",origin:"mine",aliases:[]})})}
+function renderRecent(){const R=PB.recent;
+ $("pb-recent").innerHTML=R.map(r=>{const t=r.t?new Date(r.t*1000).toISOString():r.when;
+  const where=r.pending?'<span class="sub">waiting for the match report</span>':`${E(r.map)} R${E(r.round)} ${SIDE(r.side)}${r.site?` <span class="sub">${E(r.site)}</span>`:""}`;
+  const res=r.pending?"":r.won==null?'<span class="sub">no result</span>':`${WL(r.won)} <span class="sub">${r.score==.5?"½ (planted)":r.score}</span>`;
+  return `<tr><td>${E(when(t))}</td><td>${E(r.play)}</td><td>${where}</td><td>${res}</td><td class="sub">${r.source=="voice"?"Voice":"Click"}</td>
+   <td>${r.call_id?`<button class="link" data-un="${E(r.call_id)}" title="Remove this call from the record">Remove</button>`:""}</td></tr>`}).join("");
+ $("pb-recent-empty").classList.toggle("hidden",R.length>0);
+ $("pb-recent").querySelectorAll("[data-un]").forEach(x=>x.onclick=async()=>{await post("/api/playbook/uncall",{id:x.dataset.un});toast("Call removed");playbook()})}
+function renderCalled(){const c=PB.recent.find(r=>r.pending&&r.t&&Date.now()/1000-r.t<15*60);
+ $("pb-called").classList.toggle("hidden",!c);if(!c)return;
+ $("pb-called").innerHTML=`<span>Called <b>${E(c.play)}</b> at ${E(new Date(c.t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}))} for this round.</span>
+  <span class="sub">Call again to change it: the last call before the round ends counts.</span><button class="link" id="pb-undo" style="margin-left:auto">Undo</button>`;
+ $("pb-undo").onclick=async()=>{await post("/api/playbook/uncall",{id:c.call_id});toast("Call removed");playbook()}}
+async function pbCall(id,site){const p=PB.all.find(x=>x.id==id);
+ const r=await post("/api/playbook/call",{play_id:id,map:PB.map,side:PB.side,site:site||""});
+ if(r.error){toast(r.error);return}toast(`Called ${p?p.name:"the play"} for this round`);playbook()}
+function pbSites(map,sel){const list=map==PB.map?PB.sites:[];
+ $("pb-m-site").innerHTML=`<option value="">Any site</option>`+list.map(x=>`<option${x==sel?" selected":""}>${E(x)}</option>`).join("")+
+  (sel&&!list.includes(sel)?`<option selected>${E(sel)}</option>`:"");$("pb-m-site").disabled=!map}
+let pbEditing=null;
+function pbEdit(p){pbEditing=p||{id:"",side:PB.side,map:"",site:"",kind:"site / hit",steps:[],aliases:[]};const q=pbEditing;
+ $("pb-m-title").textContent=q.id?"Edit play":"New play";$("pb-m-name").value=q.name||"";$("pb-m-side").value=q.side||"any";
+ $("pb-m-kind").innerHTML=PB.kinds.map(k=>`<option${k==q.kind?" selected":""}>${E(k)}</option>`).join("");
+ $("pb-m-map").innerHTML=`<option value="">Any map</option>`+PB.maps.map(m=>`<option${m==q.map?" selected":""}>${E(m)}</option>`).join("");
+ pbSites(q.map,q.site);$("pb-m-sum").value=q.summary||"";$("pb-m-steps").value=(q.steps||[]).join("\n");$("pb-m-alias").value=(q.aliases||[]).join(", ");
+ $("pb-m-err").textContent="";$("pb-m-del").classList.toggle("hidden",!q.id);$("pb-m-del").textContent=q.origin=="starter"?"Hide":"Delete";
+ $("pb-modal").classList.remove("hidden");$("pb-m-name").focus()}
+$("pb-m-map").onchange=()=>pbSites($("pb-m-map").value,"");
+$("pb-m-cancel").onclick=()=>$("pb-modal").classList.add("hidden");
+$("pb-m-save").onclick=async()=>{const r=await post("/api/playbook/save",{play:{id:pbEditing.id,name:$("pb-m-name").value,side:$("pb-m-side").value,
+ kind:$("pb-m-kind").value,map:$("pb-m-map").value,site:$("pb-m-site").value,summary:$("pb-m-sum").value,steps:$("pb-m-steps").value.split("\n"),
+ aliases:$("pb-m-alias").value.split(","),hidden:false}});
+ if(r.error){$("pb-m-err").textContent=r.error;return}$("pb-modal").classList.add("hidden");toast("Saved "+r.name);playbook()};
+$("pb-m-del").onclick=async()=>{const q=pbEditing,starter=q.origin=="starter";
+ if(!starter&&!confirm(`Delete ${q.name}? Rounds it was called in stay in the record under its name.`))return;
+ await post("/api/playbook/remove",{id:q.id});$("pb-modal").classList.add("hidden");toast((starter?"Hid ":"Deleted ")+q.name);playbook()};
+$("pb-new").onclick=()=>pbEdit(null);
+$("pb-map").onchange=()=>{pbState.map=$("pb-map").value;pbState.site="";pbSave();playbook()};
+$("pb-site").onchange=()=>{pbState.site=$("pb-site").value;pbSave();playbook()};
+document.querySelectorAll("#pb-side button").forEach(b=>b.onclick=()=>{pbState.side=b.dataset.side;pbSave();playbook()});
+$("pb-hidden-btn").onclick=async()=>{for(const p of PB.all.filter(p=>p.hidden))await post("/api/playbook/save",{play:{...p,hidden:false}});toast("Starter plays shown again");playbook()};
+
 // ---- tabs and the recorder panel ----
 function show(tab){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));clearInterval(scanTimer);
  if(tab=="settings")loadSettings();if(tab=="matches"&&$("m-detail").classList.contains("hidden"))matches();
- if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home()}
+ if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook")playbook();if(tab=="profile")profile()}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab=="matches")backToList();show(b.dataset.tab)});
 $("pill").onclick=e=>{e.stopPropagation();$("panel").classList.toggle("hidden")};$("h-log").onclick=e=>{e.stopPropagation();$("panel").classList.remove("hidden")};
 document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel").classList.add("hidden")});
@@ -419,6 +616,24 @@ async function home(){let h;try{h=await (await fetch("/api/home",{cache:"no-stor
  $("h-sess").innerHTML=h.session.length>1?[`${h.session.length} matches`,W+L?`<span class="res w">${W} won</span>, <span class="res l">${L} lost</span>`:"",
   avg!=null?`average <b style="color:var(--ink)">${sgn(avg)}</b>${ss.length<h.session.length?` <span class="dim">(${ss.length} recorded)</span>`:""}`:""].filter(Boolean).join(" · "):"Play a few in a row and they line up here."}
 
+// ---- profile ----
+let PF=null;
+function pfAbout(side){const v=$("pf-"+side).value,d=PF.detected[side],id=v=="auto"?d.role:v;
+ $("pf-"+side+"-about").textContent=id?(PF.roles[side][id]||{}).about||"":"Auto picks a role once you've played "+PF.min_rounds+" rounds on "+side+"."}
+function pfFound(side){const d=PF.detected[side];if(!d.rounds)return'<div class="sub">No match reports yet: Auto starts once the game has saved a few.</div>';
+ const top=d.roles.slice(0,4);return `<div class="eyebrow">Your operators, last ${d.rounds} ${side} rounds</div>`+
+  top.map((r,i)=>`<div class="pf-row${i==0&&d.role?" top":""}"><b>${E(r.name)}</b><div class="meter2"><i style="width:${Math.round(r.share*100)}%"></i></div><span class="pct">${Math.round(r.share*100)}%</span></div>`).join("")+
+  `<div class="pf-ops">${d.operators.map(o=>`<span class="chip" title="${E(o.roles.join(", "))}"><b>${E(o.name)}</b> ${o.rounds} · ${E(o.roles[0]||"?")}</span>`).join("")}</div>`}
+async function profile(){PF=await (await fetch("/api/profile")).json();
+ document.querySelectorAll('input[name="pf-team"]').forEach(x=>x.checked=x.value==PF.saved.team);
+ for(const side of ["attack","defense"]){const d=PF.detected[side],auto=d.role?(PF.roles[side][d.role]||{}).name:"not enough rounds yet";
+  $("pf-"+side).innerHTML=`<option value="auto">Auto: ${E(auto)}</option>`+Object.entries(PF.roles[side]).map(([k,r])=>`<option value="${k}">${E(r.name)}</option>`).join("");
+  $("pf-"+side).value=PF.saved[side];$("pf-"+side).onchange=()=>pfAbout(side);pfAbout(side);$("pf-"+side+"-found").innerHTML=pfFound(side)}
+ $("pf-saved").textContent=""}
+$("pf-save").onclick=async()=>{const team=(document.querySelector('input[name="pf-team"]:checked')||{}).value||"player";
+ PF=await post("/api/profile",{team,attack:$("pf-attack").value,defense:$("pf-defense").value});$("pf-saved").textContent="Saved. Tips follow your roles now.";tips()};
+document.addEventListener("click",e=>{if(e.target.id=="tips-pf")show("profile")});
+
 // ---- tips ----
 // the evidence reads "... (33%). With utility first: 1 of 13 (8%)." -> two bars of how often you died
 function bars(t){const ev=String(t.evidence),p=[...ev.matchAll(/(\d+)%/g)].map(x=>+x[1]);if(p.length<2)return"";
@@ -429,15 +644,18 @@ function bars(t){const ev=String(t.evidence),p=[...ev.matchAll(/(\d+)%/g)].map(x
 const FIGHT=f=>typeof f==="string"?E(f):f.id!=null?`<button class="link fight" data-id="${E(f.id)}" data-t="${f.t??""}">${E(f.text)}</button>`:E(f.text);
 document.addEventListener("click",ev=>{const b=ev.target.closest("button.fight");if(!b)return;
  openMatch(b.dataset.id,b.dataset.t===""?null:+b.dataset.t)});
-function tipHtml(t,full){return `<div class="tip"><h3>${E(t.title)}</h3>${bars(t)}<div class="sub">${E(t.evidence)}</div>`+
+function tipHtml(t,full){return `<div class="tip"><h3>${E(t.title)}${t.role?`<span class="tagx">For your role: ${E(t.role)}</span>`:""}</h3>${bars(t)}<div class="sub">${E(t.evidence)}</div>`+
  `<div class="try" style="margin-top:8px"><b>Try:</b> ${E(t.advice)}</div>`+(full?`<ul>`+
  (t.bad.length?`<li>Fights it cost you: ${t.bad.map(FIGHT).join("; ")}</li>`:"")+(t.good.length?`<li>Your own ${E(t.good_label)}: ${t.good.map(FIGHT).join("; ")}</li>`:"")+
  `<li>About ${t.saved} fights over these matches; ${Math.round(t.sure*100)}% sure.</li></ul>`:"")+`</div>`}
 async function tips(){try{const t=await (await fetch("/api/tips")).json();if(t.error)throw t.error;
  $("home-tips").innerHTML=t.tips.length?`<div class="eyebrow" style="color:var(--acc)">From your last ${t.matches} matches</div>`+tipHtml(t.tips[0],false):
   '<div class="sub">No tip has enough evidence yet. Tips need your own numbers to back them.</div>';
- $("tips-all").innerHTML=`<div class="sub" style="margin-bottom:6px">From your last ${t.matches} matches (${t.fights} fights with contact). Each tip needs your own numbers to back it.</div>`+
-  (t.tips.map(x=>tipHtml(x,true)).join("")||'<p>No tip has enough evidence yet.</p>')+
+ const pf=t.profile,who=pf?`<div class="sub" style="margin-bottom:6px">Tips for: <b>${E(pf.team_name)}</b> · attack <b>${E(pf.attack||"no role yet")}</b>${pf.auto.attack?" (auto)":""} · defense <b>${E(pf.defense||"no role yet")}</b>${pf.auto.defense?" (auto)":""} <button class="link" id="tips-pf">Change</button></div>`:"";
+ const calls=(t.calls||[]).length?`<h2>Your play calls <small>from the Playbook, against your usual rounds</small></h2>`+t.calls.map(c=>`<div class="tip"><h3>${E(c.title)}<span class="vd ${E(c.verdict)}" style="margin-left:8px">${c.verdict=="recommended"?"Recommended":"Avoid here"}</span></h3><div class="sub">${E(c.evidence)}</div><div class="try" style="margin-top:8px"><b>Try:</b> ${E(c.advice)}</div></div>`).join(""):
+  (pf&&pf.team=="igl"?`<h2>Your play calls</h2><div class="sub">No play has enough rounds yet. Call plays from the Playbook before rounds; each is judged after 5 rounds on a map and side.</div>`:"");
+ $("tips-all").innerHTML=who+`<div class="sub" style="margin-bottom:6px">From your last ${t.matches} matches (${t.fights} fights with contact). Each tip needs your own numbers to back it.</div>`+
+  (t.tips.map(x=>tipHtml(x,true)).join("")||'<p>No tip has enough evidence yet.</p>')+calls+
   (t.watching.length?`<h2>Watching <small>not enough evidence yet</small></h2>`+t.watching.map(x=>`<div class="tip"><b>${E(x.title)}:</b> <span class="sub">${E(x.evidence)} (${x.n} fights so far)</span></div>`).join(""):"")}
  catch(e){$("home-tips").textContent="couldn't read the match history";$("tips-all").textContent=String(e)}}
 
@@ -452,7 +670,35 @@ async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
  document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"))}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
- ["general","audio"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st))});
+ ["general","audio","phone"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone")phoneSettings()});
+// ---- phone access and snapshots ----
+async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phone").then(r=>r.json()),fetch("/api/snapshot").then(r=>r.json())]);
+ $("s-phone").checked=ph.enabled;$("s-phone_transcripts").checked=ph.transcripts;
+ const st=$("ph-status");
+ if(!ph.enabled){st.className="ph-status";st.innerHTML=`<b>Off</b>Phones can't reach the app.${ph.tailscale?"":" You'll need Tailscale on this PC and your phone first."}`}
+ else if(ph.running){st.className="ph-status ok";st.innerHTML=`<b>On</b>Paired phones open <span class="num">${E(ph.address)}</span> from anywhere, with Tailscale on.`}
+ else if(ph.error=="no_tailscale"){st.className="ph-status warn";st.innerHTML=`<b>Waiting for Tailscale</b>Install Tailscale on this PC and sign in (tailscale.com/download), then on your phone with the same account. The app starts phone access once it finds Tailscale; press Save again after installing.`}
+ else{st.className="ph-status warn";st.innerHTML=`<b>Couldn't start</b>${E(ph.error)}`}
+ $("ph-pair").disabled=!ph.running;
+ $("ph-devices").innerHTML=ph.devices.length?`<table class="tbl"><thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th></th></tr></thead><tbody>`+
+  ph.devices.map(d=>`<tr><td>${E(d.name)}</td><td>${E(fmtWhen(d.paired))}</td><td>${E(fmtWhen(d.last_seen))}</td><td><button class="link" data-unpair="${E(d.id)}">Remove</button></td></tr>`).join("")+`</tbody></table>`:
+  '<div class="sub">No phones yet.</div>';
+ $("s-snapshot_folder").value=sn.folder||"";$("sn-drive").disabled=!sn.suggested;$("sn-drive").title=sn.suggested?sn.suggested:"Google Drive for desktop wasn't found";
+ $("sn-now").disabled=!sn.folder;
+ $("sn-status").innerHTML=sn.error?`<span style="color:var(--neg)">Last try failed: ${E(sn.error)}</span>`:sn.made?`Last saved ${E(fmtWhen(sn.made))}: ${E(sn.path)}`:sn.folder?"Not saved yet: it saves after your next match, or press Save a snapshot now.":""}
+function fmtWhen(iso){if(!iso)return"–";const d=new Date(iso);return isNaN(d)?iso:d.toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
+$("save-phone").onclick=async()=>{await post("/api/settings",{phone:$("s-phone").checked,phone_transcripts:$("s-phone_transcripts").checked});
+ $("saved-phone").textContent="Saved";setTimeout(()=>$("saved-phone").textContent="",2000);phoneSettings()};
+$("ph-pair").onclick=async()=>{const r=await post("/api/phone/pair");if(r.error){toast(r.error=="no_tailscale"?"Tailscale isn't running on this PC":r.error);return}
+ $("ph-qr").innerHTML=r.qr||'<div class="sub">Open this link on your phone:</div>';$("ph-url").textContent=r.url;$("ph-modal").classList.remove("hidden")};
+$("ph-done").onclick=()=>{$("ph-modal").classList.add("hidden");phoneSettings()};
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-unpair]");if(!b)return;
+ await post("/api/phone/remove",{id:b.dataset.unpair});toast("Phone removed: it can't open your stats any more");phoneSettings()});
+$("sn-drive").onclick=async()=>{const sn=await (await fetch("/api/snapshot")).json();if(sn.suggested)$("s-snapshot_folder").value=sn.suggested};
+$("save-snap").onclick=async()=>{await post("/api/settings",{snapshot_folder:$("s-snapshot_folder").value||null});
+ $("saved-snap").textContent="Saved";setTimeout(()=>$("saved-snap").textContent="",2000);setTimeout(phoneSettings,1500)};
+$("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=await post("/api/snapshot/now");
+ $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
 $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
  const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
  $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
@@ -522,7 +768,8 @@ function evText(e){if(e.type=="plant")return `${WHO(e.by,e.by_team)} planted the
  return `${WHO(e.by,e.by_team)} ${e.type=="down"?"downed":"killed"} ${WHO(e.target,e.target_team)}${e.headshot?' <span class="sub">headshot</span>':""}`}
 const MK_REPLAY='<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>';
 const MK_REPORT='<svg class="mk" viewBox="0 0 12 12" aria-label="from the match report"><path d="M8.4 1.5l2.1 2.1-6.3 6.3-2.8.7.7-2.8z" fill="none" stroke="#ffb547" stroke-width="1.3" stroke-linejoin="round"/><path d="M7.2 2.7l2.1 2.1" stroke="#ffb547" stroke-width="1.3"/></svg>';
-const PLANCHIP=r=>(r.plans||[]).length?`<div class="planchip" title="${E(r.plans.join(", "))}">⚑ ${E(r.plans[0])}${r.plans.length>1?` +${r.plans.length-1}`:""}</div>`:"";
+const CALLCHIP=r=>r.called?`<div class="planchip" title="Play called${r.called.source=="voice"?" (heard on voice)":""}">▶ ${E(r.called.play)}</div>`:"";
+const PLANCHIP=r=>CALLCHIP(r)+((r.plans||[]).length?`<div class="planchip" title="${E(r.plans.join(", "))}">⚑ ${E(r.plans[0])}${r.plans.length>1?` +${r.plans.length-1}`:""}</div>`:"");
 const PL_ICON={plan:"⚑",play:"●",item:"◆",call:"”",said:"”",kill:"✕",down:"↓",death:"✝",plant:"◉",defuse:"✓"};
 function plRow(x,d){const jump=x.t!=null&&d.video&&!d.limited;const at=jump?` data-t="${x.t}"`:"";
  if(x.src=="replay"){const e=x.ev;return `<div class="pl${e.by_me||e.on_me?" me":""}"${at}><span class="ck">${MK_REPORT}${E(x.clock)}</span><span class="ic">${PL_ICON[x.kind]||"·"}</span>
@@ -535,8 +782,10 @@ function renderPlaylist(d){const L=d.playlist||[];const anyRep=L.some(r=>r.rows.
  $("d-pl-legend").innerHTML=anyRep?`<span>${MK_REPLAY}Replay: what your recording showed</span><span>${MK_REPORT}Report: the game's record of the match</span><span style="color:var(--pos)">✓ the report confirms it</span><span style="color:var(--acc)">▍ corrected by the report</span>`:"";
  $("d-playlist").innerHTML=L.map(r=>{const me=r.me,c=r.check;
   const chk=c?(c.ok?'<div class="chk ok">✓ matches the report</div>':`<div class="chk bad">${E(c.note)}</div>`):(r.recorded||d.limited?"":'<div class="chk sub">not in the recording</div>');
+  const cd=((d.rounds||[]).find(x=>String(x.round)==String(r.round))||{}).called;
   return `<div class="pl-round" data-r="${E(r.round)}"><div class="hd"><h3>Round ${E(r.round)}</h3>${WL(r.won)}${SIDE(r.side)}<span class="sub">${E(r.win_condition||"")}${r.site?` · ${E(r.site)}`:""}</span>
    <span class="grow"></span>${me?`<span class="sub">You ${me.kills} kill${me.kills==1?"":"s"}, ${me.died?"died":"survived"}</span>`:""}${r.total!=null?P(r.total):""}</div>${chk}
+   ${cd?`<div class="rplan">▶ Play called: <b>${E(cd.play)}</b>${cd.source=="voice"?' <span class="sub">(heard on voice)</span>':""}</div>`:""}
    ${(r.plans||[]).length?`<div class="rplan">⚑ Round plan: ${r.plans.map(p=>`<b>${E(p.kind)}</b> ${[p.clock,p.who=="self"?"you":p.who=="teammate"?"to a teammate":""].filter(Boolean).length?`<span class="sub">(${E([p.clock,p.who=="self"?"you":p.who=="teammate"?"to a teammate":""].filter(Boolean).join(", "))})</span>`:""}`).join(" · ")}</div>`:""}
    ${r.rows.map(x=>plRow(x,d)).join("")||'<div class="sub">nothing read</div>'}</div>`}).join("")||'<div class="sub">no plays</div>';
  document.querySelectorAll("#d-playlist .pl[data-t]").forEach(x=>x.onclick=()=>seek(parseFloat(x.dataset.t)))}

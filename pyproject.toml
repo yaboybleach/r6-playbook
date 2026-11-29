@@ -16,6 +16,8 @@ audio = ["av", "faster-whisper"]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
 # faster scans: tesseract inside the scan instead of a program started per read (~17x per read)
 fast-ocr = ["tesserocr"]
+# phone access (r6hud.app.phone): the pairing QR code, and finding the Tailscale address
+phone = ["segno", "psutil"]
 
 [project.scripts]
 r6hud = "r6hud.cli:main"

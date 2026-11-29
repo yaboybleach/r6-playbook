@@ -21,7 +21,7 @@ HOSTS = ("127.0.0.1", "localhost")
 
 def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn=None) -> ThreadingHTTPServer:
     token = secrets.token_urlsafe(24)
-    tips_fn = tips_fn or (lambda: svc.tips_summary(service.db))
+    tips_fn = tips_fn or service.tips
     devices_fn = devices_fn or svc.devices
 
     class Handler(BaseHTTPRequestHandler):
@@ -63,6 +63,19 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.scan_list())
             if path == "/api/home":
                 return self._send(200, service.home())
+            if path == "/api/profile":
+                return self._send(200, service.profile())
+            if path == "/api/phone":
+                return self._send(200, service.phone_status())
+            if path == "/api/snapshot":
+                return self._send(200, service.snapshot_status())
+            if path == "/api/playbook":
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                try:
+                    return self._send(200, service.playbook(q.get("map"), q.get("side"), q.get("site")))
+                except Exception as e:      # noqa: BLE001
+                    return self._send(500, {"error": str(e)})
             parts = path.strip("/").split("/")
             if len(parts) == 3 and parts[:2] == ["api", "match"] and parts[2].startswith("rMatch-"):
                 d = service.replay_detail(parts[2][1:])
@@ -164,6 +177,30 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, {"cancelled": service.cancel_scan(str(body.get("name") or ""))})
             if path == "/api/matches/refresh":
                 return self._send(200, {"added": service.sync_history()})
+            if path == "/api/profile":
+                return self._send(200, service.profile_save(body))
+            if path == "/api/phone/pair":
+                return self._send(200, service.phone.pair_link())
+            if path == "/api/phone/remove":
+                return self._send(200, {"removed": service.phone.devices.remove(str(body.get("id") or ""))})
+            if path == "/api/snapshot/now":
+                if not service.settings.get("snapshot_folder"):
+                    return self._send(400, {"error": "choose a snapshot folder first"})
+                return self._send(200, service.snapshot(force=True))
+            if path.startswith("/api/playbook/"):
+                from ..playbook import PlaybookError
+                try:
+                    if path == "/api/playbook/call":
+                        return self._send(200, service.play_call(body))
+                    if path == "/api/playbook/uncall":
+                        return self._send(200, {"removed": service.play_uncall(str(body.get("id") or ""))})
+                    if path == "/api/playbook/save":
+                        return self._send(200, service.play_save(body.get("play") or {}))
+                    if path == "/api/playbook/remove":
+                        return self._send(200, {"removed": service.play_remove(str(body.get("id") or ""))})
+                except PlaybookError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(404, {"error": "not found"})
             if path == "/api/settings":
                 try:
                     return self._send(200, service.save_settings(body))

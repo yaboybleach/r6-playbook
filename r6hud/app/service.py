@@ -35,6 +35,10 @@ DEFAULTS = {
     "window_monitor": None,                 # the app's window opens here (1 = main, then left to right)
     "window_start": "normal",               # "normal", "minimized" (taskbar) or "tray" (hidden)
     "callouts": "full",                     # CALLOUT_MODES
+    "phone": False,                         # phone access over Tailscale (r6hud.app.phone)
+    "phone_port": 8767,
+    "phone_transcripts": False,             # False: callouts show as "Callout at 1:57" on phones
+    "snapshot_folder": None,                # None: no snapshots (r6hud.snapshot); else e.g. Google Drive
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
@@ -61,7 +65,7 @@ def clean_settings(new: dict, old: dict) -> dict:
             continue
         if k == "mode":
             s[k] = v if v in ("match", "session") else "match"
-        elif k in ("watch", "auto_scan", "scan_while_playing"):
+        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts"):
             s[k] = bool(v)
         elif k == "fps":
             s[k] = 30 if int(v) <= 30 else 60
@@ -79,8 +83,13 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = v if v in CALLOUT_MODES else "full"
         elif k == "window_monitor":
             s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
-        elif k == "replay_folder":
+        elif k in ("replay_folder", "snapshot_folder"):
             s[k] = (str(v).strip() or None) if v else None
+        elif k == "phone_port":
+            try:
+                s[k] = min(65535, max(1024, int(v)))
+            except (TypeError, ValueError):
+                s[k] = DEFAULTS["phone_port"]
     return s
 
 
@@ -89,8 +98,18 @@ class Service:
     in tests)."""
 
     def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None,
-                 scans_dir: Path = None, db: Path = None, replay_store: Path = None):
-        from .. import replays
+                 scans_dir: Path = None, db: Path = None, replay_store: Path = None, playbook_dir: Path = None,
+                 profile_path: Path = None, phone_devices: Path = None, phone_ip_fn=None):
+        from .. import playbook, profile, replays
+        from . import phone
+        self.phone = phone.PhoneAccess(self, phone.Devices(phone_devices) if phone_devices else None,
+                                       **({"ip_fn": phone_ip_fn} if phone_ip_fn else {}))
+        self.snapshot_info: dict = {"made": None, "path": None, "error": None}
+        self._snap_fp = None
+        self._snap_lock = threading.Lock()
+        self.profile_path = Path(profile_path) if profile_path else profile.STORE
+        self.play_store = Path(playbook_dir) / "playbook.json" if playbook_dir else playbook.STORE
+        self.play_calls = Path(playbook_dir) / "play_calls.json" if playbook_dir else playbook.CALLS
         self.settings_path = Path(settings_path)
         self.replay_store = Path(replay_store or replays.STORE)
         self._replay_stop = threading.Event()
@@ -120,13 +139,55 @@ class Service:
     def save_settings(self, new: dict) -> dict:
         with self.lock:
             was_off = self.settings.get("callouts") == "off"
+            before = dict(self.settings)
             self.settings = clean_settings(new, self.settings)
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
             self.settings_path.write_text(json.dumps(self.settings, indent=1), encoding="utf-8")
             out = dict(self.settings)
         if was_off != (out.get("callouts") == "off"):     # scores with or without callout points
             threading.Thread(target=self.reanalyse, name="r6hud-rescore", daemon=True).start()
+        if (before.get("phone"), before.get("phone_port")) != (out.get("phone"), out.get("phone_port")):
+            self.phone.apply(out["phone"], out["phone_port"])
+        if out.get("snapshot_folder") and out.get("snapshot_folder") != before.get("snapshot_folder"):
+            threading.Thread(target=self.snapshot, kwargs={"force": True}, name="r6hud-snapshot", daemon=True).start()
         return out
+
+    # --- phone access and snapshots ---------------------------------------------------------
+    def phone_mode(self) -> str:
+        """How callouts show on phones: as on the PC when allowed, else scored with no transcript."""
+        mode = self.settings.get("callouts", "full")
+        return mode if mode == "off" or self.settings.get("phone_transcripts") else "hidden"
+
+    def phone_status(self) -> dict:
+        return {**self.phone.status(), "enabled": bool(self.settings.get("phone")),
+                "port": self.settings.get("phone_port"), "transcripts": bool(self.settings.get("phone_transcripts"))}
+
+    def snapshot(self, force: bool = False) -> dict:
+        """Write the stats snapshot to the snapshot folder when something changed since the last
+        one (force: anyway). Returns snapshot_info."""
+        from .. import snapshot
+        folder = self.settings.get("snapshot_folder")
+        if not folder:
+            return self.snapshot_info
+        with self._snap_lock:
+            try:
+                fp = snapshot.fingerprint(self)
+                if not force and fp == self._snap_fp:
+                    return self.snapshot_info
+                if not Path(folder).exists() and not Path(folder).parent.exists():
+                    raise OSError(f"{folder} isn't there (is Google Drive running?)")
+                f = snapshot.write(Path(folder), snapshot.build(self))
+                self._snap_fp = fp
+                self.snapshot_info = {"made": datetime.now().isoformat(timespec="seconds"), "path": str(f), "error": None}
+                self._log(f"stats snapshot saved: {f}")
+            except Exception as e:                  # noqa: BLE001 - shown in Settings, tried again next time
+                self.snapshot_info = {**self.snapshot_info, "error": f"{type(e).__name__}: {e}"}
+        return self.snapshot_info
+
+    def snapshot_status(self) -> dict:
+        from .. import snapshot
+        return {**self.snapshot_info, "folder": self.settings.get("snapshot_folder"),
+                "suggested": str(snapshot.suggested_folder() or "") or None}
 
     # --- recorder ---------------------------------------------------------------------------
     @property
@@ -528,20 +589,22 @@ class Service:
             out.append(_replay_row(r))
         return sorted(out, key=lambda m: m["at"] or "", reverse=True)
 
-    def match_detail(self, match_id: int) -> dict | None:
+    def match_detail(self, match_id: int, mode: str | None = None) -> dict | None:
         m = self._match(match_id)
         if m is None:
             return None
         prefix = m["prefix"]
         rep = self._links([m])[0].get(m["id"])
-        mode = self.settings.get("callouts", "full")
+        mode = mode or self.settings.get("callouts", "full")
         intel = _intel(rep, prefix)
+        called = self.round_plays(rep, [m])
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
                 "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
                 "rounds": [{"round": r.get("round"), "side": r.get("side"), "total": _num(r.get("total")),
                             "fights": _num(r.get("fights")),
                             "plans": [] if mode == "off" else [k for k in (r.get("plans") or "").split("|") if k],
+                            "called": called.get(str(r.get("round"))),
                             "won": None if r.get("won") in (None, "") else r.get("won") == "1"}
                            for r in _csv(prefix + "_rounds.csv")],
                 "plays": [{"play": p.get("play"), "round": p.get("round"), "side": p.get("side"),
@@ -659,6 +722,7 @@ class Service:
                     self.sync_replays()
                 except Exception as e:              # noqa: BLE001 - try again next time
                     self._log(f"replays: {type(e).__name__}: {e}")
+                self.snapshot()                     # new match, scan, call or edit: save the snapshot
                 self._replay_stop.wait(every)
         t = threading.Thread(target=loop, name="r6hud-replays", daemon=True)
         t.start()
@@ -714,7 +778,7 @@ class Service:
                     r["map"] = map_title(m["map"])
         return linked, [r for r in reps if r["key"] not in taken]
 
-    def replay_detail(self, key: str) -> dict | None:
+    def replay_detail(self, key: str, mode: str | None = None) -> dict | None:
         """A match known only from its replay: no recording, so limited data."""
         import re
         if not re.fullmatch(r"Match-[\w-]+", key or ""):
@@ -728,14 +792,174 @@ class Service:
             return None
         row = _replay_row(r)
         intel = _intel(r, None)
+        called = self.round_plays(r)
         return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
-                "playlist": _playlist(None, intel["intel"], [], self.settings.get("callouts", "full")),
+                "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
-                "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None}
-                           for x in r["rounds"]]}
+                "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None,
+                            "called": called.get(str(x["round"]))} for x in r["rounds"]]}
+
+    # --- Playbook --------------------------------------------------------------------------
+    def _voice_calls(self, plays: list[dict], rows: list[dict] | None = None) -> dict:
+        """{(replay key, round): call} heard on the mic of recorded matches (r6hud.playbook)."""
+        from .. import playbook
+        rows = self._history_matches() if rows is None else rows
+        linked, _ = self._links(rows)
+        out = {}
+        for m in rows:
+            rep = linked.get(m["id"])
+            said = _csv(m["prefix"] + "_said.csv") if rep else []
+            if not said:
+                continue
+            sides = {r["round"]: r.get("side") for r in rep.get("rounds") or []}
+            for rnd, c in playbook.voice_calls(said, plays, rep.get("map"), sides).items():
+                out[(rep["key"], rnd)] = {**c, "match_id": m["id"]}
+        return out
+
+    def _play_uses(self) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
+        """(plays, uses, replays, clicks)."""
+        from .. import playbook, replays
+        plays = playbook.load(self.play_store)
+        reps = replays.stored(self.replay_store)
+        clicks = playbook.calls(self.play_calls)
+        uses = playbook.uses(plays, clicks, reps, self._voice_calls(plays),
+                             playbook.removed_names(self.play_store))
+        return plays, uses, reps, clicks
+
+    def playbook(self, map_name: str | None = None, side: str | None = None, site: str | None = None) -> dict:
+        """The Playbook tab: the plays that fit a map and side with their record, the calls to
+        make, the map's sites, and your recent calls."""
+        from .. import playbook
+        from ..callouts import MAP_NAMES
+        plays, uses, reps, clicks = self._play_uses()
+        ranked = [map_title(k) for k in json.loads(playbook.TERMS.read_text(encoding="utf-8")).get("sites", {})]
+        last = max(reps, key=lambda r: r.get("started") or "", default=None)
+        map_name = map_name if map_name in MAP_NAMES else ((last or {}).get("map") or (ranked[0] if ranked else None))
+        side = side if side in ("attack", "defense") else "attack"
+        site = site or None
+        b = playbook.board(plays, uses, reps, map_name, side, site)
+        names = {p["id"]: p["name"] for p in plays}
+        recent = [{"t": u.get("t"), "when": u.get("started"), "play": u["play"], "play_id": u["play_id"],
+                   "source": u["source"], "call_id": u.get("call_id"), "map": u["map"], "round": u["round"],
+                   "side": u["side"], "site": u["site"], "won": u["won"], "score": u["score"], "match": u["match"]}
+                  for u in uses]
+        recent += [{"t": c["t"], "when": None, "play": names.get(c["play_id"], "(deleted play)"), "play_id": c["play_id"],
+                    "source": "click", "call_id": c["id"], "map": c.get("map"), "round": None, "side": c.get("side"),
+                    "site": c.get("site"), "won": None, "score": None, "match": None, "pending": True}
+                   for c in playbook.pending(clicks, reps)]
+
+        def at(r):
+            if r["t"]:
+                return r["t"]
+            return datetime.fromisoformat(r["when"]).timestamp() if r["when"] else 0
+        recent.sort(key=at, reverse=True)
+        return {**b, "maps": ranked + [m for m in MAP_NAMES if m not in ranked],
+                "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
+                "recent": recent[:20], "uses": len(uses),
+                "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
+                                               "aliases", "origin", "hidden")} for p in plays]}
+
+    def play_call(self, body: dict) -> dict:
+        from .. import playbook
+        return playbook.call(str(body.get("play_id") or ""), body.get("map") or "", body.get("side") or "",
+                             body.get("site") or "", path=self.play_calls, store=self.play_store)
+
+    def play_uncall(self, call_id: str) -> bool:
+        from .. import playbook
+        return playbook.uncall(call_id, self.play_calls)
+
+    def play_save(self, play: dict) -> dict:
+        from .. import playbook
+        return playbook.save(play, self.play_store)
+
+    def play_remove(self, play_id: str) -> bool:
+        from .. import playbook
+        return playbook.remove(play_id, self.play_store)
+
+    def round_plays(self, rep: dict | None, rows: list[dict] | None = None) -> dict:
+        """{round: {"play", "source"}}: the play called in each round of a match."""
+        if not rep:
+            return {}
+        from .. import playbook
+        plays = playbook.load(self.play_store)
+        voice = self._voice_calls(plays, rows) if rows else {}
+        got = playbook.uses(plays, playbook.calls(self.play_calls), [rep], voice,
+                            playbook.removed_names(self.play_store))
+        return {str(u["round"]): {"play": u["play"], "source": u["source"]} for u in got}
+
+    # --- Profile ---------------------------------------------------------------------------
+    def profile(self) -> dict:
+        """The Profile tab: what you picked, the roles to pick from, and the roles your operators
+        point to (from the match replays)."""
+        from .. import profile, replays
+        saved = profile.load(self.profile_path)
+        found = profile.detect(replays.stored(self.replay_store))
+        eff = profile.effective(saved, found)
+        return {"saved": saved, "effective": eff, "detected": found, "team_roles": profile.TEAM_ROLES,
+                "roles": {s: profile.roles(s) for s in profile.SIDES}, "min_rounds": profile.MIN_ROUNDS,
+                "names": {s: profile.role_name(s, eff[s]) for s in profile.SIDES}}
+
+    def profile_save(self, body: dict) -> dict:
+        from .. import profile
+        profile.save(body, self.profile_path)
+        return self.profile()
+
+    def _fight_roles(self) -> dict:
+        """{(match prefix, round): (side, operator, its roles)} from the replays of scanned matches."""
+        from .. import profile
+        rows = self._history_matches()
+        linked, _ = self._links(rows)
+        t = profile.table()
+        out = {}
+        for m in rows:
+            rep = linked.get(m["id"])
+            for x in (rep or {}).get("rounds") or []:
+                if x.get("my_operator"):
+                    out[(m["prefix"], str(x["round"]))] = (x.get("side"), x["my_operator"],
+                                                           profile.op_roles(x["my_operator"], x.get("side"), t))
+        return out
+
+    def call_tips(self, top: int = 3) -> list[dict]:
+        """For an IGL: plays with enough rounds behind them that do clearly better or worse than
+        your usual score on that map and side (r6hud.playbook)."""
+        from .. import playbook
+        plays, uses, reps, _ = self._play_uses()
+        names = {p["id"]: p["name"] for p in plays}
+        groups: dict = {}
+        for u in uses:
+            groups.setdefault((u["map"], u["side"], u["play_id"]), []).append(u)
+        out = []
+        for (map_name, side, pid), rows in groups.items():
+            base = playbook.baseline(reps, map_name, side)
+            rec = playbook.record(rows, base["rate"])
+            if rec["verdict"] not in ("recommended", "avoid"):
+                continue
+            good = rec["verdict"] == "recommended"
+            name = names.get(pid) or rows[0]["play"]
+            out.append({"verdict": rec["verdict"], "map": map_name, "side": side, "play_id": pid,
+                        "title": f"{'Call' if good else 'Rethink'} {name} on {map_name} {side}",
+                        "evidence": f"Called in {rec['n']} rounds: won {rec['won']}, {rec['rate']:.2f} a round "
+                                    f"against your usual {base['rate']:.2f} ({base['where']}). "
+                                    f"{round(100 * (rec['sure'] if good else 1 - rec['sure']))}% sure.",
+                        "advice": ("It works for this team: make it a regular call here." if good else
+                                   "It goes worse than your usual rounds here: change how you run it or call another play."),
+                        "gap": abs(rec["shrunk"] - base["rate"]) * rec["n"]})
+        return sorted(out, key=lambda x: -x["gap"])[:top]
+
+    def tips(self) -> dict:
+        """The Tips tab and Home's tip, for your profile."""
+        from .. import profile, replays
+        saved = profile.load(self.profile_path)
+        eff = profile.effective(saved, profile.detect(replays.stored(self.replay_store)))
+        out = tips_summary(self.db, ops=self._fight_roles(), profile=eff)
+        out["profile"] = {"team": eff["team"], "team_name": profile.TEAM_ROLES[eff["team"]],
+                          **{s: profile.role_name(s, eff[s]) for s in profile.SIDES},
+                          "auto": {s: saved[s] == "auto" for s in profile.SIDES}}
+        out["calls"] = self.call_tips() if eff["team"] == "igl" else []
+        return out
 
     # --- Home: the last match ------------------------------------------------------------
-    def home(self) -> dict:
+    def home(self, mode: str | None = None) -> dict:
         """The last match played and the session around it, for the Home tab. A match with only
         a replay (not recorded) shows limited data."""
         rows = self._history_matches()
@@ -769,7 +993,7 @@ class Service:
                                 "won": x["won"], "operator": x["my_operator"], "best": False} for x in last["rounds"]],
                     "moments": [], "calls": {"heard": False, "mine": 0, "team": 0, "complete": 0, "quotes": []},
                     "session": out_session}
-        d = self.match_detail(last["id"])
+        d = self.match_detail(last["id"], mode=mode)
         moments = _moments(d["plays"], d["items"], mode=d["callouts"])
         best = next((x for x in moments if x["score"] > 0 and x["kind"] == "fight"), None)
         rounds = d["rounds"]
@@ -1215,15 +1439,20 @@ def recordings(folder: Path, n: int = 8) -> list[dict]:
              "saved": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes")} for f in files]
 
 
-def tips_summary(db: Path = DB, top: int = 3) -> dict:
-    """The top tips and watched patterns from the match history (r6hud.tips), for the page."""
+def tips_summary(db: Path = DB, top: int = 3, ops: dict | None = None, profile: dict | None = None) -> dict:
+    """The top tips and watched patterns from the match history (r6hud.tips), for the page.
+    ops: {(match prefix, round): (side, operator, roles)}; profile: role ids to rank tips for."""
     if not db.exists():
         return {"matches": 0, "fights": 0, "tips": [], "watching": []}
     from .. import history, tips
     con = history.connect(db)
     try:
         rows = history.fights(con)
-        found = tips.find_tips(rows)
+        for r in rows:
+            side, op, roles = (ops or {}).get((r.get("_match"), str(r.get("round"))), (None, None, None))
+            if op and side == r.get("side"):
+                r["_operator"], r["_roles"] = op, roles
+        found = tips.find_tips(rows, profile) if profile else tips.find_tips(rows)
         matches = history.match_count(con)
         ids = {m["prefix"]: m["id"] for m in history.matches(con)}
     finally:
@@ -1240,7 +1469,7 @@ def tips_summary(db: Path = DB, top: int = 3) -> dict:
     def d(t):
         return {"id": t.id, "title": t.title, "evidence": t.evidence, "advice": t.advice, "n": t.n,
                 "sure": t.sure, "saved": t.saved, "bad": links(t.bad_examples, t.bad_refs),
-                "good": links(t.good_examples, t.good_refs), "good_label": t.good_label}
+                "good": links(t.good_examples, t.good_refs), "good_label": t.good_label, "role": t.role}
     return {"matches": matches, "fights": sum(map(tips.contact, rows)),
             "tips": [d(t) for t in found if t.status == "tip"][:top],
             "watching": [d(t) for t in found if t.status == "watching"]}

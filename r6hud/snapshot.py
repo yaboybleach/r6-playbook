@@ -1,0 +1,128 @@
+"""Stats snapshots (r6hud.app): one JSON file of your stats, written to a folder you choose after
+each match. Put the folder in Google Drive for desktop and Drive uploads it: that is how the team
+update will share stats (each player's app reads the others' snapshots), and a copy of your
+stats you have even when the PC is off.
+
+<folder>/<your player name>/snapshot.json, replaced in one step (written beside it, then
+renamed), so Drive never uploads half a file. What it holds:
+- your profile (roles), your tips, your matches list;
+- every match report (the game's .rec, as r6hud.replays keeps it): rounds, operators, sites,
+  your team by name; enemies only as operators. Each carries the game's own match id, the same
+  on every player's PC, so the team update can join the copies of one match;
+- your fights (numbers only) and your playbook with its calls and their results.
+Never: video, pictures, file paths on your PC, mic recordings or callout transcripts.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import string
+from datetime import datetime
+from pathlib import Path
+
+VERSION = 1
+NAME = "snapshot.json"
+DRIVE_DIR = "r6hud"            # the folder suggested inside Google Drive's My Drive
+PRIVATE = {"video", "report", "prefix", "path", "file", "_video", "_match", "quotes"}
+
+
+def find_google_drive() -> Path | None:
+    """Google Drive for desktop's 'My Drive' folder (a drive letter, or the older folder in your
+    user folder), else None."""
+    cands = [Path(f"{d}:/My Drive") for d in string.ascii_uppercase if d not in "AB"]
+    home = Path(os.path.expanduser("~"))
+    cands += [home / "Google Drive" / "My Drive", home / "Google Drive", home / "My Drive"]
+    for c in cands:
+        try:
+            if c.is_dir():
+                return c
+        except OSError:
+            continue
+    return None
+
+
+def suggested_folder() -> Path | None:
+    d = find_google_drive()
+    return d / DRIVE_DIR if d else None
+
+
+def player_name(reps: list[dict]) -> str | None:
+    """Your name in the game, from the newest match report."""
+    for r in sorted(reps, key=lambda r: r.get("started") or "", reverse=True):
+        me = next((p for p in r.get("team") or [] if p.get("me")), None)
+        if me and me.get("name"):
+            return me["name"]
+    return None
+
+
+def safe_dir(name: str | None) -> str:
+    s = re.sub(r"[^\w.-]+", "_", name or "").strip("._")
+    return s[:40] or "me"
+
+
+def clean(x):
+    """No paths, video or transcripts (recursively)."""
+    if isinstance(x, dict):
+        return {k: clean(v) for k, v in x.items() if k not in PRIVATE}
+    if isinstance(x, list):
+        return [clean(v) for v in x]
+    return x
+
+
+def build(service) -> dict:
+    """The snapshot of everything the app knows about your play (see the module doc)."""
+    from . import history, playbook, replays
+    reps = replays.stored(service.replay_store)
+    fights = []
+    if service.db.exists():
+        con = history.connect(service.db)
+        try:
+            fights = history.fights(con)
+        finally:
+            con.close()
+    match_ids = {}                    # scan prefix -> the game's match id (from its match report)
+    rows = service._history_matches()
+    linked, _ = service._links(rows)
+    for m in rows:
+        if m["id"] in linked:
+            match_ids[m["prefix"]] = linked[m["id"]].get("id")
+    for f in fights:
+        f["match_id"] = match_ids.get(f.get("_match"))
+    plays, uses, _, _ = service._play_uses()
+    uses = [{k: v for k, v in u.items() if k != "text"} for u in uses]     # voice calls: no transcript
+    tips = service.tips()
+    return clean({
+        "app": "r6hud", "version": VERSION, "made": datetime.now().isoformat(timespec="seconds"),
+        "player": player_name(reps),
+        "profile": {k: v for k, v in service.profile().items() if k in ("saved", "effective", "names", "detected")},
+        "tips": tips,
+        "matches": service.matches(),
+        "replays": reps,
+        "fights": fights,
+        "playbook": {"plays": plays, "uses": uses, "removed": playbook.removed_names(service.play_store)},
+    })
+
+
+def fingerprint(service) -> tuple:
+    """Changes when there's something new to save: a match report, a scan, a call, a profile or
+    playbook edit."""
+    def stamp(p: Path):
+        try:
+            return p.stat().st_mtime_ns
+        except OSError:
+            return 0
+    reps = sorted(Path(service.replay_store).glob("Match-*.json"))
+    return (len(reps), reps[-1].name if reps else None, stamp(service.db), stamp(service.play_store),
+            stamp(service.play_calls), stamp(service.profile_path))
+
+
+def write(folder: Path, data: dict) -> Path:
+    """<folder>/<player>/snapshot.json, replaced in one step."""
+    d = Path(folder) / safe_dir(data.get("player"))
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / NAME
+    tmp = d / (NAME + ".part")
+    tmp.write_text(json.dumps(data, default=str, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, f)
+    return f

@@ -1,0 +1,159 @@
+import json
+import threading
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+import pytest
+
+from r6hud import snapshot
+from r6hud.app import phone
+from r6hud.app.service import Service, clean_settings, DEFAULTS
+
+
+def rep(key="Match-2026-11-28_20-00-00-1", started="2026-11-28T20:00:00"):
+    t0 = datetime.fromisoformat(started).timestamp()
+    return {"key": key, "id": "abc-123", "started": started, "map": "Bank", "match_type": "Ranked",
+            "final": [4, 2], "won": True,
+            "rounds": [{"round": i + 1, "won": True, "side": "attack", "my_operator": "Grim", "score_after": [i + 1, 0],
+                        "team_operators": ["Grim"], "enemy_operators": ["Smoke"]} for i in range(4)],
+            "team": [{"name": "Billy", "profile_id": "p1", "me": True, "operators": {"1": "Grim"}},
+                     {"name": "Mate", "profile_id": "p2", "me": False, "operators": {"1": "Thermite"}}],
+            "intel": {"rounds": []},
+            "files": {f"{key}-R0{i + 1}.rec": t0 + 200 * (i + 1) for i in range(4)}}
+
+
+@pytest.fixture
+def service(tmp_path):
+    reps = tmp_path / "replays"
+    reps.mkdir()
+    r = rep()
+    (reps / f"{r['key']}.json").write_text(json.dumps(r), encoding="utf-8")
+    return Service(settings_path=tmp_path / "s.json", scans_dir=tmp_path / "scans", db=tmp_path / "h.db",
+                   replay_store=reps, playbook_dir=tmp_path, profile_path=tmp_path / "profile.json",
+                   phone_devices=tmp_path / "devices.json", phone_ip_fn=lambda: "127.0.0.1")
+
+
+def test_pairing_is_one_time_and_expires(tmp_path):
+    d = phone.Devices(tmp_path / "dev.json")
+    code, exp = d.new_code(now=1000)
+    assert exp == 1000 + phone.PAIR_S
+    assert d.pair("wrong") is None
+    key = d.pair(code, "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Version/18.0 Mobile Safari/604.1", now=1001)
+    assert key and d.pair(code, now=1002) is None                      # used once
+    late, _ = d.new_code(now=2000)
+    assert d.pair(late, now=2000 + phone.PAIR_S + 1) is None           # expired
+    dev = d.check(key)
+    assert dev and dev["name"] == "iPhone · Safari" and dev["perms"] == ["view"]
+    assert key not in (tmp_path / "dev.json").read_text()               # only its hash is kept
+    assert d.check(key, "call") is None                                 # calling plays: not yet
+    assert d.set_perms(dev["id"], ["view", "call", "admin"]) and d.check(key, "call")["perms"] == ["view", "call"]
+    assert [x["id"] for x in d.list()] == [dev["id"]] and "key" not in d.list()[0]
+    assert d.remove(dev["id"]) and d.check(key) is None and not d.remove(dev["id"])
+
+
+def test_private_drops_paths_and_video():
+    got = phone.private({"a": 1, "video": True, "report": True, "rows": [{"prefix": "C:/x", "b": 2}]})
+    assert got == {"a": 1, "rows": [{"b": 2}]}
+
+
+def test_phone_mode(service):
+    assert service.phone_mode() == "hidden"
+    service.save_settings({"phone_transcripts": True})
+    assert service.phone_mode() == "full"
+    service.save_settings({"callouts": "off"})
+    assert service.phone_mode() == "off"
+
+
+def test_settings_clean():
+    s = clean_settings({"phone": 1, "phone_port": "80", "snapshot_folder": "  ", "phone_transcripts": 0}, DEFAULTS)
+    assert s["phone"] is True and s["phone_port"] == 1024 and s["snapshot_folder"] is None and s["phone_transcripts"] is False
+
+
+def _get(url, cookie=None):
+    req = urllib.request.Request(url, headers={"Cookie": cookie} if cookie else {})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(req, timeout=5) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+def test_phone_server_end_to_end(service):
+    service.phone.apply(True, 0)
+    try:
+        base = service.phone.address
+        assert base and base.startswith("http://127.0.0.1:")
+        assert _get(base + "api/home")[0] == 401
+        assert _get(base)[0] == 401
+        assert _get(base + "pair?code=nope")[0] == 403
+        link = service.phone.pair_link()
+        assert link["url"].startswith(base + "pair?code=") and link["qr"].startswith("<svg")
+        code, headers, _ = _get(link["url"])
+        assert code == 303 and "HttpOnly" in headers["Set-Cookie"]
+        cookie = headers["Set-Cookie"].split(";")[0]
+        status, _, body = _get(base + "api/home", cookie)
+        assert status == 200 and json.loads(body)["match"]["map"] == "Bank"
+        for path in ("api/matches", "api/tips", "api/profile", "api/playbook?map=Bank&side=attack", "api/match/rMatch-2026-11-28_20-00-00-1"):
+            status, _, body = _get(base + path, cookie)
+            assert status == 200, path
+            assert '"video"' not in body.decode() and '"report"' not in body.decode(), path
+        assert json.loads(_get(base + "api/me", cookie)[2])["transcripts"] is False
+        assert b"<nav>" in _get(base, cookie)[2]
+        req = urllib.request.Request(base + "api/home", data=b"{}", headers={"Cookie": cookie}, method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=5)
+        assert e.value.code == 405
+        dev = service.phone.devices.list()[0]
+        service.phone.devices.remove(dev["id"])
+        assert _get(base + "api/home", cookie)[0] == 401
+    finally:
+        service.phone.stop()
+
+
+def test_no_tailscale(tmp_path):
+    s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path,
+                playbook_dir=tmp_path, profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json",
+                phone_ip_fn=lambda: None)
+    s.save_settings({"phone": True})
+    st = s.phone_status()
+    assert st["enabled"] and not st["running"] and st["error"] == "no_tailscale"
+    assert s.phone.pair_link()["error"] == "no_tailscale"
+
+
+def test_snapshot(service, tmp_path):
+    drive = tmp_path / "My Drive" / "r6hud"
+    drive.parent.mkdir()                                                # Drive's folder is there; r6hud's isn't yet
+    assert service.snapshot()["made"] is None                          # no folder: nothing
+    service.settings["snapshot_folder"] = str(drive)
+    info = service.snapshot()
+    assert info["error"] is None and info["path"].endswith("Billy\\snapshot.json") or info["path"].endswith("Billy/snapshot.json")
+    data = json.loads((drive / "Billy" / "snapshot.json").read_text(encoding="utf-8"))
+    assert data["player"] == "Billy" and data["version"] == snapshot.VERSION
+    assert data["replays"][0]["id"] == "abc-123" and data["replays"][0]["team"][1]["name"] == "Mate"
+    assert data["profile"]["effective"]["attack"] is None or isinstance(data["profile"]["effective"]["attack"], str)
+    text = json.dumps(data)
+    assert '"video"' not in text and '"prefix"' not in text and '"_match"' not in text
+    made = info["made"]
+    assert service.snapshot()["made"] == made                          # nothing new: not written again
+    from r6hud import playbook as pb
+    pb.call("s-fast-hit", "Bank", "attack", path=service.play_calls, store=service.play_store)
+    assert service.snapshot()["path"] and service._snap_fp == snapshot.fingerprint(service)
+    assert not list((drive / "Billy").glob("*.part"))
+
+
+def test_snapshot_bad_folder(service, tmp_path):
+    service.settings["snapshot_folder"] = str(tmp_path / "nowhere" / "deeper" / "r6hud")
+    assert "isn't there" in service.snapshot()["error"]
+
+
+def test_device_names():
+    assert phone.device_name("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537") == "Android · Chrome"
+    assert phone.device_name("Mozilla/5.0 (iPhone) CriOS/130 Mobile Safari/604") == "iPhone · Chrome"
+    assert phone.device_name("") == "Phone · browser"

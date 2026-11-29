@@ -75,6 +75,10 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
             service._log(f"{k} recording{'s' if k != 1 else ''} still to scan: queued")
     threading.Thread(target=first_sync, name="r6hud-sync", daemon=True).start()
     service.watch_replays()             # Siege's match replays: every finished match, recorded or not
+    if service.settings.get("phone"):   # phone access over Tailscale
+        service.phone.apply(True, service.settings.get("phone_port") or 8767)
+        if service.phone.error:
+            print(f"phone access: {service.phone.error}")
 
     quitting = threading.Event()
     win = None
@@ -86,6 +90,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         quitting.set()
         print("quitting: finishing any recording first")
         service.stop_watching_replays()
+        service.phone.stop()
         service.stop_recorder(wait=120)
         n = service.stop_scans()
         if n:

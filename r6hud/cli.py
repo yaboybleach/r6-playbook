@@ -193,19 +193,24 @@ def analyze_matches(rows, out, map_name=None, side=None, loadouts=None, video=No
     return res
 
 
-def load_plans(out: Path, rows: list[dict], map_name: str | None = None) -> list[dict]:
-    """The strategy calls in the recording's mic phrases (<recording>_phrases.csv; a split
-    recording's parts share it), placed in this match's rounds (r6hud.strategy.round_plans)."""
+def load_phrases(out: Path) -> list[dict]:
+    """The recording's mic phrases (<recording>_phrases.csv; a split recording's parts share it)."""
     import csv as _csv
     import re as _re
-    from .strategy import round_plans
     base = _re.sub(r"_m\d+$", "", out.name)
     for name in dict.fromkeys((out.name, base)):
         f = out.with_name(name + "_phrases.csv")
         if f.exists():
             with open(f, encoding="utf-8") as fh:
-                return round_plans(list(_csv.DictReader(fh)), rows, map_name)
+                return list(_csv.DictReader(fh))
     return []
+
+
+def load_plans(out: Path, rows: list[dict], map_name: str | None = None) -> list[dict]:
+    """The strategy calls in the recording's mic phrases, placed in this match's rounds
+    (r6hud.strategy.round_plans)."""
+    from .strategy import round_plans
+    return round_plans(load_phrases(out), rows, map_name)
 
 
 def round_outcomes(totals: list[dict], intel: dict | None, plans: list[dict]) -> None:
@@ -244,6 +249,10 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     plans = load_plans(out, rows, map_name) if callouts_on else []
     write_csv(out.with_name(out.name + "_plans.csv"), plans,
               fields=["round", "phase", "clock_s", "video_s", "kind", "who", "site", "detail", "match", "text"])
+    # every mic phrase in its round: the playbook hears play names said as calls (r6hud.playbook)
+    from .strategy import place_phrases
+    write_csv(out.with_name(out.name + "_said.csv"), place_phrases(load_phrases(out), rows) if callouts_on else [],
+              fields=["round", "phase", "clock_s", "video_s", "text"])
     round_outcomes(totals, (replay or {}).get("intel"), plans)
     write_csv(out.with_name(out.name + "_rounds.csv"), totals)
     meta_path = out.with_name(out.name + "_meta.json")

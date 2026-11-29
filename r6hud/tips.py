@@ -13,6 +13,12 @@ Patterns that point the right way but haven't got the evidence yet are "watching
 Tips are ranked by how many fights they would have saved: fights in the situation x the gap x
 how sure. Every tip names your numbers and the fights behind it (match, round, time in the
 recording), including ones where you did it right.
+
+With a profile (r6hud.profile), tips that matter for your role on that side rank higher
+(ROLE_FOCUS) and some carry advice worded for it (ROLE_ADVICE). Fights know the operator you
+played that round when the match has its replay (`_roles`), which adds the role kinds (using
+your breach or intel gadget before fighting, opening fights when you're not the entry) and a
+comparison of your role's operators with the rest.
 """
 from __future__ import annotations
 
@@ -83,6 +89,27 @@ def used_utility(r) -> bool:
     return bool(r.get("utility_before"))
 
 
+def plays(r, *roles) -> bool:
+    """The operator you played that fight has one of these roles (any, not just its main)."""
+    return bool(set(r.get("_roles") or ()) & set(roles))
+
+
+def main_role(r) -> str | None:
+    return (r.get("_roles") or [None])[0]
+
+
+def unique_unused(r) -> bool:
+    return (_f(r.get("unique_left"), 0) or 0) > 0
+
+
+def unique_not_just_used(r) -> bool:
+    return not (_f(r.get("unique_used_info_window"), 0) or 0)
+
+
+def opening_fight(r) -> bool:
+    return _f(r.get("team_alive")) == 5 and _f(r.get("enemies_alive")) == 5
+
+
 @dataclass
 class Kind:
     """One kind of tip: in `subset`, fights where `situation` holds vs the rest, measured by `bad`."""
@@ -139,7 +166,61 @@ KINDS = [
          "{b_bad} of {b_n} ({rb}).",
          "On defense, let them come to you: pick a spot with an escape and hold it.",
          "defensive fights you held and won"),
+    # role kinds: need the operator of the round (the match's replay)
+    Kind("breach_unused", "Fighting before you've breached",
+         lambda r: contact(r) and r.get("side") == "attack" and plays(r, "hard_breach", "soft_breach"),
+         unique_unused, died,
+         "On a breaching operator you died in {a_bad} of {a_n} fights you took with breach charges still "
+         "unused ({ra}). Once they were used: {b_bad} of {b_n} ({rb}).",
+         "Your breach is the team's way in: get it on the wall before you take fights, and let a teammate "
+         "entry first.",
+         "fights after your breach that you won"),
+    Kind("intel_unused", "Fighting before using your intel gadget",
+         lambda r: contact(r) and plays(r, "intel"),
+         unique_not_just_used, died,
+         "On an intel operator you died in {a_bad} of {a_n} fights with no use of your gadget in the "
+         f"{INFO_WINDOW} s before ({{ra}}). Right after using it: {{b_bad}} of {{b_n}} ({{rb}}).",
+         "Use the gadget first and call what it shows; the fight goes better once someone knows where they are.",
+         "fights right after your gadget that you won"),
+    Kind("opening_off_entry", "Taking the opening fight when you're not the entry",
+         lambda r: contact(r) and started(r) and r.get("side") == "attack" and main_role(r) is not None
+         and main_role(r) not in ("fragger", "flex"),
+         opening_fight, died,
+         "On a support, breach or intel operator you started the round's first fight {a_n} times and died "
+         "in {a_bad} ({ra}). Later fights you started: {b_bad} of {b_n} ({rb}).",
+         "Let the entry take the first fight and be ready to trade it; your utility matters more alive.",
+         "later fights you started and won"),
 ]
+
+# side of each kind (missing: both); how much a kind matters for a role (1: no more than others)
+KIND_SIDE = {"push_without_info": "attack", "push_without_utility": "attack", "roaming_on_defense": "defense",
+             "breach_unused": "attack", "opening_off_entry": "attack"}
+ROLE_FOCUS = {
+    "push_without_info": {"fragger": 1.5, "flank": 1.3, "intel": 1.3},
+    "push_without_utility": {"fragger": 1.5, "soft_breach": 1.3, "support": 1.3},
+    "fight_on_low_health": {"roamer": 1.3, "fragger": 1.2},
+    "fight_on_low_ammo": {"fragger": 1.3},
+    "peek_with_numbers": {"support": 1.3, "anchor": 1.3, "fragger": 1.2},
+    "roaming_on_defense": {"anchor": 1.6, "support": 1.4, "trapper": 1.4, "anti_gadget": 1.4, "roamer": 0.5},
+    "breach_unused": {"hard_breach": 1.6, "soft_breach": 1.4},
+    "intel_unused": {"intel": 1.6},
+    "opening_off_entry": {"support": 1.5, "hard_breach": 1.5, "intel": 1.3},
+}
+OFF_ROLE_FOCUS = 1.2
+ROLE_ADVICE = {
+    ("push_without_info", "fragger"): "As the entry, ask for a drone or a callout on the room before you go: "
+        "your trade can't save a push into a crossfire nobody saw.",
+    ("push_without_utility", "fragger"): "Entry behind a flash, smoke or frag, or ask your support to clear "
+        "the angle for you first.",
+    ("peek_with_numbers", "support"): "Up in numbers your job is the trade: stay behind the entry and let them peek you.",
+    ("peek_with_numbers", "anchor"): "Up in numbers the site is yours: hold your angle and make them come.",
+    ("fight_on_low_health", "roamer"): "Hurt as a roamer, fall back towards site and heal or play for time; "
+        "don't take another fight alone.",
+    ("roaming_on_defense", "anchor"): "Your job is the site: hold an angle with an escape route and let the "
+        "roamers take the fights outside.",
+    ("roaming_on_defense", "roamer"): "Roaming is your job, so keep at it, but take one fight and move: "
+        "re-peeking the same spot is what gets roamers caught.",
+}
 
 
 @dataclass
@@ -159,6 +240,7 @@ class Tip:
     good_label: str = ""
     bad_refs: list = field(default_factory=list)       # (match prefix, start s) of each bad example
     good_refs: list = field(default_factory=list)
+    role: str | None = None                            # the profile role it's ranked up for
 
 
 def shrink(bad: int, n: int, p0: float) -> tuple[float, float]:
@@ -233,8 +315,53 @@ def place_tips(rows: list[dict]) -> list[Tip]:
     return out
 
 
-def find_tips(rows: list[dict]) -> list[Tip]:
-    """Every tip and watched pattern in the history, best first."""
+def off_role_tips(rows: list[dict], profile: dict) -> list[Tip]:
+    """Per side with a role: fights on operators outside your role vs on your role's operators."""
+    from .profile import role_name
+    out = []
+    for side in ("attack", "defense"):
+        role = profile.get(side)
+        if not role or role == "flex":
+            continue
+        name = role_name(side, role) or role
+        sub = [r for r in rows if contact(r) and r.get("side") == side and r.get("_roles")]
+        a = [r for r in sub if role not in r["_roles"]]
+        b = [r for r in sub if role in r["_roles"]]
+        t = _tip(f"off_role:{side}", f"Off-role operators on {side}",
+                 f"On {side} you died in {{a_bad}} of {{a_n}} fights on operators outside your role, {name} "
+                 f"({{ra}}). On {name} operators: {{b_bad}} of {{b_n}} ({{rb}}).",
+                 f"Pick a {name} operator when the lineup allows it, or agree the swap with the team before the round.",
+                 f"{name} fights you won", a, b, died)
+        if t:
+            t.role = name
+            out.append(t)
+    return out
+
+
+def focus(t: Tip, profile: dict) -> tuple[float, str | None, str | None]:
+    """(rank weight, role id, role name) of a tip under a profile: the role on the tip's side it
+    matters most for (weight > 1), or one it matters less for (< 1)."""
+    from .profile import role_name
+    kid = t.id.split(":")[0]
+    if kid == "off_role":
+        side = t.id.split(":")[1]
+        return OFF_ROLE_FOCUS, profile.get(side), t.role
+    if kid == "room":
+        return 1.0, None, None
+    table = ROLE_FOCUS.get(kid, {})
+    sides = [KIND_SIDE[kid]] if kid in KIND_SIDE else ["attack", "defense"]
+    got = [(table.get(profile.get(s), 1.0), profile.get(s), s) for s in sides if profile.get(s)]
+    if not got:
+        return 1.0, None, None
+    w, role, side = max(got, key=lambda g: g[0]) if any(g[0] > 1 for g in got) else min(got, key=lambda g: g[0])
+    if w == 1.0:
+        return 1.0, None, None
+    return w, role, role_name(side, role)
+
+
+def find_tips(rows: list[dict], profile: dict | None = None) -> list[Tip]:
+    """Every tip and watched pattern in the history, best first. profile: {"attack", "defense"}
+    role ids (r6hud.profile.effective) to rank and word the tips for."""
     out = []
     for k in KINDS:
         sub = [r for r in rows if k.subset(r)]
@@ -244,7 +371,17 @@ def find_tips(rows: list[dict]) -> list[Tip]:
         if t:
             out.append(t)
     out += place_tips(rows)
-    return sorted(out, key=lambda t: (t.status != "tip", -t.saved))
+    if not profile:
+        return sorted(out, key=lambda t: (t.status != "tip", -t.saved))
+    out += off_role_tips(rows, profile)
+    weight = {}
+    for t in out:
+        w, role, name = focus(t, profile)
+        weight[t.id] = w
+        t.role = name if w > 1 else None
+        if role and (t.id, role) in ROLE_ADVICE:
+            t.advice = ROLE_ADVICE[(t.id, role)]
+    return sorted(out, key=lambda t: (t.status != "tip", -t.saved * weight[t.id]))
 
 
 def log(con, tips: list[Tip], matches: int) -> None:
