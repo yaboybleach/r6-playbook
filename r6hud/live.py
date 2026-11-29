@@ -82,70 +82,57 @@ class ScreenSource:
 
 class ReplaySource:
     """A recording played back at `speed` x real time, sampled `fps` times a (video) second:
-    (video seconds, BGR frame). Like the screen, a slow read drops frames."""
+    (video seconds, BGR frame). Like the screen, a slow read drops frames. Frames are found by
+    their own timestamps (r6hud.frames): the recordings' frame rate varies, so frame numbers
+    drift from the real time by seconds."""
 
     def __init__(self, path: str, fps: float = 2.0, speed: float = 1.0, start: float = 0.0,
                  duration: float | None = None):
+        from .frames import FrameReader
         self.path, self.fps, self.speed, self.start, self.duration = path, fps, speed, start, duration
-        cap = cv2.VideoCapture(path)
-        if not cap.isOpened():
-            raise OSError(f"could not open video: {path}")
-        self.video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-        self.length = cap.get(cv2.CAP_PROP_FRAME_COUNT) / self.video_fps
-        cap.release()
+        try:
+            with FrameReader(path) as r:
+                self.length = r.duration or 0.0
+        except Exception as e:          # noqa: BLE001  (PyAV can't open it)
+            raise OSError(f"could not open video: {path}") from e
         self.label = f"replay of {Path(path).name}" + (f" at {speed:g}x" if speed != 1 else "")
         self.boost_until = -1.0         # (video seconds) read at FIGHT_FPS until then
+        self._reader, self._last_t = None, None
 
     def boost(self, t: float, hold: float = FIGHT_HOLD_S) -> None:
         self.boost_until = max(self.boost_until, t + hold)
 
     def next_frame(self, gap: float = MOTION_GAP):
         """The video `gap` s after the frame just yielded (for movement)."""
-        cap = getattr(self, "_cap", None)
-        if cap is None:
+        if self._reader is None or self._last_t is None:
             return None
-        for _ in range(max(0, int(round(gap * self.video_fps)) - 1)):
-            if not cap.grab():
-                return None
-            self._pos += 1
-        ok, f = cap.read()
-        self._pos += 1
-        return f if ok else None
+        return self._reader.at(self._last_t + gap)
 
     def __iter__(self):
-        cap = cv2.VideoCapture(self.path)
-        self._cap = cap
-        self._pos = pos = int(self.start * self.video_fps)
-        cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
+        from .frames import FrameReader
         t0 = time.monotonic()
         end = min(self.length, self.start + self.duration) if self.duration else self.length
         due_video = self.start
-        try:
-            while True:
-                wall_video = self.start + (time.monotonic() - t0) * self.speed
-                if wall_video < due_video:
-                    time.sleep((due_video - wall_video) / self.speed)
-                else:
-                    due_video = wall_video          # behind: drop frames, catch up to now
-                if due_video >= end:
-                    return
-                want = int(due_video * self.video_fps)
-                pos = self._pos
-                if want - pos > 300 or want < pos:
-                    cap.set(cv2.CAP_PROP_POS_FRAMES, want)
-                    pos = want
-                while pos < want and cap.grab():
-                    pos += 1
-                ok, frame = cap.read()
-                pos += 1
-                self._pos = pos
-                if not ok:
-                    return
-                yield round(due_video, 2), frame
-                rate = max(self.fps, FIGHT_FPS) if due_video < self.boost_until else self.fps
-                due_video += 1 / rate
-        finally:
-            cap.release()
+        with FrameReader(self.path) as r:
+            self._reader = r
+            try:
+                while True:
+                    wall_video = self.start + (time.monotonic() - t0) * self.speed
+                    if wall_video < due_video:
+                        time.sleep((due_video - wall_video) / self.speed)
+                    else:
+                        due_video = wall_video          # behind: drop frames, catch up to now
+                    if due_video >= end:
+                        return
+                    frame = r.at(due_video)
+                    if frame is None:
+                        return
+                    self._last_t = due_video
+                    yield round(due_video, 2), frame
+                    rate = max(self.fps, FIGHT_FPS) if due_video < self.boost_until else self.fps
+                    due_video += 1 / rate
+            finally:
+                self._reader, self._last_t = None, None
 
 
 def _last_layout():
