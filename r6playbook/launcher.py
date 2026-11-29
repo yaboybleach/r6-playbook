@@ -16,10 +16,10 @@ def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()          # the recorder's video process starts from this exe too
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--version"]:
-        from . import __version__
+        from r6playbook import __version__
         print(__version__)
         return 0
-    from . import cli
+    from r6playbook import cli
     if argv[:1] == ["cli"]:
         return cli.main(argv[1:]) or 0
     return cli.main(["app", *argv]) or 0

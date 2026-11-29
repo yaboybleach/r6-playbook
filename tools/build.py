@@ -46,7 +46,7 @@ EXCLUDE = ["torch", "torchvision", "torchaudio", "ultralytics", "transformers", 
            "pandas", "scipy", "sympy", "IPython", "jupyter", "notebook", "tkinter", "polars", "tensorboard",
            "huggingface_hub.inference", "pytest"]
 COLLECT_ALL = ["webview", "faster_whisper", "ctranslate2", "onnxruntime", "tesserocr", "segno", "av",
-               "nvidia.cublas", "nvidia.cudnn", "nvidia.cuda_nvrtc", "tokenizers"]
+               "nvidia.cublas", "tokenizers"]          # cuBLAS: whisper on NVIDIA cards (CTranslate2 brings its own cuDNN loader; the cuDNN and NVRTC packages are never loaded)
 
 THIRD_PARTY = """R6 Playbook {v} includes other people's work. Thank you to all of them.
 
