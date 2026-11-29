@@ -1,4 +1,4 @@
-"""How well r6hud.strategy agrees with your own labels (datasets/phrases/labels.json).
+"""How well r6playbook.strategy agrees with your own labels (datasets/phrases/labels.json).
 
     python tools/eval_strategy.py [--show]
 
@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from r6hud.strategy import parse_strategy  # noqa: E402
+from r6playbook.strategy import parse_strategy  # noqa: E402
 
 NOT = {"not a plan", "enemy info", None}
 

@@ -1,7 +1,7 @@
 # Player labelling and training
 
 The player detector finds enemies, teammates and bodies in the game view. It is for reviewing
-recordings after a match only: `r6hud/guard.py` refuses it while `r6hud live` runs, and it
+recordings after a match only: `r6playbook/guard.py` refuses it while `r6playbook live` runs, and it
 takes only a recording file, never the screen. Frames stay on this PC.
 
 ## Frames
@@ -52,7 +52,7 @@ The HUD is left as it is, because the model will see real frames. The Bank match
 3. Batch 2 is the remaining frames, with the first model's boxes already drawn:
 
    ```powershell
-   .venv\Scripts\python tools\labelling\make_player_tasks.py --first 600 --val 100 --skip exports\players_1.json --model r6hud\models\players.pt --name labelstudio_tasks_2.json
+   .venv\Scripts\python tools\labelling\make_player_tasks.py --first 600 --val 100 --skip exports\players_1.json --model r6playbook\models\players.pt --name labelstudio_tasks_2.json
    ```
 
    Import that file into the same project. Correct the drafts: delete wrong boxes, fix enemy/teammate, add the ones it missed.
@@ -84,14 +84,14 @@ first model trained on your boxes can pick the frames with players instead.
 
 ## Batch 3: your kills and deaths, with the model's drafts
 
-The match report places your kills, knock-downs and deaths on each recording (r6hud.dissect), to
+The match report places your kills, knock-downs and deaths on each recording (r6playbook.dissect), to
 within about a second. `tools/sample_report_frames.py` saves the frames around them: 1 s, 0.5 s and
 0 s before each kill or knock-down (the enemy you shot), and 1.5 s, 1 s and 0.5 s before each death
 (the enemy who shot you is usually on screen then). Only recordings scanned with real frame times
 are used; the held-out test match (`full`) is left out, so scores stay comparable.
 
     python tools/sample_report_frames.py
-    python tools/labelling/make_player_tasks.py datasets/players/report --first 300 --val 0 --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_3.json
+    python tools/labelling/make_player_tasks.py datasets/players/report --first 300 --val 0 --skip datasets/players/export.json --model r6playbook/models/players.pt --rank --name labelstudio_tasks_3.json
 
 `--rank` puts the frames the model most likely sees a player in first, with its boxes already
 drawn, and every fifth frame is one it saw no one in (its misses). Import
@@ -113,7 +113,7 @@ few to tell a better model from noise. So batch 4 adds labels from these recordi
 held-out match (Lair, 11-28 03:43), whose frames go to `images/val`:
 
     python tools/sample_report_frames.py --out datasets/players/batch4 --val "2026-11-28_03-43 Lair" --prep-every 8 --extra
-    python tools/labelling/make_player_tasks.py datasets/players/batch4 --first 300 --val 64 --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_4.json
+    python tools/labelling/make_player_tasks.py datasets/players/batch4 --first 300 --val 64 --skip datasets/players/export.json --model r6playbook/models/players.pt --rank --name labelstudio_tasks_4.json
 
 `--prep-every 8`: a frame every 8 s of prep on foot, where teammates are usually in view (the model
 has seen very few). `--extra`: kills at -1.5 s and +0.5 s, deaths at -2 s and 0 s too.

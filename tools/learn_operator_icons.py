@@ -1,4 +1,4 @@
-"""Learn operator icon templates (r6hud/templates/operator_icons.npz) from lineup screens.
+"""Learn operator icon templates (r6playbook/templates/operator_icons.npz) from lineup screens.
 
 Every lineup card shows the operator's icon next to its name. For each scanned recording this
 reads the lineup screens (filling the frames CSV's 'lineup' column if the scan predates it,
@@ -23,11 +23,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from r6hud.cli import load_frames                     # noqa: E402
-from r6hud.lineup import LineupReader                  # noqa: E402
-from r6hud.reader import fill_column                   # noqa: E402
-from r6hud.roster_icons import TEMPLATES, card_icon, templates  # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.cli import load_frames                     # noqa: E402
+from r6playbook.lineup import LineupReader                  # noqa: E402
+from r6playbook.reader import fill_column                   # noqa: E402
+from r6playbook.roster_icons import TEMPLATES, card_icon, templates  # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 PER_OP = 40
 

@@ -1,4 +1,4 @@
-"""Build clock digit templates (r6hud/templates/clock.npz) from footage.
+"""Build clock digit templates (r6playbook/templates/clock.npz) from footage.
 
 Labelling is automatic: the round clock ticks down one second per second of video, so after
 tesseract reads a handful of frames we fit clock = floor(offset - t) and use it to label
@@ -16,12 +16,12 @@ from collections import defaultdict
 
 import numpy as np
 
-from r6hud import ocr
-from r6hud.calibrate import detect_layout
-from r6hud.detectors import read_clock_ocr as read_clock  # labels must come from tesseract
-from r6hud.digits import TEMPLATE_DIR, cell, classify, split_clock
-from r6hud.layout import crop, load_layout
-from r6hud.source import VideoSource
+from r6playbook import ocr
+from r6playbook.calibrate import detect_layout
+from r6playbook.detectors import read_clock_ocr as read_clock  # labels must come from tesseract
+from r6playbook.digits import TEMPLATE_DIR, cell, classify, split_clock
+from r6playbook.layout import crop, load_layout
+from r6playbook.source import VideoSource
 
 
 def fit_offset(reads: list[tuple[float, int]]) -> tuple[float, int]:

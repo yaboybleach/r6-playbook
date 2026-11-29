@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from r6hud import inbox, playbook
+from r6playbook import inbox, playbook
 
 GUIDE = ("Bank defense guide. On CEO / Executive Lounge, Mute jams the Executive Lounge wall while Kaid covers "
          "the CEO hatch. Smoke holds Janitor. Roamer plays Stock and falls back through Skylight. " * 4)
@@ -89,7 +89,7 @@ def test_ask_claude_request_and_answer():
 
 
 def test_service_inbox_add(tmp_path, monkeypatch):
-    from r6hud.app.service import Service
+    from r6playbook.app.service import Service
     s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path, playbook_dir=tmp_path,
                 profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json")
     it = inbox.start(s.inbox_store, "", "https://example.com/g")
@@ -183,7 +183,7 @@ def test_youtube_video_drafts_link_to_their_moment(tmp_path, monkeypatch):
 
 
 def test_service_asks_for_the_transcript(tmp_path, monkeypatch):
-    from r6hud.app.service import Service
+    from r6playbook.app.service import Service
     s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path, playbook_dir=tmp_path,
                 profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json")
     monkeypatch.setattr(inbox, "api_key", lambda: "sk-ant-test")

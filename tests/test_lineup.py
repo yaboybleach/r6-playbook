@@ -4,10 +4,10 @@ from pathlib import Path
 import cv2
 import pytest
 
-from r6hud.layout import load_layout
-from r6hud.lineup import (auto_loadouts, classify_icon, final_pick, footage_sides, is_lineup,
+from r6playbook.layout import load_layout
+from r6playbook.lineup import (auto_loadouts, classify_icon, final_pick, footage_sides, is_lineup,
                           match_operator, read_card, round_lineups, round_operators)
-from r6hud.roster_icons import read_team, templates
+from r6playbook.roster_icons import read_team, templates
 
 SAMPLES = Path(__file__).parent.parent / "samples"
 
@@ -84,7 +84,7 @@ def test_own_operator_from_roster_icon(name, own):
 def test_gadget_icon():
     f = _sample("ingame_grim_outback_3x2_720p.png")
     lay = load_layout("3x2_stretched")
-    from r6hud.layout import crop
+    from r6playbook.layout import crop
     roi = crop(f, lay.box("icon_upper", f.shape[1], f.shape[0]))
     name, score = classify_icon(roi, ["Claymore", "Hard Breach Charge", "Impact EMP Grenade"])
     assert name == "Impact EMP Grenade" and score > 0.6
@@ -103,7 +103,7 @@ def test_roster_icon_read_twice_keeps_the_stronger_slot():
 
 
 def test_round_enemies_vote_and_no_duplicates():
-    from r6hud.lineup import round_enemies
+    from r6playbook.lineup import round_enemies
     rows = [{"round": 2, "phase": "action", "enemy_ops": e} for e in
             ["twitch,,finka,,", "twitch,,finka,,", "twitch,twitch,finka,,", "twitch,ash,,,", "mute,,smoke,,", ",,smoke,,"]]
     got = round_enemies(rows)[2]
@@ -112,7 +112,7 @@ def test_round_enemies_vote_and_no_duplicates():
 
 
 def test_round_enemies_drops_own_side_operators():
-    from r6hud.lineup import round_enemies
+    from r6playbook.lineup import round_enemies
     # you're defending, so the enemies attack: a Mute read in slot 1 is a misread
     rows = [{"round": 1, "phase": "action", "side": "defense", "enemy_ops": e} for e in
             ["mute,finka,,,", "mute,finka,,,", "ash,finka,,,"]]

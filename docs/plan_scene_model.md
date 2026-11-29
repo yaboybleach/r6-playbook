@@ -6,11 +6,11 @@ edge the enemy could pre-aim? Was the enemy holding an angle (sitting at a doorw
 corner or a hole, aimed at where the player appeared)? That becomes a new "positioning"
 stage in each play's score.
 
-**Hard rule (r6hud/guard.py).** This model reads the game world, not the HUD. Like player
+**Hard rule (r6playbook/guard.py).** This model reads the game world, not the HUD. Like player
 detection, it runs **only on recordings, after the match**:
 - It goes behind `guard.require_recording()`.
-- It lives in its own module (`r6hud/scene.py`) and its own `tools/` entry point.
-- It is never imported by `r6hud live`.
+- It lives in its own module (`r6playbook/scene.py`) and its own `tools/` entry point.
+- It is never imported by `r6playbook live`.
 - `tests/test_guard.py` already fails if the live code reaches player detection. Add
   `scene` to the same check.
 
@@ -114,7 +114,7 @@ To keep it fast:
 3. Retrain on everything, and repeat until the scores on the test map stop improving.
    That usually takes 1,500–2,000 frames.
 
-**Deliverable:** `r6hud/models/scene.pt`, `tools/train_scene.py`.
+**Deliverable:** `r6playbook/models/scene.pt`, `tools/train_scene.py`.
 
 ## Step 6: Test it
 
@@ -132,15 +132,15 @@ For the 3 s before each fight, and the fight itself:
 |---|---|
 | **exposure** | The share of the view that's open space or sightline openings (doorways, holes, windows) versus walls and cover |
 | **open angles** | How many doorways, holes and depth edges were in view as the player moved: each is a place an enemy can hold |
-| **peek type** | Did the player swing out past an edge (a slow "slice" vs a wide swing), or walk in from open floor? This comes from the player's own movement, which the app already reads (`r6hud.motion`). |
+| **peek type** | Did the player swing out past an edge (a slow "slice" vs a wide swing), or walk in from open floor? This comes from the player's own movement, which the app already reads (`r6playbook.motion`). |
 | **cover nearby** | Cover or a shield within a short distance: could the player have fallen back? |
-| **enemy holding** | Needs the player detector (`r6hud/players.py`), a separate model: where the enemy appeared, compared with the outlines. Inside a doorway, hole or corner edge, already aimed at where you appeared = holding an angle. |
+| **enemy holding** | Needs the player detector (`r6playbook/players.py`), a separate model: where the enemy appeared, compared with the outlines. Inside a doorway, hole or corner edge, already aimed at where you appeared = holding an angle. |
 
-**Deliverable:** `r6hud/scene.py` (behind the guard), which adds these fields to each fight.
+**Deliverable:** `r6playbook/scene.py` (behind the guard), which adds these fields to each fight.
 
 ## Step 8: Scoring rules, checked against your judgements
 
-New stage in the play: **positioning**, added as one rule in `r6hud/plays.py` (`@rule`).
+New stage in the play: **positioning**, added as one rule in `r6playbook/plays.py` (`@rule`).
 Draft rules (weights to settle with you):
 - −2 for swinging wide into 2 or more open angles with no cover nearby;
 - −2 for taking a fight against an enemy holding an angle when you had other options

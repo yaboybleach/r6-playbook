@@ -1,4 +1,4 @@
-"""Kill feed boxes per frame, for tracking entries over time (r6hud.killfeed).
+"""Kill feed boxes per frame, for tracking entries over time (r6playbook.killfeed).
 
     python tools/killfeed_boxes.py out/match_0325/full [out/batch/...]
 
@@ -68,8 +68,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("prefixes", nargs="+")
     a = ap.parse_args(argv)
-    from r6hud.hud_model import HudModel
-    from r6hud.priority import lower
+    from r6playbook.hud_model import HudModel
+    from r6playbook.priority import lower
     lower("below_normal")
     model = HudModel()
     for p in a.prefixes:

@@ -1,6 +1,6 @@
-"""Build secondary-gadget icon templates (r6hud/templates/gadgets.npz) from scanned recordings.
+"""Build secondary-gadget icon templates (r6playbook/templates/gadgets.npz) from scanned recordings.
 
-For every round: the player's operator comes from the lineup screen (r6hud.lineup), and the
+For every round: the player's operator comes from the lineup screen (r6playbook.lineup), and the
 icon left of the G counter is averaged over on-foot action frames. Rounds whose icons look
 alike are grouped; a group's gadget is the one every member's operator could have taken. A
 group that narrows to exactly one gadget becomes its template. Also writes a sheet image of
@@ -24,16 +24,16 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from r6hud.calibrate import detect_layout              # noqa: E402
-from r6hud.cli import load_frames, split_matches        # noqa: E402
-from r6hud.events import build                          # noqa: E402
-from r6hud.layout import crop                           # noqa: E402
-from r6hud.lineup import LineupReader, icon_mask, own_operators, round_lineups  # noqa: E402
-from r6hud.operators import load                        # noqa: E402
-from r6hud.reader import fill_column                    # noqa: E402
-from r6hud.roster_icons import read_team                # noqa: E402
-from r6hud.source import VideoSource                    # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.calibrate import detect_layout              # noqa: E402
+from r6playbook.cli import load_frames, split_matches        # noqa: E402
+from r6playbook.events import build                          # noqa: E402
+from r6playbook.layout import crop                           # noqa: E402
+from r6playbook.lineup import LineupReader, icon_mask, own_operators, round_lineups  # noqa: E402
+from r6playbook.operators import load                        # noqa: E402
+from r6playbook.reader import fill_column                    # noqa: E402
+from r6playbook.roster_icons import read_team                # noqa: E402
+from r6playbook.source import VideoSource                    # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 LABELS = json.loads((Path(__file__).parent / "gadget_labels.json").read_text(encoding="utf-8"))["labels"]
 PER_ROUND = 12      # frames averaged per round
@@ -163,7 +163,7 @@ def main():
         cv2.imwrite(a.sheet, np.vstack(rows))
         print(f"sheet -> {a.sheet}")
     if a.write and templates:
-        p = ROOT / "r6hud" / "templates" / "gadgets.npz"
+        p = ROOT / "r6playbook" / "templates" / "gadgets.npz"
         np.savez_compressed(p, **templates)
         print(f"{len(templates)} templates -> {p}: {', '.join(sorted(templates))}")
 

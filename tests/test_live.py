@@ -1,9 +1,9 @@
-"""The live page's data and server (r6hud.live), from hand-made frame rows: no screen or video."""
+"""The live page's data and server (r6playbook.live), from hand-made frame rows: no screen or video."""
 import json
 import urllib.request
 
-from r6hud.live import LiveSession, serve, view_state
-from r6hud.pipeline import compute_match
+from r6playbook.live import LiveSession, serve, view_state
+from r6playbook.pipeline import compute_match
 from tests.test_fights import attack_round as _round
 
 
@@ -40,12 +40,12 @@ def test_the_page_serves_the_state(tmp_path):
     finally:
         srv.shutdown()
     assert state["now"]["side"] == "attack" and state["status"]["source"] == "test"
-    assert "r6hud live" in page
+    assert "r6playbook live" in page
 
 
 def test_menus_before_the_hud_dont_stop_the_session(tmp_path, monkeypatch):
     import numpy as np
-    from r6hud import live
+    from r6playbook import live
     monkeypatch.setattr(live, "LAST_LAYOUT", tmp_path / "layout.txt")
     menu = np.full((720, 1280, 3), 40, np.uint8)            # no HUD: fits no layout
 
@@ -59,7 +59,7 @@ def test_menus_before_the_hud_dont_stop_the_session(tmp_path, monkeypatch):
 
 
 def test_fights_are_read_faster():
-    from r6hud.live import ScreenSource, fight_signal
+    from r6playbook.live import ScreenSource, fight_signal
     assert fight_signal({"ammo_1": 30, "health": 100}, {"ammo_1": 27, "health": 100})
     assert fight_signal({"health": 100}, {"health": 60})
     assert fight_signal(None, {"popups": "Kill"})
@@ -70,7 +70,7 @@ def test_fights_are_read_faster():
 
 
 def test_parallel_scan_parts_sit_on_the_sampling_grid(monkeypatch):
-    from r6hud import reader
+    from r6playbook import reader
     seen = []
 
     class FakePool:

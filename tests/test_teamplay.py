@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from r6hud import team, teamplay
+from r6playbook import team, teamplay
 
 IGL = {"profile_id": "p-me", "name": "Yak"}
 BACKUP = {"profile_id": "p-dawson", "name": "MalFoidYearner"}
@@ -82,8 +82,8 @@ def test_no_roster_no_team_plays(tmp_path):
 
 def test_service_team_playbook(tmp_path):
     from datetime import datetime
-    from r6hud import playbook as pb
-    from r6hud.app.service import Service
+    from r6playbook import playbook as pb
+    from r6playbook.app.service import Service
     reps = tmp_path / "replays"
     reps.mkdir()
     t0 = datetime.fromisoformat("2026-11-28T20:00:00").timestamp()

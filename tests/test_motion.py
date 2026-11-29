@@ -1,6 +1,6 @@
 import numpy as np
 
-from r6hud.motion import fit_rotation, rays
+from r6playbook.motion import fit_rotation, rays
 
 
 def test_rotation_fit_recovers_a_pure_turn():

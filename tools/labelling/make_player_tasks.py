@@ -1,7 +1,7 @@
 """Label Studio tasks for the player frames (docs/player_labelling.md).
 
     python tools/labelling/make_player_tasks.py --first 200 --val 60            # batch 1, by hand
-    python tools/labelling/make_player_tasks.py --first 600 --skip export.json --model r6hud/models/players.pt
+    python tools/labelling/make_player_tasks.py --first 600 --skip export.json --model r6playbook/models/players.pt
 
 Writes datasets/players/labelstudio_tasks.json (or --name). Every kill and "Enemy Identified"
 frame comes first (a player is most likely in view), then fight frames spread evenly over the
@@ -10,7 +10,7 @@ detector's boxes as predictions, so the next batch only needs correcting; --rank
 it most likely sees a player in first. Frames are served by
 Label Studio's local file storage: nothing is uploaded anywhere.
 
-Recordings only (r6hud.guard): these are frames saved from recordings, never the live screen.
+Recordings only (r6playbook.guard): these are frames saved from recordings, never the live screen.
 """
 from __future__ import annotations
 
@@ -106,7 +106,7 @@ def main(argv=None):
     model = None
     if a.model:
         sys.path.insert(0, str(ROOT))
-        from r6hud.priority import lower
+        from r6playbook.priority import lower
         lower("below_normal")
         from ultralytics import YOLO
         model = YOLO(a.model)

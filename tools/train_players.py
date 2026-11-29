@@ -1,7 +1,7 @@
 """Train the player detector (YOLO) on the boxes from Label Studio (docs/player_labelling.md).
 
     python tools/labelling/ls_to_yolo_det.py export.json --out datasets/players_yolo
-    python tools/train_players.py                   # -> r6hud/models/players.pt
+    python tools/train_players.py                   # -> r6playbook/models/players.pt
 
 Pretraining on a public set first (tools/fetch_roboflow.py), then fine-tuning on ours:
 
@@ -10,11 +10,11 @@ Pretraining on a public set first (tools/fetch_roboflow.py), then fine-tuning on
 
 Distant enemies are a few pixels tall, so training is at the full 1280 px width. Left-right
 flips are on (a player is a player either way round); mild scale and shift. The best weights
-are copied to r6hud/models/players.pt (local only, not in git) and the scores on the held-out
+are copied to r6playbook/models/players.pt (local only, not in git) and the scores on the held-out
 match are printed per class.
 
-Recordings only: the model is used by r6hud.players, which refuses in a live process
-(r6hud/guard.py). Training runs at idle priority.
+Recordings only: the model is used by r6playbook.players, which refuses in a live process
+(r6playbook/guard.py). Training runs at idle priority.
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def main(argv=None):
                     help="keep the result in runs/<name> only (a pretraining stage: don't replace players.pt)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("idle")
     from ultralytics import YOLO
     model = YOLO(a.model)
@@ -53,7 +53,7 @@ def main(argv=None):
                 fliplr=0.5, flipud=0.0, mosaic=a.mosaic, scale=a.scale, translate=0.05, degrees=0.0, plots=True,
                 **({"time": a.hours} if a.hours else {}))
     best = ROOT / "runs" / a.name / "weights" / "best.pt"
-    dest = best if a.no_install else ROOT / "r6hud" / "models" / "players.pt"
+    dest = best if a.no_install else ROOT / "r6playbook" / "models" / "players.pt"
     if not a.no_install:
         shutil.copy(best, dest)
     metrics = YOLO(str(dest)).val(data=a.data, imgsz=a.imgsz, device=0, plots=False)

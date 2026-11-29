@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pytest
 
-from r6hud.importer import _tidy, merge, parse_index, parse_operator_page, write_table
-from r6hud.operators import apply_overrides
+from r6playbook.importer import _tidy, merge, parse_index, parse_operator_page, write_table
+from r6playbook.operators import apply_overrides
 
 GADGETS = ["Frag Grenade", "Stun Grenade", "Smoke Grenade", "Impact EMP Grenade", "Breach Charge",
            "Hard Breach Charge", "Claymore", "Barbed Wire", "Bulletproof Camera", "Deployable Shield",
@@ -104,7 +104,7 @@ def test_overrides():
 
 
 def test_starter_operator_templates_match_footage_size():
-    from r6hud.roster_icons import starter_templates, templates
+    from r6playbook.roster_icons import starter_templates, templates
     s = starter_templates(1.185185)
     if not s or "ash" not in templates():
         pytest.skip("no icon templates")

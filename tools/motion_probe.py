@@ -3,7 +3,7 @@
     python tools/motion_probe.py out/kanal_full match.mp4 [--layout 3x2_stretched]
 
 For each sample time t (every --step s from --before s before a fight to its end) it compares
-the frames at t and t + --gap and classifies them (r6hud.motion, smoothed): '.' still,
+the frames at t and t + --gap and classifies them (r6playbook.motion, smoothed): '.' still,
 '~' turning, 'M' moving, '?' unclear, 'd' on a drone, '|' where the fight starts.
 The 2 s before the fight's first signal are summed up as held / moved / mixed.
 Reference sets to check the thresholds against:
@@ -22,9 +22,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from r6hud.layout import load_layout  # noqa: E402
-from r6hud.motion import estimate, smooth  # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.layout import load_layout  # noqa: E402
+from r6playbook.motion import estimate, smooth  # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def frame_at(cap, t):

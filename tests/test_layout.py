@@ -1,7 +1,7 @@
 """The layout model must reproduce every set of regions measured by hand so far."""
 import pytest
 
-from r6hud.layout import available_layouts, load_layout
+from r6playbook.layout import available_layouts, load_layout
 
 # Hand-measured regions from the 3:2 proof of concept (fractions of the frame).
 POC_3X2 = {

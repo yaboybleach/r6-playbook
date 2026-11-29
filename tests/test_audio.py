@@ -1,8 +1,8 @@
-"""Callouts from speech (r6hud.audio) and how they score. Word streams are written by hand, shaped
+"""Callouts from speech (r6playbook.audio) and how they score. Word streams are written by hand, shaped
 like faster-whisper's word timestamps; no model or audio needed."""
-from r6hud.audio import callout_events, find_calls, parse_call, room_aliases, operator_aliases, tokens
-from r6hud.plays import Play, score_play
-from r6hud.score import callout_parts, score_callouts
+from r6playbook.audio import callout_events, find_calls, parse_call, room_aliases, operator_aliases, tokens
+from r6playbook.plays import Play, score_play
+from r6playbook.score import callout_parts, score_callouts
 
 ROOMS = ["2F Games Room", "2F Office", "1F Office", "1F Kitchen", "1F Bar", "1F Hookah Lounge", "2F Main Stairs",
          "EXT Fuel Pumps"]
@@ -142,7 +142,7 @@ def test_more_actions_and_spellings():
 
 
 def test_reparse_updates_your_stored_calls():
-    from r6hud.audio import reparse
+    from r6playbook.audio import reparse
     calls = [{"video_s": 100.0, "source": "mic", "kind": "call", "text": "Kade going up to kitchen",
               "operators": "", "locations": "Kitchen", "actions": "", "health": "", "ping": 0, "self": 0},
              {"video_s": 101.0, "source": "team", "kind": "call", "text": "", "operators": "twitch"}]

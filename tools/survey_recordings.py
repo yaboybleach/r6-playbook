@@ -12,9 +12,9 @@ from pathlib import Path
 
 import cv2
 
-from r6hud.calibrate import detect_layout
-from r6hud.detectors import read_map_name
-from r6hud.source import VideoSource
+from r6playbook.calibrate import detect_layout
+from r6playbook.detectors import read_map_name
+from r6playbook.source import VideoSource
 
 
 def find_map(path: str, layout, minutes: float, step: float = 3.0):

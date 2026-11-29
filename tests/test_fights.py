@@ -1,5 +1,5 @@
-from r6hud.events import build
-from r6hud.fights import find_fights
+from r6playbook.events import build
+from r6playbook.fights import find_fights
 
 
 def row(t, clock, room="", drone=0, **kw):
@@ -152,7 +152,7 @@ def test_death_without_returning_fire():
 
 
 def test_drone_time_uses_real_sample_spacing():
-    from r6hud.fights import _duration
+    from r6playbook.fights import _duration
     rows = [{"video_s": t} for t in (0, 0.5, 1.0, 1.25, 1.5, 1.75, 2.0)]
     assert _duration(rows[:2], rows) == 1.0          # two 2-fps samples
     assert _duration(rows[3:5], rows) == 0.5         # two 4-fps samples
@@ -182,7 +182,7 @@ def test_teammate_kill_during_my_popup_is_not_mine():
 
 
 def test_after_plant():
-    from r6hud.fights import _after_plant
+    from r6playbook.fights import _after_plant
     act = [{"video_s": t, "phase": "action", "clock_s": c, "clock_est": c} for t, c in ((100, 40), (101, 39))]
     hidden = {"video_s": 128, "phase": "action", "clock_s": None, "clock_est": None}
     assert _after_plant(act + [hidden], 128, hidden) == 27          # the clock never comes back

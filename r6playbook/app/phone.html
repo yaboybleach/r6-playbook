@@ -1,0 +1,251 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d10"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="R6 Playbook">
+<title>R6 Playbook</title><style>
+:root{--bg:#0b0d10;--bg2:#111419;--card:#151920;--card2:#1b2029;--line:#252b35;--ink:#eef1f5;--mut:#8b95a3;--dim:#5d6672;
+ --acc:#ffb547;--acc2:#ff8a3d;--pos:#3ddc97;--neg:#ff6b5b;--def:#5aa9ff;--atk:#ff9f43}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;
+ padding:calc(env(safe-area-inset-top) + 0px) 0 calc(72px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;padding:14px 16px 10px;
+ background:rgba(11,13,16,.9);backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.05)}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:17px}
+.brand i{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,var(--acc),var(--acc2));position:relative}
+.brand i:after{content:"";position:absolute;inset:5px;border-radius:3px;background:var(--bg)}
+header .ro{margin-left:auto;font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+main{padding:14px 14px 0;max-width:640px;margin:0 auto}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:rgba(17,20,25,.96);backdrop-filter:blur(12px);
+ border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;border:0;color:var(--mut);font:inherit;font-size:11.5px;padding:6px 0;display:flex;flex-direction:column;align-items:center;gap:3px}
+nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav button.on{color:var(--acc)}
+.hidden{display:none!important}
+h2{font-size:12.5px;letter-spacing:1.6px;text-transform:uppercase;color:var(--mut);margin:22px 2px 10px;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+.sub{color:var(--mut);font-size:13.5px}.dim{color:var(--dim)}
+.eyebrow{font-size:11.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--mut);font-weight:700}
+.big{font-size:44px;font-weight:800;line-height:1;margin:10px 0 4px;font-variant-numeric:tabular-nums}
+.map{font-size:28px;font-weight:800;margin:4px 0 2px}
+.wl{font-size:11px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:6px;vertical-align:middle}
+.wl.w{background:rgba(61,220,151,.15);color:var(--pos)}.wl.l{background:rgba(255,107,91,.14);color:var(--neg)}
+.side{font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px}.side.attack{background:rgba(255,159,67,.14);color:var(--atk)}.side.defense{background:rgba(90,169,255,.12);color:var(--def)}
+.rounds{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.rnd{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+.rnd.best{border-color:var(--acc)}.rnd .pts{font-size:20px;font-weight:800;margin-top:4px}.rnd .op{font-size:12px;color:var(--mut)}
+.chip{display:inline-block;font-size:12px;padding:3px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line);color:var(--mut);margin:2px 4px 2px 0}
+.row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.row .grow{flex:1;min-width:0}.row .t{font-weight:600}
+.score{min-width:44px;text-align:center;font-weight:800;border-radius:10px;padding:6px 0;font-variant-numeric:tabular-nums}
+.score.p{background:rgba(61,220,151,.12);color:var(--pos)}.score.n{background:rgba(255,107,91,.12);color:var(--neg)}.score.z{background:var(--card2);color:var(--mut)}
+button.row{width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.bars{margin:10px 0}.bar2{display:grid;grid-template-columns:96px 1fr 38px;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);margin:5px 0}
+.tr{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden}.tr i{display:block;height:100%}
+.tagx{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:rgba(90,169,255,.12);color:var(--def);margin-left:6px;vertical-align:middle}
+.vd{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:6px;background:var(--card2);color:var(--mut);white-space:nowrap}
+.vd.recommended{background:rgba(61,220,151,.15);color:var(--pos)}.vd.avoid{background:rgba(255,107,91,.14);color:var(--neg)}.vd.trying{background:rgba(90,169,255,.12);color:var(--def)}
+select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.seg{display:flex;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;background:none;border:0;color:var(--mut);font:inherit;padding:8px;border-radius:8px}.seg button.on{background:var(--card2);color:var(--ink)}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.back{background:none;border:0;color:var(--acc);font:inherit;padding:4px 0 10px}
+.pick{border-color:rgba(255,181,71,.45);background:linear-gradient(135deg,rgba(255,181,71,.10),rgba(255,181,71,.02))}
+.meter{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.offline{margin:12px 14px 0;padding:12px 14px;border-radius:14px;background:rgba(255,181,71,.10);border:1px solid rgba(255,181,71,.4);font-size:13.5px;color:var(--mut)}
+.offline b{display:block;color:var(--acc);margin-bottom:2px}.offline button{display:block;margin-top:8px;font:inherit;padding:8px 14px;border-radius:10px;border:0;background:var(--acc);color:#111}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+.err{color:var(--neg)}
+.callb{border:0;border-radius:10px;background:var(--acc);color:#111;font-weight:800;font-size:15px;padding:10px 16px;margin-top:10px;width:100%}
+.callb.sm{width:auto;padding:7px 14px;font-size:14px;margin-top:8px}
+.callb:disabled{opacity:.5}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));background:#1b1e23;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:9}
+.toast button{margin-left:auto;background:none;border:0;color:var(--acc);font-weight:700;font-size:15px}
+.stat{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat .card{margin:0;padding:12px}.stat .v{font-size:20px;font-weight:800}
+</style></head><body>
+<header><div class="brand"><i></i>R6 Playbook</div><span class="ro" id="ro">view only</span></header>
+<div class="offline hidden" id="offline"><b>Can't reach your PC</b>Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.<span id="off-when"></span>
+ <button onclick="location.reload()">Try again</button></div>
+<main>
+ <section id="home"></section>
+ <section id="matches" class="hidden"></section>
+ <section id="tips" class="hidden"></section>
+ <section id="playbook" class="hidden"></section>
+ <section id="team" class="hidden"></section>
+ <section id="profile" class="hidden"></section>
+</main>
+<nav>
+ <button data-tab="home" class="on"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+ <button data-tab="matches"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Matches</button>
+ <button data-tab="tips"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>Tips</button>
+ <button data-tab="playbook"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg>Playbook</button>
+ <button data-tab="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c1-3.5 3.3-5 6-5s5 1.5 6 5M15 15.2c2.6-.4 4.8.9 6 4.3"/></svg>Team</button>
+ <button data-tab="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
+</nav>
+<script>
+const $=id=>document.getElementById(id);
+const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const PCT=x=>x==null?"–":Math.round(x*100)+"%";
+const PTS=x=>x==null?"–":(x>0?"+":"")+x;
+const CLK=c=>{if(c==null||c==="")return"";const n=+c;return isNaN(n)?String(c):Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
+const SC=x=>x==null?"z":x>0?"p":x<0?"n":"z";
+// the last answer to each request is kept on the phone, so with the PC out of reach the app
+// shows what it last saw and says why
+const OFFLINE_MSG="Can't reach your PC. Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.";
+function offline(on,t){$("offline").classList.toggle("hidden",!on);if(on)$("off-when").textContent=t?` Showing what you saw ${when(new Date(t).toISOString())}.`:""}
+async function get(u){let r;
+ try{r=await fetch(u,{credentials:"same-origin",cache:"no-store"})}
+ catch(e){const c=JSON.parse(localStorage.getItem("c:"+u)||"null");offline(true,c&&c.t);if(c)return c.data;throw OFFLINE_MSG}
+ if(r.status==401){Object.keys(localStorage).filter(k=>k.startsWith("c:")).forEach(k=>localStorage.removeItem(k));location.reload();throw "not paired"}
+ const j=await r.json();if(j&&j.error)throw j.error;offline(false);
+ try{localStorage.setItem("c:"+u,JSON.stringify({t:Date.now(),data:j}))}catch(e){}
+ return j}
+function fail(el,e){$(el).innerHTML=`<div class="card err">${E(e==OFFLINE_MSG?e:"Couldn't load: "+e)}</div>`}
+let ME={perms:["view"]};const CAN_CALL=()=>(ME.perms||[]).includes("call");
+get("/api/me").then(m=>{ME=m;$("ro").textContent=CAN_CALL()?"can call plays":"view only";if(sessionStorage.getItem("tab")=="playbook")playbook()}).catch(()=>{});
+async function postJ(u,b){const r=await fetch(u,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-R6-Phone":"1"},body:JSON.stringify(b||{})});
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.error)throw j.error||("error "+r.status);return j}
+let toastT=null;
+function toast(html,undo){document.querySelectorAll(".toast").forEach(t=>t.remove());clearTimeout(toastT);
+ const t=document.createElement("div");t.className="toast";t.innerHTML=`<span>${html}</span>`+(undo?'<button>Undo</button>':"");document.body.appendChild(t);
+ if(undo)t.querySelector("button").onclick=async()=>{t.remove();try{await undo();toast("Call taken back")}catch(e){toast(E(e))}};
+ toastT=setTimeout(()=>t.remove(),undo?8000:3000)}
+async function callPlay(id,name,site){if(!navigator.onLine){toast("You're offline: the call can't reach your PC");return}
+ try{const c=await postJ("/api/call",{play_id:id,map:PBQ.map||"",side:PBQ.side||"",site:site||""});
+  if(navigator.vibrate)navigator.vibrate(30);
+  toast(`Called <b>${E(name)}</b>`,()=>postJ("/api/uncall",{id:c.id}).then(()=>playbook()));playbook()}
+ catch(e){toast(E(e))}}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)callPlay(b.dataset.call,b.dataset.name,b.dataset.site)});
+if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
+function when(iso){if(!iso)return"";const d=new Date(iso);if(isNaN(d))return iso;
+ const days=Math.floor((new Date().setHours(0,0,0,0)-new Date(d).setHours(0,0,0,0))/864e5);
+ const t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+ return days==0?"Today, "+t:days==1?"Yesterday, "+t:d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})+", "+t}
+function result(r){if(!r)return"";const f=r.final?` ${r.final[0]}–${r.final[1]}`:"";
+ return r.won===true?`<span class="wl w">W${f}</span>`:r.won===false?`<span class="wl l">L${f}</span>`:f?`<span class="chip">${f}</span>`:""}
+const WL=w=>w===true?'<span class="wl w">W</span>':w===false?'<span class="wl l">L</span>':"";
+function rounds(rs){return `<div class="rounds">`+rs.map(r=>`<div class="rnd${r.best?" best":""}">
+ <div style="display:flex;justify-content:space-between;align-items:center"><span class="sub">R${E(r.round)}</span><span class="side ${E(r.side)}">${r.side=="attack"?"ATK":r.side=="defense"?"DEF":"?"}</span></div>
+ <div class="pts">${PTS(r.total)} ${WL(r.won)}</div><div class="op">${E(r.operator||"")}${r.fights!=null?` · ${r.fights} fights`:""}</div>
+ ${r.called?`<div class="op" style="color:var(--acc)">▶ ${E(r.called.play)}</div>`:""}</div>`).join("")+`</div>`}
+function moments(ms){if(!ms.length)return"";return `<h2>Moments</h2><div class="card" style="padding:4px 16px">`+
+ ms.map(m=>`<div class="row"><div class="score ${SC(m.score)}">${PTS(m.score)}</div><div class="grow"><div class="t">${E(m.title)}</div><div class="sub">${E(m.sub)}</div></div></div>`).join("")+`</div>`}
+
+// ---- Home ----
+async function home(){let h;try{h=await get("/api/home")}catch(e){return fail("home",e)}
+ if(!h.match){$("home").innerHTML='<div class="empty">No matches yet.</div>';return}
+ const m=h.match;
+ let s=`<div class="card"><div class="eyebrow">Last match · ${E(when(m.at))}</div><div class="map">${E(m.map)} ${result(m.result)}</div>
+  <div class="sub">${E(m.rounds)} rounds${m.sides?" · "+E(m.sides):""}${m.fights!=null?" · "+m.fights+" fights":""}</div>
+  ${m.score!=null?`<div class="big">${PTS(m.score)}</div><div class="sub">points</div>`:`<div class="sub" style="margin-top:8px">Not recorded: the game's match report only.</div>`}
+  ${m.best?`<div class="sub" style="margin-top:10px">Best play: <b style="color:var(--ink)">${E(m.best.title)}</b> · ${E(m.best.sub)}</div>`:""}</div>`;
+ s+=`<h2>Round by round</h2>`+rounds(h.rounds);
+ s+=moments(h.moments||[]);
+ if(h.session&&h.session.length>1){const top=Math.max(1,...h.session.map(x=>Math.abs(x.score||0)));
+  s+=`<h2>This session</h2><div class="card" style="padding:4px 16px">`+h.session.map(x=>`<div class="row"><div class="grow"><div class="t">${E(x.map)} ${result(x.result)}</div><div class="sub">${E(when(x.at))}</div></div><div class="score ${SC(x.score)}">${PTS(x.score)}</div></div>`).join("")+`</div>`}
+ if(h.calls&&h.calls.heard)s+=`<h2>Your calls</h2><div class="card"><b>${h.calls.mine}</b> <span class="sub">calls from your mic ·</span> <b>${h.calls.team}</b> <span class="sub">team calls</span>`+
+  (h.calls.quotes||[]).map(q=>`<div class="sub" style="margin-top:8px;color:var(--ink)">“${E(q.text)}”</div>`).join("")+`</div>`;
+ $("home").innerHTML=s}
+
+// ---- Matches ----
+let MATCHES=null;
+const PC=x=>x==null?"–":Math.round(100*x)+"%",KD=x=>x==null?"–":x.toFixed(2);
+const KDA=s=>s&&s.intel?` · ${s.kills}–${s.deaths}–${s.assists??0} · K/D ${KD(s.kd)} · HS ${PC(s.hs_pct)}`:"";
+function histCard(h){const W=h.trends.windows;if(!W.length)return"";
+ return `<h2>History</h2><div class="card" style="padding:4px 16px">`+W.map(w=>`<div class="row"><div class="grow"><div class="t">${w.label=="all"?"All "+w.matches+" matches":"Last "+w.label.slice(5)}</div>
+  <div class="sub">Won ${PC(w.win_rate)} · K/D ${KD(w.kd)} · HS ${PC(w.hs_pct)} · opening duels ${w.opening_won}–${w.opening_lost}</div></div></div>`).join("")+`</div><h2>Matches</h2>`}
+async function matches(){let H=null;try{[MATCHES,H]=await Promise.all([get("/api/matches"),get("/api/history").catch(()=>null)])}catch(e){return fail("matches",e)}
+ $("matches").innerHTML=(H?histCard(H):"")+(MATCHES.length?`<div class="card" style="padding:0 16px">`+MATCHES.map(m=>`<button class="row" data-m="${E(m.id)}">
+  <div class="grow"><div class="t">${E(m.map)} ${result(m.result)}</div><div class="sub">${E(when(m.at))} · ${E(m.rounds??"?")} rounds${m.limited?" · report only":""}${E(KDA(m.stats))}</div></div>
+  <div class="score ${SC(m.score)}">${PTS(m.score)}</div></button>`).join("")+`</div>`:'<div class="empty">No matches yet.</div>')}
+async function match(id){$("matches").innerHTML='<div class="empty">loading…</div>';let d;
+ try{d=await get("/api/match/"+encodeURIComponent(id))}catch(e){return fail("matches",e)}
+ const mine={};(d.replay||[]).forEach(x=>mine[String(x.round)]=x);
+ const rs=d.rounds.map(r=>({...r,operator:(mine[String(r.round)]||{}).my_operator,won:r.won??(mine[String(r.round)]||{}).won}));
+ const top=Math.max(0,...rs.map(r=>r.total||0));rs.forEach(r=>r.best=top>0&&r.total==top);
+ const plays=(d.plays||[]).filter(p=>p.score!=null).sort((a,b)=>Math.abs(b.score)-Math.abs(a.score)).slice(0,8);
+ $("matches").innerHTML=`<button class="back" id="back">‹ Matches</button>
+  <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>${d.stats&&d.stats.line.intel?`<div class="sub">You: ${E(KDA(d.stats.line).slice(3))} · opening duels ${d.stats.line.opening.won}–${d.stats.line.opening.lost}</div>`:""}
+  ${d.score!=null?`<div class="big">${PTS(d.score)}</div><div class="sub">points</div>`:""}</div>
+  <h2>Rounds</h2>${rounds(rs)}`+
+  (plays.length?`<h2>Biggest fights</h2><div class="card" style="padding:4px 16px">`+plays.map(p=>`<div class="row"><div class="score ${SC(p.score)}">${PTS(p.score)}</div><div class="grow"><div class="t">${E((p.outcome||"fight").replace(/^./,c=>c.toUpperCase()))} in ${E(p.room||"an unknown room")}</div><div class="sub">R${E(p.round)}${p.clock!=null&&p.clock!==""?" · "+E(CLK(p.clock)):""}</div></div></div>`).join("")+`</div>`:"")+
+  (d.stats&&d.stats.team.length?`<h2>Team</h2><div class="card" style="padding:4px 16px">`+d.stats.team.map(t=>`<div class="row"><div class="grow"><div class="t">${E(t.name)}${t.me?" (you)":""}</div><div class="sub">${E(t.top_operators.join(", "))}</div></div><div class="sub">${t.kills==null?"":E(t.kills+"–"+t.deaths+(t.kd!=null?" · "+KD(t.kd):""))}</div></div>`).join("")+`</div>`:
+  d.team&&d.team.length?`<h2>Team</h2><div class="card">`+d.team.map(t=>`<div class="sub"><b style="color:var(--ink)">${E(t.name)}</b>${t.me?" (you)":""}: ${E(Object.values(t.operators||{}).join(", "))}</div>`).join("")+`</div>`:"");
+ $("back").onclick=matches;scrollTo(0,0)}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b)match(b.dataset.m)});
+
+// ---- Tips ----
+function bars(t){const p=[...String(t.evidence).matchAll(/(\d+)%/g)].map(x=>+x[1]);if(p.length<2)return"";
+ const alt=(String(t.evidence).split(/\)\.\s+/)[1]||"").split(":")[0].trim();if(!alt||alt.length>34)return"";
+ return `<div class="bars"><div class="bar2">The habit<div class="tr"><i style="width:${p[0]}%;background:var(--neg)"></i></div><span>${p[0]}%</span></div>
+  <div class="bar2">${E(alt)}<div class="tr"><i style="width:${p[1]}%;background:var(--pos)"></i></div><span>${p[1]}%</span></div></div>`}
+async function tips(){let t;try{t=await get("/api/tips")}catch(e){return fail("tips",e)}
+ const pf=t.profile;let s=pf?`<div class="sub" style="margin:2px 2px 10px">For <b style="color:var(--ink)">${E(pf.team_name)}</b> · attack <b style="color:var(--ink)">${E(pf.attack||"–")}</b> · defense <b style="color:var(--ink)">${E(pf.defense||"–")}</b></div>`:"";
+ s+=t.tips.length?t.tips.map(x=>`<div class="card"><div class="t" style="font-weight:700;font-size:16.5px">${E(x.title)}${x.role?`<span class="tagx">${E(x.role)}</span>`:""}</div>${bars(x)}
+  <div class="sub">${E(x.evidence)}</div><div style="margin-top:8px"><b>Try:</b> ${E(x.advice)}</div>
+  <div class="sub" style="margin-top:8px">${Math.round(x.sure*100)}% sure · about ${x.saved} fights</div></div>`).join(""):'<div class="card sub">No tip has enough evidence yet.</div>';
+ if((t.calls||[]).length)s+=`<h2>Your play calls</h2>`+t.calls.map(c=>`<div class="card"><div style="font-weight:700">${E(c.title)} <span class="vd ${E(c.verdict)}">${c.verdict=="recommended"?"Recommended":"Avoid here"}</span></div><div class="sub" style="margin-top:6px">${E(c.evidence)}</div></div>`).join("");
+ if(t.watching.length)s+=`<h2>Watching</h2><div class="card">`+t.watching.map(x=>`<div class="sub" style="margin:4px 0"><b style="color:var(--ink)">${E(x.title)}</b> · ${x.n} fights so far</div>`).join("")+`</div>`;
+ $("tips").innerHTML=`<div class="sub" style="margin:0 2px 8px">From your last ${t.matches} matches (${t.fights} fights).</div>`+s}
+
+// ---- Playbook (calls: phones allowed to call plays) ----
+let PBQ=JSON.parse(localStorage.getItem("pbq")||"{}");
+async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",side:PBQ.side||"attack"});
+ try{b=await get("/api/playbook?"+q)}catch(e){return fail("playbook",e)}
+ PBQ={map:b.map,side:b.side};localStorage.setItem("pbq",JSON.stringify(PBQ));
+ const base=b.base,k=b.picks[0];
+ let s=`<div class="ctl"><select id="pq-map">${b.maps.map(m=>`<option${m==b.map?" selected":""}>${E(m)}</option>`).join("")}</select>
+  <div class="seg"><button data-sd="attack" class="${b.side=="attack"?"on":""}">Attack</button><button data-sd="defense" class="${b.side=="defense"?"on":""}">Defense</button></div></div>`;
+ s+=k?`<div class="card pick"><div class="eyebrow">Call this</div><div style="font-size:19px;font-weight:800;margin-top:4px">${E(k.name)}${k.site?` <span class="sub">on ${E(k.site)}</span>`:""}</div>
+   <div class="sub" style="margin-top:4px">${PCT(k.rate)} a round over ${k.n} rounds (${k.won} won), against your usual ${PCT(base.rate)}. ${Math.min(99,Math.round(k.sure*100))}% sure it's better.</div>
+   ${CAN_CALL()?`<button class="callb" data-call="${E(k.id)}" data-name="${E(k.name)}" data-site="${E(k.site||"")}">Call ${E(k.name)}</button>`:""}</div>`:
+  `<div class="card"><div class="eyebrow">Call this</div><div class="sub" style="margin-top:4px">No pick yet for ${E(b.map)} ${E(b.side)}. Your usual: ${PCT(base.rate)} a round (${base.rounds} rounds, ${E(base.where)}).</div></div>`;
+ const VD={recommended:"Recommended",avoid:"Avoid here",even:"About usual",trying:"Trying",new:"New"};
+ s+=`<h2>Plays</h2>`+b.plays.map(p=>{const h=p.here;return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${E(p.name)}</b><span class="vd ${E(h.verdict)}">${VD[h.verdict]||E(h.verdict)}</span></div>
+  <div class="sub" style="margin-top:4px">${E(p.summary)}</div>
+  <div class="sub" style="margin-top:8px">${h.n?`On ${E(b.map)}: <b style="color:var(--ink)">${PCT(h.rate)}</b> over ${h.n} rounds (${h.won} won)`:`On ${E(b.map)}: not called yet`}</div>
+  ${h.n?`<div class="meter"><i style="width:${Math.round((h.rate||0)*100)}%"></i></div>`:""}
+  ${CAN_CALL()?`<button class="callb sm" data-call="${E(p.id)}" data-name="${E(p.name)}" data-site="${E(p.site||"")}">Call</button>`:""}</div>`}).join("");
+ if(b.recent.length)s+=`<h2>Recent calls</h2><div class="card" style="padding:4px 16px">`+b.recent.slice(0,10).map(r=>`<div class="row"><div class="grow"><div class="t">${E(r.play)}</div><div class="sub">${r.pending?"waiting for the match report":`${E(r.map||"")} R${E(r.round)} · ${E(r.source)}`}</div></div>${r.pending?"":r.won===true?'<span class="wl w">W</span>':r.won===false?'<span class="wl l">L</span>':""}</div>`).join("")+`</div>`;
+ $("playbook").innerHTML=s;
+ $("pq-map").onchange=e=>{PBQ.map=e.target.value;playbook()};
+ document.querySelectorAll("[data-sd]").forEach(x=>x.onclick=()=>{PBQ.side=x.dataset.sd;playbook()})}
+
+// ---- Team (r6playbook.team: the squad's matches from everyone's snapshots) ----
+async function team(){let t;try{t=await get("/api/team")}catch(e){return fail("team",e)}
+ if(t.error||!t.folder_ok){$("team").innerHTML=`<div class="card sub">${E(t.error||"Set up the team folder in R6 Playbook on your PC (Team tab).")}</div>`;return}
+ const r=t.record||{},P=t.patterns||{},pc=x=>x&&x.n?`${PCT(x.won/x.n)} <span class="sub">(${x.won}/${x.n})</span>`:"–";
+ let s=`<div class="card"><div class="eyebrow">${E((t.team||{}).name||"Your squad")}</div><div class="map">${r.won??0}–${r.lost??0} <span class="sub">in ${r.matches??0} squad matches</span></div>
+  <div class="sub">Rounds ${r.rounds_won??0}/${r.rounds??0} won · ${(t.snapshots||[]).length} of ${(t.players||[]).length} players share stats</div></div>`;
+ if((t.weak||[]).length)s+=`<h2>Weak points</h2>`+t.weak.slice(0,6).map(w=>`<div class="card"><div style="font-weight:700;font-size:16px">${E(w.title)}</div>
+  <div class="sub" style="margin-top:4px">${E(w.evidence)}</div>${w.advice?`<div style="margin-top:8px"><b>Try:</b> ${E(w.advice)}</div>`:""}</div>`).join("");
+ s+=`<h2>How rounds go</h2><div class="stat">`+[["First blood ours",P.first_blood_ours],["After our first kill",P.after_first_blood],["After our first death",P.after_first_death],
+  ["After we plant",P.after_plant],["Attack",P.attack],["Defense",P.defense]].map(([k,x])=>`<div class="card"><div class="sub">${k}</div><div class="v">${pc(x)}</div></div>`).join("")+`</div>`;
+ if((t.players||[]).length)s+=`<h2>Players</h2><div class="card" style="padding:4px 16px">`+t.players.map(p=>`<div class="row"><div class="grow"><div class="t">${E(p.name)}${p.igl?' <span class="chip">IGL</span>':p.backup?' <span class="chip">Backup IGL</span>':""}</div>
+  <div class="sub">${E([p.roles&&p.roles.attack,p.roles&&p.roles.defense].filter(Boolean).join(" / ")||"roles: not enough rounds")} · opening ${p.first_kills}–${p.first_deaths}</div></div>
+  <div class="sub">${p.rounds?PCT(p.won/p.rounds):"–"}<br>${p.rounds} rds</div></div>`).join("")+`</div>`;
+ if((t.lineups||[]).length)s+=`<h2>Lineups</h2><div class="card" style="padding:4px 16px">`+t.lineups.slice(0,4).map(l=>`<div class="row"><div class="grow"><div class="t" style="font-size:14px">${E(l.players.join(", "))}</div>
+  <div class="sub">${l.match_won}–${l.match_lost} in matches · rounds ${l.rounds_won}/${l.rounds}</div></div></div>`).join("")+`</div>`;
+ const tk=t.talk;if(tk&&(tk.recent||[]).length)s+=`<h2>Playbook talk</h2><div class="card" style="padding:4px 16px">`+tk.recent.map(c=>`<div class="row"><div class="grow"><div class="t" style="font-size:14px">${E(c.by||"")} on ${E(c.play)}</div>
+  <div class="sub">${E(c.suggestion?"Suggested a change"+(c.status?" · "+c.status:""):(c.text||""))}</div></div></div>`).join("")+`</div>`+
+  (tk.pending?`<div class="sub" style="margin:6px 2px">${tk.pending} suggestion${tk.pending==1?"":"s"} waiting for the IGL (on the PC).</div>`:"");
+ $("team").innerHTML=s}
+
+// ---- Profile ----
+async function profile(){let p;try{p=await get("/api/profile")}catch(e){return fail("profile",e)}
+ const side=sd=>{const d=p.detected[sd],auto=p.saved[sd]=="auto";
+  return `<div class="card"><div class="eyebrow">${sd} role</div><div style="font-size:20px;font-weight:800;margin:4px 0">${E(p.names[sd]||"Not enough rounds yet")}</div>
+  <div class="sub">${auto?"Auto, from your operators":"Picked in R6 Playbook"}${d.rounds?` · last ${d.rounds} rounds`:""}</div>
+  ${d.roles.slice(0,4).map(r=>`<div class="bar2" style="grid-template-columns:110px 1fr 38px">${E(r.name)}<div class="tr"><i style="width:${Math.round(r.share*100)}%;background:var(--acc)"></i></div><span>${PCT(r.share)}</span></div>`).join("")}
+  <div style="margin-top:8px">${d.operators.map(o=>`<span class="chip"><b style="color:var(--ink)">${E(o.name)}</b> ${o.rounds}</span>`).join("")}</div></div>`};
+ $("profile").innerHTML=`<div class="card"><div class="eyebrow">Team role</div><div style="font-size:20px;font-weight:800;margin-top:4px">${E(p.team_roles[p.effective.team])}</div></div>`+side("attack")+side("defense")+
+  `<div class="sub" style="text-align:center;margin:14px 0">Change your roles in R6 Playbook on your PC.</div>`}
+
+// ---- tabs ----
+const LOAD={home,matches,tips,playbook,team,profile};
+function show(tab){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));
+ document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));
+ if(!$(tab).innerHTML)$(tab).innerHTML='<div class="empty">loading…</div>';LOAD[tab]();scrollTo(0,0);sessionStorage.setItem("tab",tab)}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
+show(LOAD[location.hash.slice(1)]?location.hash.slice(1):sessionStorage.getItem("tab")||"home");
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=sessionStorage.getItem("tab")||"home";if(t!="matches")LOAD[t]()}});
+</script></body></html>

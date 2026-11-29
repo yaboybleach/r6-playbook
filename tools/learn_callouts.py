@@ -2,7 +2,7 @@
 
 Reads the callout on every sampled frame, cleans the floor prefix, groups near-identical
 reads and prints each group with its most common spelling. Groups seen at least
---min-count times are written as candidates you can review and add to r6hud/maps/<map>.txt.
+--min-count times are written as candidates you can review and add to r6playbook/maps/<map>.txt.
 
     python tools/learn_callouts.py clubhouse clip1.mp4 clip2.mp4 [--fps 2] [--write]
     python tools/learn_callouts.py clubhouse --index out/recordings.json --minutes 4
@@ -10,7 +10,7 @@ reads and prints each group with its most common spelling. Groups seen at least
 With --index (from tools/survey_recordings.py), every recording of that map is used, from
 the first operator-select screen for --minutes (round 1: prep drone phase and action).
 
---write appends new names to r6hud/maps/<map>.txt (existing names are kept; review the
+--write appends new names to r6playbook/maps/<map>.txt (existing names are kept; review the
 file afterwards, since a read that's wrong in the same way twice can still slip through).
 """
 from __future__ import annotations
@@ -21,12 +21,12 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from r6hud import ocr
-from r6hud.callouts import MAP_DIR, PREFIX_RE, clean, consensus, full_similarity, load_rooms
-from r6hud.calibrate import detect_layout
-from r6hud.detectors import read_callout
-from r6hud.layout import load_layout
-from r6hud.source import VideoSource
+from r6playbook import ocr
+from r6playbook.callouts import MAP_DIR, PREFIX_RE, clean, consensus, full_similarity, load_rooms
+from r6playbook.calibrate import detect_layout
+from r6playbook.detectors import read_callout
+from r6playbook.layout import load_layout
+from r6playbook.source import VideoSource
 
 GROUP_SCORE = 0.8
 MIN_EXACT = 2  # reads that must spell a NEW name exactly
@@ -98,7 +98,7 @@ def main():
     ap.add_argument("--layout")
     ap.add_argument("--min-count", type=int, default=3)
     ap.add_argument("--write", action="store_true",
-                    help="append NEW names (all words confirmed) to r6hud/maps/<map>.txt")
+                    help="append NEW names (all words confirmed) to r6playbook/maps/<map>.txt")
     a = ap.parse_args()
     if not ocr.AVAILABLE:
         raise SystemExit("tesseract is needed")
@@ -140,7 +140,7 @@ def main():
             new.append(name)
     print("\nNEW = every word known and spelled exactly by at least 2 reads; CHECK = an unknown word, "
           "or a name only spell correction produced (look at it; add real words to "
-          "r6hud/maps/_words.txt); rare = seen < --min-count times")
+          "r6playbook/maps/_words.txt); rare = seen < --min-count times")
 
     if a.write and new:
         path = MAP_DIR / f"{a.map}.txt"

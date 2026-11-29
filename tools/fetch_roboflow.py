@@ -24,7 +24,7 @@ API = "https://api.roboflow.com"
 
 
 def get(url: str) -> dict:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r6hud-dataset-fetch"}),
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r6playbook-dataset-fetch"}),
                                 timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 

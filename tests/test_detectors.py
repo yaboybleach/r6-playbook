@@ -6,9 +6,9 @@ from pathlib import Path
 import cv2
 import pytest
 
-from r6hud.calibrate import detect_layout
-from r6hud.detectors import is_drone_lost, is_drone_view, is_lion_scan, read_roster
-from r6hud.layout import load_layout
+from r6playbook.calibrate import detect_layout
+from r6playbook.detectors import is_drone_lost, is_drone_view, is_lion_scan, read_roster
+from r6playbook.layout import load_layout
 
 SAMPLES = Path(__file__).parent.parent / "samples"
 
@@ -68,7 +68,7 @@ def test_detect_layout(fname, expected):
     ("clipA_00s.png", None),   # in-game frame: no map name
 ])
 def test_read_map_name(fname, expected):
-    from r6hud.detectors import read_map_name
+    from r6playbook.detectors import read_map_name
     p = SAMPLES / fname
     if not p.exists():
         pytest.skip(f"{fname} not in samples/")

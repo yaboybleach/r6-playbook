@@ -1,5 +1,5 @@
-from r6hud.operators import loadout
-from r6hud.score import round_totals, score_fight
+from r6playbook.operators import loadout
+from r6playbook.score import round_totals, score_fight
 
 
 def fight(**kw):
@@ -80,7 +80,7 @@ def _ev(t, event, detail="", rnd=1, clock=150):
 
 
 def test_wasted_grenades():
-    from r6hud.score import score_utility
+    from r6playbook.score import score_utility
     lo = {1: loadout("Maverick", "Frag Grenade")}
     events = [_ev(10, "secondary_gadget_used", "2->1", clock=148),        # nothing after: wasted
               _ev(40, "secondary_gadget_used", "1->0", clock=118), _ev(43, "popup", "Gadget Destroyed")]
@@ -100,7 +100,7 @@ def test_wasted_grenades():
 
 
 def test_prep_intel_from_the_roster():
-    from r6hud.score import score_roster
+    from r6playbook.score import score_roster
     rows = [{"round": 1, "phase": "prep", "video_s": 0, "enemies_stable": "UUUUU"},
             {"round": 1, "phase": "action", "video_s": 1, "enemies_stable": "KUUUK"},
             {"round": 1, "phase": "action", "video_s": 2, "enemies_stable": "KKKKK"},   # later: ignored
@@ -113,7 +113,7 @@ def test_prep_intel_from_the_roster():
 
 
 def test_defense_intel_and_setup():
-    from r6hud.score import score_defense
+    from r6playbook.score import score_defense
     events = [_ev(1, "secondary_gadget_used", "3->2", clock=25) | {"phase": "prep"},
               _ev(2, "secondary_gadget_used", "2->1", clock=168),                  # in the 15 s buffer
               _ev(3, "secondary_gadget_used", "1->0", clock=150),                  # too late for setup
@@ -129,7 +129,7 @@ def test_defense_intel_and_setup():
 
 
 def test_unused_secondaries_on_defense():
-    from r6hud.score import score_defense
+    from r6playbook.score import score_defense
     rows = [{"round": 1, "phase": "action", "video_s": t, "clock_s": 150 - t, "secondary_stable": 2}
             for t in range(10)]
     end = score_defense(rows, [], {1: "defense"})
@@ -153,7 +153,7 @@ def test_engagement_is_the_heaviest_check():
 
 
 def test_prep_intel_needs_the_start_of_the_action_phase():
-    from r6hud.score import score_roster
+    from r6playbook.score import score_roster
     rows = [{"round": 1, "phase": "action", "video_s": 0, "clock_s": 142, "enemies_stable": "DUKKK"}]
     assert score_roster(rows, {1: "attack"}) == []     # clip starts at 2:22
 
@@ -178,7 +178,7 @@ def _hold_rows(seconds, motion="still", clock0=170, **kw):
 
 
 def test_holding_too_long_costs_a_point_per_5_s_after_30_s():
-    from r6hud.score import score_holds
+    from r6playbook.score import score_holds
     assert score_holds(_hold_rows(34), []) == []                       # 33.5 s: free
     items = score_holds(_hold_rows(47), [])                            # 46.5 s: 3 ticks
     assert [i["score"] for i in items] == [-3]
@@ -188,7 +188,7 @@ def test_holding_too_long_costs_a_point_per_5_s_after_30_s():
 
 
 def test_hold_resets_on_activity():
-    from r6hud.score import score_holds
+    from r6playbook.score import score_holds
     rows = _hold_rows(60)
     for r in rows:              # moving for 2 s in the middle: two holds of ~29 s, both free
         if 29 <= r["video_s"] < 31:
@@ -203,7 +203,7 @@ def test_hold_resets_on_activity():
 
 
 def test_no_hold_penalty_after_the_plant_or_when_unseen():
-    from r6hud.score import score_holds
+    from r6playbook.score import score_holds
     planted = _hold_rows(60)
     for r in planted:
         if r["video_s"] >= 20:
@@ -217,7 +217,7 @@ def test_no_hold_penalty_after_the_plant_or_when_unseen():
 
 
 def test_report_builds():
-    from r6hud.report import build_report
+    from r6playbook.report import build_report
     fights = [{"fight": 1, "round": 1, "side": "attack", "start_s": 60.0, "clock": 150, "room": "1F Kitchen",
                "outcome": "won", "kills": 1, "clean_kills": 1, "moved_in": False, "score": 5,
                "reasons": "engagement +3: 1 clean kill(s); initiative +1: shot first; outcome +1: won (1 kill(s))"}]
@@ -229,12 +229,12 @@ def test_report_builds():
     assert "<svg" in page and "Kanal" in page and "Fight #1" in page and "+4" in page
     assert "Frag Grenade at 2:40 wasted" in page
     # every event carries its recording time, for the app's jump (15 s before it)
-    assert 'data-t="60.00"' in page and 'data-t="50.00"' in page and "r6hudSeek" in page
+    assert 'data-t="60.00"' in page and 'data-t="50.00"' in page and "r6playbookSeek" in page
 
 
 def test_operator_rules():
-    from r6hud.operators import loadout
-    from r6hud.score import operator_rule, score_operator_rules
+    from r6playbook.operators import loadout
+    from r6playbook.score import operator_rule, score_operator_rules
 
     def rows(rnd, n_left, side, end_clock=60):
         out = [{"round": rnd, "phase": "prep", "video_s": 0.0, "clock_s": 40, "clock_est": 40, "unique_stable": 3}]

@@ -1,7 +1,7 @@
 """Callout cleaning and snapping to room names. Reads below are real OCR output from the clips."""
 import pytest
 
-from r6hud.callouts import (clean, consensus, correct_word, detect_map, load_rooms, match, match_map_name,
+from r6playbook.callouts import (clean, consensus, correct_word, detect_map, load_rooms, match, match_map_name,
                             resolve_rows)
 
 ROOMS = load_rooms("clubhouse")

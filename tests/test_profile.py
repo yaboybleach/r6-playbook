@@ -1,6 +1,6 @@
 import json
 
-from r6hud import operators, profile, tips
+from r6playbook import operators, profile, tips
 
 
 def rep(ops):
@@ -78,7 +78,7 @@ def test_off_role_and_role_kinds():
 
 
 def test_service_profile_and_tips(tmp_path):
-    from r6hud.app.service import Service
+    from r6playbook.app.service import Service
     reps = tmp_path / "replays"
     reps.mkdir()
     r = rep([("attack", "Grim")] * 10 + [("defense", "Thorn")] * 10)

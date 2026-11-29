@@ -1,7 +1,7 @@
-"""The YouTube play library (r6hud.library): chapters and tags; the API is never called here."""
+"""The YouTube play library (r6playbook.library): chapters and tags; the API is never called here."""
 import json
 
-from r6hud import library
+from r6playbook import library
 
 
 def test_chapters_need_a_real_list_from_zero():

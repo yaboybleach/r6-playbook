@@ -3,7 +3,7 @@
     python tools/tune_matchwatch.py out/batch out/demo out/match_0325 out/recorded [--step 2] [--device cpu]
 
 For each scanned recording: looks at a frame every --step s with the same check the recorder
-makes live (the HUD model finds the enemy roster: r6hud.capture.matchwatch.HudProbe), runs
+makes live (the HUD model finds the enemy roster: r6playbook.capture.matchwatch.HudProbe), runs
 the MatchTracker over those looks, and prints the matches it would cut next to the rounds the
 scan found (the first and last time the clock or health showed, per match). Reads saved files
 only: nothing looks at the screen.
@@ -59,9 +59,9 @@ def main(argv=None):
     ap.add_argument("--step", type=float, default=2.0)
     ap.add_argument("--device", default="cpu")
     a = ap.parse_args(argv)
-    from r6hud.capture.matchwatch import MatchTracker, ROSTER_CONF, ROSTER_MIN
-    from r6hud.hud_model import HudModel
-    from r6hud.priority import lower
+    from r6playbook.capture.matchwatch import MatchTracker, ROSTER_CONF, ROSTER_MIN
+    from r6playbook.hud_model import HudModel
+    from r6playbook.priority import lower
     lower("idle")
     model = HudModel(device=a.device)
     spent = []

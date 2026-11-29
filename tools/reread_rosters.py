@@ -20,13 +20,13 @@ def main(argv=None):
     ap.add_argument("prefixes", nargs="+")
     ap.add_argument("--layout", default="3x2_stretched")
     a = ap.parse_args(argv)
-    from r6hud import detectors as d
-    from r6hud.layout import load_layout
-    from r6hud.priority import lower
-    from r6hud.reader import fill_column
+    from r6playbook import detectors as d
+    from r6playbook.layout import load_layout
+    from r6playbook.priority import lower
+    from r6playbook.reader import fill_column
     lower("below_normal")
     lay = load_layout(a.layout)
-    exe = Path(sys.executable).with_name("r6hud.exe")
+    exe = Path(sys.executable).with_name("r6playbook.exe")
     for p in a.prefixes:
         path = Path(p + "_frames.csv")
         rows = list(csv.DictReader(open(path, encoding="utf-8")))

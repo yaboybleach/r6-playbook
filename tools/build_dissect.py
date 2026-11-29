@@ -1,7 +1,7 @@
-"""Build the replay decoder (r6hud/bin/r6-dissect.exe) from source.
+"""Build the replay decoder (r6playbook/bin/r6-dissect.exe) from source.
 
 r6-dissect (MIT, github.com/redraskal/r6-dissect) reads Siege's .rec files; the ImAAhmad fork
-reads Y11 replays. This clones the fork at a pinned commit, applies r6hud's fixes
+reads Y11 replays. This clones the fork at a pinned commit, applies r6playbook's fixes
 (tools/r6-dissect.patch: a crash on a player missing from the list, and the same output on
 every run: Go's random map order decided which player a kill was credited to), and builds it.
 Needs Go (go.dev) and git.
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/ImAAhmad/r6-dissect"
 COMMIT = "a0c4ca9"                        # "Add Y11S3 map ID for Outback" + Noor (2026-11-25)
 PATCH = ROOT / "tools" / "r6-dissect.patch"
-OUT = ROOT / "r6hud" / "bin" / "r6-dissect.exe"
+OUT = ROOT / "r6playbook" / "bin" / "r6-dissect.exe"
 
 
 def run(cmd, cwd=None):

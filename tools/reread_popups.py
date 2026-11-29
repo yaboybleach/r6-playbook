@@ -5,7 +5,7 @@ to the reader changes what a pop-up says, not whether there is one.
 
     python tools/reread_popups.py out/kanal_full match.mp4 [--layout 3x2_stretched]
 then
-    r6hud analyze out/kanal_full
+    r6playbook analyze out/kanal_full
 """
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from r6hud import detectors as d  # noqa: E402
-from r6hud.calibrate import detect_layout  # noqa: E402
-from r6hud.cli import load_frames, write_csv  # noqa: E402
-from r6hud.layout import load_layout  # noqa: E402
-from r6hud.source import VideoSource  # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook import detectors as d  # noqa: E402
+from r6playbook.calibrate import detect_layout  # noqa: E402
+from r6playbook.cli import load_frames, write_csv  # noqa: E402
+from r6playbook.layout import load_layout  # noqa: E402
+from r6playbook.source import VideoSource  # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def main(argv=None):

@@ -1,5 +1,5 @@
 > Archived handoff from the proof-of-concept phase (Claude chat, Nov 2026). Kept for history.
-> Since then: regions moved into layout profiles (`r6hud/layouts/`), since the regions below only
+> Since then: regions moved into layout profiles (`r6playbook/layouts/`), since the regions below only
 > fit 3:2-stretched footage; the roster dead/unknown checks no longer assume red; drone view is
 > detected from the Q/E keycaps alone; `--start/--end` exist; events are sorted by time.
 

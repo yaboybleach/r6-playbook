@@ -1,12 +1,12 @@
 """Train the HUD element detector (YOLO) on the auto-labelled set from build_hud_dataset.py.
 
-    python tools/train_hud.py                       # datasets/hud -> r6hud/models/hud.pt
+    python tools/train_hud.py                       # datasets/hud -> r6playbook/models/hud.pt
     python tools/train_hud.py --epochs 80 --model yolo11s.pt
 
 HUD text is small, so training is at the full 1280 px width. No left-right flips (mirrored
 text and HUD positions would teach the wrong thing); mild scale/shift so the model doesn't
 depend on the exact HUD position of one layout. The best weights are copied to
-r6hud/models/hud.pt (local only, not in git) and the validation scores are printed per class.
+r6playbook/models/hud.pt (local only, not in git) and the validation scores are printed per class.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ def main(argv=None):
                     help="data loading processes (each loads PyTorch: on Windows 4 can exhaust committed memory)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("idle")                   # only spare CPU/GPU time: the game comes first
     from ultralytics import YOLO
     model = YOLO(a.model)
@@ -38,7 +38,7 @@ def main(argv=None):
                 project=str(ROOT / "runs"), name=a.name, exist_ok=True, patience=15,
                 fliplr=0.0, flipud=0.0, mosaic=0.5, scale=0.25, translate=0.05, degrees=0.0, plots=True)
     best = ROOT / "runs" / a.name / "weights" / "best.pt"
-    dest = ROOT / "r6hud" / "models" / "hud.pt"
+    dest = ROOT / "r6playbook" / "models" / "hud.pt"
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(best, dest)
     metrics = YOLO(str(dest)).val(data=a.data, imgsz=a.imgsz, device=0, plots=False)

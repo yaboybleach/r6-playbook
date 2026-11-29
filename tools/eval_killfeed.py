@@ -1,4 +1,4 @@
-"""How well kill feed deaths match the rosters, per round (r6hud.killfeed vs the old
+"""How well kill feed deaths match the rosters, per round (r6playbook.killfeed vs the old
 frame-count method in events.killfeed_events).
 
     python tools/eval_killfeed.py out/match_0325/full out/batch/... [--detail]
@@ -39,8 +39,8 @@ def main(argv=None):
     ap.add_argument("prefixes", nargs="+")
     ap.add_argument("--detail", action="store_true")
     a = ap.parse_args(argv)
-    from r6hud.events import killfeed_events
-    from r6hud.killfeed import kills
+    from r6playbook.events import killfeed_events
+    from r6playbook.killfeed import kills
     tot = {"new": [0, 0], "old": [0, 0]}
     for p in a.prefixes:
         frames = Path(p + "_frames.csv")

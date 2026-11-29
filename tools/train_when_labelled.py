@@ -79,7 +79,7 @@ def main(argv=None):
                     "--epochs", "400", "--patience", str(a.patience), "--hours", str(a.hours), "--no-install"],
                    check=True, cwd=ROOT)
     new = ROOT / "runs" / a.name / "weights" / "best.pt"
-    cur = ROOT / "r6hud" / "models" / "players.pt"
+    cur = ROOT / "r6playbook" / "models" / "players.pt"
     s_new, s_cur = score(str(new), data), score(str(cur), data)
     print(f"held-out mAP50: new {s_new:.3f}, current {s_cur:.3f}")
     n = 1 + max([int(p.stem.split("_v")[-1]) for p in cur.parent.glob("players_v*.pt")], default=0)

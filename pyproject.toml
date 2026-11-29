@@ -3,7 +3,7 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "r6hud"
+name = "r6playbook"
 version = "0.1.0"
 description = "R6 Playbook: Rainbow Six Siege match reader and team playbook"
 requires-python = ">=3.11"
@@ -11,22 +11,22 @@ dependencies = ["opencv-python", "numpy", "pytesseract"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
-# r6hud listen: speech from the recording's audio. gpu adds the CUDA libraries faster-whisper needs.
+# r6playbook listen: speech from the recording's audio. gpu adds the CUDA libraries faster-whisper needs.
 audio = ["av", "faster-whisper"]
 gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
 # faster scans: tesseract inside the scan instead of a program started per read (~17x per read)
 fast-ocr = ["tesserocr"]
-# phone access (r6hud.app.phone): the pairing QR code, and finding the Tailscale address
+# phone access (r6playbook.app.phone): the pairing QR code, and finding the Tailscale address
 phone = ["segno", "psutil"]
 
 [project.scripts]
-r6hud = "r6hud.cli:main"
+r6playbook = "r6playbook.cli:main"
 
 [tool.setuptools.packages.find]
-include = ["r6hud*"]
+include = ["r6playbook*"]
 
 [tool.setuptools.package-data]
-r6hud = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json"]
+r6playbook = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

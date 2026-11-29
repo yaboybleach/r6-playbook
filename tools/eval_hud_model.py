@@ -1,4 +1,4 @@
-"""Compare the HUD model (r6hud.hud_model) with the current reader on a scanned recording: how
+"""Compare the HUD model (r6playbook.hud_model) with the current reader on a scanned recording: how
 often they agree per field, where they differ, and how long each takes per frame.
 
     python tools/eval_hud_model.py out/demo/villa_2026-11-24 --n 300
@@ -20,10 +20,10 @@ from pathlib import Path
 import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from r6hud.detectors import is_planted, read_popups  # noqa: E402
-from r6hud.hud_model import HudModel  # noqa: E402
-from r6hud.layout import load_layout  # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.detectors import is_planted, read_popups  # noqa: E402
+from r6playbook.hud_model import HudModel  # noqa: E402
+from r6playbook.layout import load_layout  # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 
 def main(argv=None):
@@ -33,7 +33,7 @@ def main(argv=None):
     ap.add_argument("--layout", default="3x2_stretched")
     ap.add_argument("--model", default=None)
     a = ap.parse_args(argv)
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("idle")
     rows = list(csv.DictReader(open(a.prefix + "_frames.csv", encoding="utf-8")))
     video = json.loads(Path(a.prefix + "_meta.json").read_text(encoding="utf-8"))["video"]

@@ -7,10 +7,10 @@ import threading
 import numpy as np
 import pytest
 
-from r6hud import recorder
-from r6hud.capture import procs
-from r6hud.capture.matchwatch import MatchTracker
-from r6hud.capture.procs import Proc
+from r6playbook import recorder
+from r6playbook.capture import procs
+from r6playbook.capture.matchwatch import MatchTracker
+from r6playbook.capture.procs import Proc
 
 BLOCK, RATE = recorder.BLOCK, recorder.RATE
 
@@ -98,7 +98,7 @@ def _record_pieces(folder, seconds=7, segment_s=2):
     """Real video pieces from a synthetic source (CPU encoder), a session.json on the video's
     clock (offset 0), and a game track with a beep at 4.5 s."""
     pytest.importorskip("av")
-    from r6hud.capture import video
+    from r6playbook.capture import video
     folder.mkdir()
     video.run(str(folder), 0, 10, threading.Event(), str(folder / "video.json"), encoder="libx264",
               segment_s=segment_s, source=f"testsrc=size=160x120:rate=10:duration={seconds}")

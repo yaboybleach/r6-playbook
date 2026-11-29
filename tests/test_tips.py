@@ -1,8 +1,8 @@
-"""Match history and strategy tips (r6hud.history, r6hud.tips)."""
+"""Match history and strategy tips (r6playbook.history, r6playbook.tips)."""
 import csv
 import json
 
-from r6hud import history, tips
+from r6playbook import history, tips
 
 
 def fight(**kw):

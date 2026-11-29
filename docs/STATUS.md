@@ -1,23 +1,23 @@
-# r6hud status (2026-11-25)
+# r6playbook status (2026-11-25)
 
 ## What it does
 
-r6hud reads your own HUD and your own audio from Outplayed recordings or from the screen,
+r6playbook reads your own HUD and your own audio from Outplayed recordings or from the screen,
 splits each round into plays, scores every play, and writes a match report. It never touches
 the game: it uses screen pixels and recording files only, and heavy jobs run at low priority.
 Anything that reads the game world (players, walls, cover) runs on recordings only. That is
-enforced in code by `r6hud/guard.py`.
+enforced in code by `r6playbook/guard.py`.
 
 | Command | What |
 |---|---|
-| `r6hud scan <video> --out out/x [--jobs 4]` | Read a recording (2 fps, fights re-read at 4 fps, motion), analyse, write the report. `--jobs` reads the video in parallel parts (about 2× faster on 4 minutes). |
-| `r6hud analyze out/x [--video <video>]` | Re-analyse a scan. `--video` fills in signals added since the scan was made. |
-| `r6hud listen out/x` | Callouts from the audio: your mic, the team's voice track, the announcer. |
-| `r6hud live [--lan] [--replay <video>]` | Read the screen during a match. Live page at http://localhost:8765/. Ctrl+C writes the report. |
-| `r6hud import-operators [--write --icons]` | Update operator loadouts from Ubisoft's site. |
-| `r6hud record [--now] [--scan]` | Record the screen with separate audio tracks into replays/ (docs/recorder.md). Waits for Siege, stops when it closes. |
-| `r6hud app` | The app: a window (Home, Tips, Settings) plus a tray icon. Watches for Siege and records it, scans each recording, shows your tips. Closing the window keeps it in the tray. |
-| `r6hud tips out/batch out/demo ...` | Add analysed matches to the history (out/history.db), then the top tips from your own numbers (out/tips.md). |
+| `r6playbook scan <video> --out out/x [--jobs 4]` | Read a recording (2 fps, fights re-read at 4 fps, motion), analyse, write the report. `--jobs` reads the video in parallel parts (about 2× faster on 4 minutes). |
+| `r6playbook analyze out/x [--video <video>]` | Re-analyse a scan. `--video` fills in signals added since the scan was made. |
+| `r6playbook listen out/x` | Callouts from the audio: your mic, the team's voice track, the announcer. |
+| `r6playbook live [--lan] [--replay <video>]` | Read the screen during a match. Live page at http://localhost:8765/. Ctrl+C writes the report. |
+| `r6playbook import-operators [--write --icons]` | Update operator loadouts from Ubisoft's site. |
+| `r6playbook record [--now] [--scan]` | Record the screen with separate audio tracks into replays/ (docs/recorder.md). Waits for Siege, stops when it closes. |
+| `r6playbook app` | The app: a window (Home, Tips, Settings) plus a tray icon. Watches for Siege and records it, scans each recording, shows your tips. Closing the window keeps it in the tray. |
+| `r6playbook tips out/batch out/demo ...` | Add analysed matches to the history (out/history.db), then the top tips from your own numbers (out/tips.md). |
 
 ## What it reads (all from your own screen)
 
@@ -64,7 +64,7 @@ and holding one spot too long.
 All 11 review clips score in the same direction as your verdicts
 (docs/clip_review_2026-11-25.md).
 
-## Tips (r6hud/history.py, r6hud/tips.py)
+## Tips (r6playbook/history.py, r6playbook/tips.py)
 
 No AI model: each tip kind compares your fights in one situation with your other fights of the
 same kind (pushing with no utility, low health, low ammo, peeking with the numbers, roaming on
@@ -93,7 +93,7 @@ utility (died 11 of 38 vs 1 of 12). Fresh info before a push did *not* go with f
 
 ## Not done or known limits
 
-- **Kill feed:** each entry is now followed across frames (r6hud/killfeed.py). On 9 matches it
+- **Kill feed:** each entry is now followed across frames (r6playbook/killfeed.py). On 9 matches it
   finds 82% of roster deaths, and 86% of its entries are real deaths. The side is wrong 8% of the
   time. Most misses happen while you're spectating, where the model sees no entries.
   - That isn't accurate enough to count deaths on its own, so it's used as a second witness:
@@ -108,7 +108,7 @@ utility (died 11 of 38 vs 1 of 12). Fresh info before a push did *not* go with f
     8-4-41 had two enemies leave).
 - **Scene model** (walls, doorways, holes, shields, cover): frames sampled, labelling tools
   ready (docs/scene_labelling.md). It needs your labels, about 4–6 hours.
-- **Player detection** (recordings only, blocked live by r6hud/guard.py): 1,891 frames sampled
+- **Player detection** (recordings only, blocked live by r6playbook/guard.py): 1,891 frames sampled
   from fights, kills and spots. Batch 1 (260 frames, 60 of them from the held-out Bank match) is
   ready to box in Label Studio, with one-click SAM boxes (docs/player_labelling.md). After it, a first
   model drafts the rest.

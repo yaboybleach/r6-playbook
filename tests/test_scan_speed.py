@@ -3,8 +3,8 @@ the OCR cache (identical images only) and the roster icon caches."""
 import cv2
 import numpy as np
 
-from r6hud import ocr, roster_icons
-from r6hud.source import VideoSource
+from r6playbook import ocr, roster_icons
+from r6playbook.source import VideoSource
 
 
 def _video(path, n=40, fps=20):
@@ -56,7 +56,7 @@ def test_ocr_reuses_a_read_only_for_an_identical_image(monkeypatch):
 
 
 def test_roster_slots_are_matched_again_only_when_they_change(monkeypatch):
-    from r6hud.layout import load_layout
+    from r6playbook.layout import load_layout
     seen = []
     tpl = {"ash": np.zeros((10, 10), np.uint8)}
     monkeypatch.setattr(roster_icons, "all_templates", lambda stretch=1.0: tpl)

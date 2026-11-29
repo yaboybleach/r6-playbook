@@ -1,4 +1,4 @@
-from r6hud.rounds import segment
+from r6playbook.rounds import segment
 
 
 def rows_from(samples):
@@ -39,7 +39,7 @@ def test_recording_starting_mid_action():
 
 
 def test_rounds_take_the_games_numbers_when_started_mid_match():
-    from r6hud.rounds import segment
+    from r6playbook.rounds import segment
     rows = []
     t = 0.0
     for label in ("ROUND 4", "MATCH POINT", "ROUND 6"):
@@ -58,7 +58,7 @@ def test_rounds_take_the_games_numbers_when_started_mid_match():
 
 
 def test_a_clip_starting_late_in_the_round_isnt_prep():
-    from r6hud.rounds import segment
+    from r6playbook.rounds import segment
     rows = [{"video_s": i * 0.5, "clock_s": 40 - i // 2, "enemies": "KKKDD"} for i in range(30)]
     segment(rows)
     assert {r["phase"] for r in rows} == {"action"}
@@ -98,7 +98,7 @@ def _match(n_rounds=8):
 
 
 def test_ban_phases_between_rounds_and_overtime():
-    from r6hud.rounds import break_at, breaks
+    from r6playbook.rounds import break_at, breaks
     rows = _match()
     got = breaks(rows, "Ranked")
     assert [b["before"] for b in got] == list(range(1, 9))
@@ -111,8 +111,8 @@ def test_ban_phases_between_rounds_and_overtime():
 
 
 def test_said_in_the_ban_phase_is_for_the_next_round():
-    from r6hud.rounds import breaks
-    from r6hud.strategy import place_phrases
+    from r6playbook.rounds import breaks
+    from r6playbook.strategy import place_phrases
     rows = [dict(r, round=r["round"] or None) for r in _match(3)]
     said = [{"video_s": 5, "text": "what do we ban"}, {"video_s": 140, "text": "go vertical"},
             {"video_s": 100, "text": "one left"}]
@@ -122,7 +122,7 @@ def test_said_in_the_ban_phase_is_for_the_next_round():
 
 
 def test_report_has_a_ban_phase_card_before_each_round():
-    from r6hud.report import build_report
+    from r6playbook.report import build_report
     rows = _match(7)
     totals = [{"round": n, "side": "attack", "total": 0} for n in range(1, 8)]
     plans = [{"round": 2, "phase": "ban", "clock_s": None, "video_s": 140.0, "kind": "pick / ban", "text": "ban the Thatcher"}]
@@ -136,7 +136,7 @@ def test_report_has_a_ban_phase_card_before_each_round():
 
 def test_app_play_list_has_ban_phases(tmp_path):
     import csv
-    from r6hud.app import service as sv
+    from r6playbook.app import service as sv
     pre = str(tmp_path / "m")
     rows = _match(2)
     with open(pre + "_frames.csv", "w", newline="", encoding="utf-8") as f:

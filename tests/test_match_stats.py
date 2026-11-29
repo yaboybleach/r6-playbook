@@ -1,4 +1,4 @@
-from r6hud import match_stats as ms
+from r6playbook import match_stats as ms
 
 ME, MATE = "p-me", "p-mate"
 

@@ -1,10 +1,10 @@
 """Step 2 of docs/plan_scene_model.md: depth measures before each fight, compared with how
-fights went. Recordings only (r6hud.guard); runs at idle priority.
+fights went. Recordings only (r6playbook.guard); runs at idle priority.
 
     python tools/scene_baseline.py out/batch out/demo --out out/scene_baseline
 
 For every analysed recording (<prefix>_fights.csv + the video in <prefix>_meta.json):
-r6hud.scene.fight_scene adds the depth measures per fight -> <out>_fights.csv. Then each
+r6playbook.scene.fight_scene adds the depth measures per fight -> <out>_fights.csv. Then each
 measure is compared between fights that went badly (died, or caught: took damage before
 firing) and the rest: the mean in each group and the AUC (0.5 = no signal; above 0.5 = higher
 values come with bad fights; below = lower values do). Until the team's own verdicts exist
@@ -52,9 +52,9 @@ def main(argv=None):
     ap.add_argument("folders", nargs="+")
     ap.add_argument("--out", default="out/scene_baseline")
     a = ap.parse_args(argv)
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("idle")
-    from r6hud.scene import DepthModel, fight_scene
+    from r6playbook.scene import DepthModel, fight_scene
     model = DepthModel()
     allrows = []
     for prefix, fights_csv, frames_csv, video in recordings(a.folders):

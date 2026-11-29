@@ -26,8 +26,8 @@ def main(argv=None):
     ap.add_argument("--out", default="docs/clip_review_new.md")
     ap.add_argument("--layout", default="3x2_stretched")
     a = ap.parse_args(argv)
-    exe = Path(sys.executable).with_name("r6hud.exe")
-    exe = str(exe) if exe.exists() else "r6hud"
+    exe = Path(sys.executable).with_name("r6playbook.exe")
+    exe = str(exe) if exe.exists() else "r6playbook"
     lines = ["# Clip review", "", "Scored with the current rules. Fill in **Your verdict** (good/bad and why).", "",
              "| # | Clip | Map, side, room | What happened | Score | Reasons | Your verdict |",
              "|---|---|---|---|---|---|---|"]

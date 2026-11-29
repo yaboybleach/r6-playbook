@@ -1,6 +1,6 @@
 import pytest
 
-from r6hud import operators as ops
+from r6playbook import operators as ops
 
 
 def test_table_is_consistent():

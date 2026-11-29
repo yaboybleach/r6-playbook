@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from r6hud import playbook as pb
+from r6playbook import playbook as pb
 
 
 def rep(key="Match-2026-11-28_20-00-00-1", started="2026-11-28T20:00:00", map_name="Bank", rounds=None):
@@ -154,7 +154,7 @@ def test_board_recommends_a_play_and_its_site(store):
 
 
 def test_service_playbook(tmp_path):
-    from r6hud.app.service import Service
+    from r6playbook.app.service import Service
     reps = tmp_path / "replays"
     reps.mkdir()
     r = rep()

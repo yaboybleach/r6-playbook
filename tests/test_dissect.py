@@ -1,5 +1,5 @@
-"""Round intel from decoded replays (r6hud.dissect): synthetic r6-dissect output only."""
-from r6hud import dissect, replays
+"""Round intel from decoded replays (r6playbook.dissect): synthetic r6-dissect output only."""
+from r6playbook import dissect, replays
 
 
 def player(name, team, op, profile=None):

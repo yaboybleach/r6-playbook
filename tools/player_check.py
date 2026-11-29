@@ -3,7 +3,7 @@ a player is usually on screen (just before your kills and deaths, placed by the 
 how often it "sees" an enemy in prep, when none is near (a false-alarm rate). Several models side
 by side, plus a picture page of what each found at those moments.
 
-    python tools/player_check.py "2026-11-28_03-43 Lair" --models r6hud/models/players.pt r6hud/models/players_v3.pt
+    python tools/player_check.py "2026-11-28_03-43 Lair" --models r6playbook/models/players.pt r6playbook/models/players_v3.pt
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("match", help="the match's name in Matches")
-    ap.add_argument("--models", nargs="+", default=[str(ROOT / "r6hud" / "models" / "players.pt")])
+    ap.add_argument("--models", nargs="+", default=[str(ROOT / "r6playbook" / "models" / "players.pt")])
     ap.add_argument("--conf", type=float, default=0.25)
     ap.add_argument("--prep-every", type=float, default=3.0)
     ap.add_argument("--out", default=str(ROOT / "out" / "reports" / "player_check.html"))
@@ -27,8 +27,8 @@ def main(argv=None):
     sys.path.insert(0, str(ROOT))
     from PIL import Image, ImageDraw
     from ultralytics import YOLO
-    from r6hud.app import service as svc
-    from r6hud.frames import FrameReader
+    from r6playbook.app import service as svc
+    from r6playbook.frames import FrameReader
 
     s = svc.Service(settings_path=Path(svc.SETTINGS))
     s._log = lambda *x: None

@@ -5,8 +5,8 @@ Everything is local. The frames never leave your PC.
 ## Once
 
 Installed on 2026-11-25:
-- **Label Studio 1.23** is in `F:\dev\labelstudio-venv`, on Python 3.13. It's kept separate from r6hud's environment, and sentry-sdk is pinned below 3 because 3.x breaks Label Studio's start-up.
-- **SAM 2.1** weights are in `r6hud/models/sam2.1_b.pt` and run in r6hud's own `.venv` on the GPU.
+- **Label Studio 1.23** is in `F:\dev\labelstudio-venv`, on Python 3.13. It's kept separate from r6playbook's environment, and sentry-sdk is pinned below 3 because 3.x breaks Label Studio's start-up.
+- **SAM 2.1** weights are in `r6playbook/models/sam2.1_b.pt` and run in r6playbook's own `.venv` on the GPU.
 
 1. Start both with one command:
 

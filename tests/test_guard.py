@@ -1,14 +1,14 @@
-"""The hard block on player detection in live mode (r6hud.guard)."""
+"""The hard block on player detection in live mode (r6playbook.guard)."""
 import ast
 from pathlib import Path
 
 import pytest
 
-from r6hud import guard
-from r6hud.guard import LiveModeError, require_recording
-from r6hud.players import detect_in_recording
+from r6playbook import guard
+from r6playbook.guard import LiveModeError, require_recording
+from r6playbook.players import detect_in_recording
 
-ROOT = Path(__file__).resolve().parents[1] / "r6hud"
+ROOT = Path(__file__).resolve().parents[1] / "r6playbook"
 
 
 @pytest.fixture
@@ -30,13 +30,13 @@ def test_player_detection_only_takes_a_recording(offline, tmp_path):
 def test_live_mode_blocks_player_detection(offline, tmp_path, monkeypatch):
     video = tmp_path / "match.mp4"
     video.write_bytes(b"x")
-    monkeypatch.setenv(guard.LIVE_ENV, "1")               # started by r6hud live
-    with pytest.raises(LiveModeError, match="blocked while r6hud live"):
+    monkeypatch.setenv(guard.LIVE_ENV, "1")               # started by r6playbook live
+    with pytest.raises(LiveModeError, match="blocked while r6playbook live"):
         detect_in_recording(video)
 
 
 def test_a_live_session_marks_the_process_live(offline, tmp_path, monkeypatch):
-    from r6hud.live import LiveSession
+    from r6playbook.live import LiveSession
 
     class Src:
         label, fps = "test", 2.0
@@ -46,7 +46,7 @@ def test_a_live_session_marks_the_process_live(offline, tmp_path, monkeypatch):
 
 
 def test_the_live_code_never_imports_player_detection():
-    """Static check of r6hud/live.py and everything it imports from r6hud."""
+    """Static check of r6playbook/live.py and everything it imports from r6playbook."""
     seen, todo = set(), ["live"]
     while todo:
         mod = todo.pop()
@@ -60,22 +60,22 @@ def test_the_live_code_never_imports_player_detection():
             if isinstance(node, ast.ImportFrom) and node.level == 1:
                 names = [node.module] if node.module else [a.name for a in node.names]
                 todo += [n.split(".")[0] for n in names if n]
-            elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("r6hud"):
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("r6playbook"):
                 todo += [(node.module.split(".") + [""])[1]]
-    assert "players" not in seen, "the live code reaches r6hud.players"
-    assert "scene" not in seen, "the live code reaches r6hud.scene (game-world reading)"
+    assert "players" not in seen, "the live code reaches r6playbook.players"
+    assert "scene" not in seen, "the live code reaches r6playbook.scene (game-world reading)"
 
 
 def test_scene_reading_is_blocked_live(offline, tmp_path, monkeypatch):
-    from r6hud.scene import fight_scene
+    from r6playbook.scene import fight_scene
     monkeypatch.setenv(guard.LIVE_ENV, "1")
-    with pytest.raises(LiveModeError, match="blocked while r6hud live"):
+    with pytest.raises(LiveModeError, match="blocked while r6playbook live"):
         fight_scene(tmp_path / "x.mp4", [], [], model=object())
 
 
 def test_scene_measures_on_a_synthetic_depth_map():
     import numpy as np
-    from r6hud.scene import measures
+    from r6playbook.scene import measures
     h, w = 720, 1280
     d = np.full((h, w), 0.9, np.float32)            # a near wall on the left...
     d[:, w // 2:] = 0.05                             # ...and open space on the right: one hard edge

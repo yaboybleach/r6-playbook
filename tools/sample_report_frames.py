@@ -1,11 +1,11 @@
-"""Player frames from the moments the match report places on each recording (r6hud.dissect):
+"""Player frames from the moments the match report places on each recording (r6playbook.dissect):
 your kills and knock-downs (the enemy you shot) and your deaths (the enemy who shot you is
 usually on screen just before). For the player detector's next labelling batch
 (docs/player_labelling.md, batch 3).
 
     python tools/sample_report_frames.py                 # -> datasets/players/report
     python tools/labelling/make_player_tasks.py datasets/players/report --first 300 --val 0 \
-        --skip datasets/players/export.json --model r6hud/models/players.pt --rank --name labelstudio_tasks_3.json
+        --skip datasets/players/export.json --model r6playbook/models/players.pt --rank --name labelstudio_tasks_3.json
 
 Only recordings whose scan reads frames by their real time (the frame timing fix; Outplayed's
 recordings always did): elsewhere the report's moments wouldn't land on the right frames. The
@@ -40,8 +40,8 @@ def main(argv=None):
     ap.add_argument("--extra", action="store_true", help="two more moments per kill (-1.5 s, +0.5 s) and death (-2 s, 0 s)")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
-    from r6hud.app import service as svc
-    from r6hud.frames import FrameReader
+    from r6playbook.app import service as svc
+    from r6playbook.frames import FrameReader
     from PIL import Image
 
     s = svc.Service(settings_path=Path(svc.SETTINGS))

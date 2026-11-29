@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 av = pytest.importorskip("av")
-from r6hud.frames import FrameReader, frames_at  # noqa: E402
-from r6hud.source import VideoSource  # noqa: E402
+from r6playbook.frames import FrameReader, frames_at  # noqa: E402
+from r6playbook.source import VideoSource  # noqa: E402
 
 # a burst at 20 fps, a 3 s still screen (no frames), then 20 fps again, then a long still
 TIMES = [0.25 + i / 20 for i in range(20)] + [4.0 + i / 20 for i in range(60)] + [12.0]

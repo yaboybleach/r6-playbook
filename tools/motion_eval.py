@@ -1,10 +1,10 @@
-"""Score r6hud.motion against moments the player labelled (Kanal, 11-21 23:21 recording).
+"""Score r6playbook.motion against moments the player labelled (Kanal, 11-21 23:21 recording).
 
     python tools/motion_eval.py "<path to the Kanal recording>"
 
 Times are the video file's seconds (the player's timestamps run ~1 s ahead of the file). Every
 0.125 s in a window is classified (smoothed) and compared with the label: 'moving' vs anything
-else. The thresholds in r6hud/motion.py were tuned on these same windows, so new labelled
+else. The thresholds in r6playbook/motion.py were tuned on these same windows, so new labelled
 moments are the real test: add them here.
 """
 from __future__ import annotations
@@ -18,9 +18,9 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from r6hud.layout import load_layout  # noqa: E402
-from r6hud.motion import estimate, smooth  # noqa: E402
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.layout import load_layout  # noqa: E402
+from r6playbook.motion import estimate, smooth  # noqa: E402
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 LABELS = [  # (label, start s, end s, player's note)
     ("moving", 1335.0, 1337.0, "22:15 swing, vault onto a desk, then ADS and kill Sentry"),

@@ -2,7 +2,7 @@
 
     python tools/batch_report.py match1.mp4 match2.mp4 ... [--jobs 7] [--export export]
 
-Each recording is scanned with `r6hud scan` in its own process (a scan uses one core) into
+Each recording is scanned with `r6playbook scan` in its own process (a scan uses one core) into
 out/batch/<recording>; its console output goes to out/batch/<recording>.log. Finished reports
 are copied to --export as <date>_<time>_<map>.html. A recording that already has a report in
 out/batch is not scanned again (delete its files to redo it).
@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-R6HUD = ROOT / ".venv" / "Scripts" / "r6hud.exe"
+R6PLAYBOOK = ROOT / ".venv" / "Scripts" / "r6playbook.exe"
 
 
 def stamp(video: Path) -> str:
@@ -38,7 +38,7 @@ def run(video: Path, out_dir: Path) -> tuple[Path, int, float]:
         return video, 0, 0.0
     t0 = time.time()
     with open(out_dir / f"{video.stem}.log", "w", encoding="utf-8") as log:
-        code = subprocess.call([str(R6HUD), "scan", str(video), "--out", str(prefix)],
+        code = subprocess.call([str(R6PLAYBOOK), "scan", str(video), "--out", str(prefix)],
                                stdout=log, stderr=subprocess.STDOUT, cwd=ROOT)
     return video, code, time.time() - t0
 

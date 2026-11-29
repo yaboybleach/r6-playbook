@@ -1,5 +1,5 @@
 """Label Studio tasks for labelling the player's own mic phrases as strategy calls
-(docs/phrase_labelling.md). Reads <prefix>_phrases.csv (r6hud listen --phrases-only), adds each
+(docs/phrase_labelling.md). Reads <prefix>_phrases.csv (r6playbook listen --phrases-only), adds each
 phrase's context from the scan (map, round, side, phase, the bomb sites, the phrases around it),
 and cuts a short clip of the player's mic so the words can be checked by ear.
 
@@ -32,7 +32,7 @@ PLAN_HINT = re.compile(
     r"plant|defuse|post.?plant|play (time|together|it)|trade|save|keep|use your|throw|smoke|flash|"
     r"stack|site|a site|b site|spawn|flank|together|stick)\b", re.I)
 CLIP_PAD = (1.0, 1.5)          # seconds of mic before and after the phrase
-MIC_TRACK = 2                  # third audio stream: the player's own mic (r6hud.audio)
+MIC_TRACK = 2                  # third audio stream: the player's own mic (r6playbook.audio)
 
 
 def prefixes(paths: list[str]) -> list[Path]:
@@ -68,8 +68,8 @@ def at(rows: list[dict], t: float) -> dict:
 
 def objectives(rows: list[dict], map_name: str | None) -> dict:
     """round -> the defended bomb site's two rooms ('2F Party Room / 2F Office'), snapped to the
-    map's real room names (r6hud.callouts.round_sites); attack rounds and misreads give none."""
-    from r6hud.callouts import round_sites
+    map's real room names (r6playbook.callouts.round_sites); attack rounds and misreads give none."""
+    from r6playbook.callouts import round_sites
     rr = [{"video_s": r["t"], "round": int(r["round"]) if r["round"].isdigit() else None,
            "objective": r["objective"]} for r in rows]
     return {str(k): " / ".join(v) for k, v in round_sites(rr, map_name).items()}
@@ -139,7 +139,7 @@ def main(argv=None):
             print(f"skipped {prefix.name}: {e}")
             continue
         sites = objectives(rows, meta.get("map"))
-        from r6hud.app.service import map_title
+        from r6playbook.app.service import map_title
         with open(str(prefix) + "_phrases.csv", encoding="utf-8") as f:
             said = list(csv.DictReader(f))
         for i, p in enumerate(said):

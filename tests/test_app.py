@@ -1,4 +1,4 @@
-"""The app's service and local server (r6hud.app), headless: a stand-in recorder, no window,
+"""The app's service and local server (r6playbook.app), headless: a stand-in recorder, no window,
 no tray, no capture."""
 import json
 import threading
@@ -11,18 +11,18 @@ from pathlib import Path
 
 import pytest
 
-from r6hud.app import service as svc
-from r6hud.app.server import make_server
+from r6playbook.app import service as svc
+from r6playbook.app.server import make_server
 
 
 def fake_record(root, stop, on_state, log, after, **kw):
-    """Stands in for r6hud.recorder.record: waits, 'records', saves when stopped."""
+    """Stands in for r6playbook.recorder.record: waits, 'records', saves when stopped."""
     on_state("waiting", {})
     log("waiting for Rainbow Six Siege")
     on_state("recording", {"folder": str(root / "session_x"), "started": datetime.now().isoformat(timespec="seconds"), "monitor": "DISPLAY1"})
     stop.wait(5)
     on_state("finishing", {})
-    path = root / "r6hud_test.mp4"
+    path = root / "r6playbook_test.mp4"
     on_state("saved", {"path": str(path)})
     after(path)
     on_state("stopped", {})
@@ -56,7 +56,7 @@ def test_recorder_start_stop_and_saved_file(service):
     assert st["recorder"]["state"] == "recording" and st["recorder"]["elapsed_s"] >= 0
     service.stop_recorder(wait=3)
     assert service.state == "off"
-    assert service.saved and service.saved[-1].endswith("r6hud_test.mp4")
+    assert service.saved and service.saved[-1].endswith("r6playbook_test.mp4")
     assert any("waiting" in line for line in service.status()["log"])
 
 
@@ -68,9 +68,9 @@ def test_saved_recordings_are_scanned_when_auto_scan_is_on(service, tmp_path):
     assert wait_for(lambda: service.state == "recording")
     service.stop_recorder(wait=3)
     assert wait_for(lambda: calls)                       # queued, then run (Siege "closed")
-    assert calls[0][0].endswith("r6hud_test.mp4")
+    assert calls[0][0].endswith("r6playbook_test.mp4")
     assert calls[0][1].startswith(str(tmp_path / "recorded"))
-    assert not (svc.ROOT / "out" / "recorded" / "r6hud_test_scan.log").exists()
+    assert not (svc.ROOT / "out" / "recorded" / "r6playbook_test_scan.log").exists()
 
 
 def test_settings_are_cleaned_and_saved(service, tmp_path):
@@ -85,7 +85,7 @@ def _req(port, path, body=None, token=None, host=None):
     r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=None if body is None else json.dumps(body).encode(),
                                method="GET" if body is None else "POST")
     if token:
-        r.add_header("X-R6HUD-Token", token)
+        r.add_header("X-R6PLAYBOOK-Token", token)
     if host:
         r.add_header("Host", host)
     try:
@@ -127,7 +127,7 @@ def test_changes_need_the_token_and_this_pc_as_host(server, service):
 
 
 def fake_scan(folder, name, video, map_name="house", total=12):
-    """What r6hud scan writes for one match."""
+    """What r6playbook scan writes for one match."""
     folder.mkdir(parents=True, exist_ok=True)
     pre = folder / name
     (folder / (name + "_meta.json")).write_text(json.dumps({"video": str(video), "map": map_name, "rounds": 2, "total": total}))
@@ -141,7 +141,7 @@ def fake_scan(folder, name, video, map_name="house", total=12):
 
 
 def test_scans_show_up_in_matches_once(service, tmp_path):
-    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video = tmp_path / "r6playbook_11-27-2026_20-02-16.mp4"
     video.write_bytes(b"0123456789" * 100)
     fake_scan(service.scans_dir, video.stem, video)
     assert service.sync_history() == 1
@@ -158,7 +158,7 @@ def test_scans_show_up_in_matches_once(service, tmp_path):
 
 
 def test_a_finished_scan_is_added_to_matches(service, tmp_path):
-    video = tmp_path / "r6hud_11-27-2026_21-00-00.mp4"
+    video = tmp_path / "r6playbook_11-27-2026_21-00-00.mp4"
     video.write_bytes(b"x")
     service._scan_cmd = lambda v, out: ["cmd", "/c", "exit", "0"]
     fake_scan(service.scans_dir, video.stem, video)            # as if the scan had written it
@@ -168,7 +168,7 @@ def test_a_finished_scan_is_added_to_matches(service, tmp_path):
 
 def test_match_api_report_and_video_with_ranges(server, service, tmp_path):
     srv, port = server
-    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video = tmp_path / "r6playbook_11-27-2026_20-02-16.mp4"
     video.write_bytes(bytes(range(256)) * 4)
     fake_scan(service.scans_dir, video.stem, video)
     code, body = _req(port, "/api/matches/refresh", {}, token=srv.token)
@@ -205,8 +205,8 @@ def test_match_state_is_shown_while_recording(service):
     service._on_state("match", {"in_match": True, "since": "2026-11-27T21:05:00"})
     r = service.status()["recorder"]
     assert r["state"] == "recording" and r["in_match"] is True and r["match_since"] == "2026-11-27T21:05:00"
-    service._on_state("saved", {"path": "C:/x/r6hud_a.mp4"})
-    assert service.status()["recorder"]["state"] == "recording" and service.saved == ["C:/x/r6hud_a.mp4"]
+    service._on_state("saved", {"path": "C:/x/r6playbook_a.mp4"})
+    assert service.status()["recorder"]["state"] == "recording" and service.saved == ["C:/x/r6playbook_a.mp4"]
     assert service.save_settings({"mode": "bogus"})["mode"] == "match"
     assert service.save_settings({"mode": "session"})["mode"] == "session"
 
@@ -217,21 +217,21 @@ def test_stopped_scans_are_not_failed_and_resume_next_time(service, tmp_path):
     replays = tmp_path / "replays"
     replays.mkdir()
     for name in ("done", "stopped", "failed"):
-        (replays / f"r6hud_{name}.mp4").write_bytes(b"x")
+        (replays / f"r6playbook_{name}.mp4").write_bytes(b"x")
     service.scans_dir.mkdir(parents=True)
-    (service.scans_dir / "r6hud_done_fights.csv").write_text("round\n")
-    (service.scans_dir / "r6hud_failed_scan.failed").write_text("exit code 1\n")
-    assert [Path(v).name for v in service.unscanned()] == ["r6hud_stopped.mp4"]
+    (service.scans_dir / "r6playbook_done_fights.csv").write_text("round\n")
+    (service.scans_dir / "r6playbook_failed_scan.failed").write_text("exit code 1\n")
+    assert [Path(v).name for v in service.unscanned()] == ["r6playbook_stopped.mp4"]
     # a scan that would run for a minute: stopping it kills it and doesn't mark it failed
     service._scan_cmd = lambda video, out: [sys.executable, "-c", "import time; time.sleep(60)"]
-    job = service.scan(str(replays / "r6hud_stopped.mp4"))
+    job = service.scan(str(replays / "r6playbook_stopped.mp4"))
     assert service.stop_scans() == 1
     assert wait_for(lambda: job["proc"].poll() is not None, 10)
     assert wait_for(lambda: any("scan stopped" in line for line in service.status()["log"]), 5)
-    assert not (service.scans_dir / "r6hud_stopped_scan.failed").exists()
+    assert not (service.scans_dir / "r6playbook_stopped_scan.failed").exists()
     service.settings["auto_scan"] = True
     service._game_running = lambda: True                  # Siege open: queued, not started
-    assert service.resume_scans() == 1 and service.waiting_scans == [str(replays / "r6hud_stopped.mp4")]
+    assert service.resume_scans() == 1 and service.waiting_scans == [str(replays / "r6playbook_stopped.mp4")]
     service.stop_scans()
 
 
@@ -244,7 +244,7 @@ def test_processes_the_app_starts_end_with_it(tmp_path):
         pytest.skip("Windows job objects")
     pid_file = tmp_path / "child.pid"
     code = ("import subprocess, sys, os;"
-            "from r6hud.app.confine import confine_children;"
+            "from r6playbook.app.confine import confine_children;"
             "assert confine_children();"
             "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)']);"
             f"open(r'{pid_file}', 'w').write(str(p.pid));"
@@ -335,7 +335,7 @@ def test_scans_api(server, service, tmp_path):
 
 
 def test_progress_files_add_up(tmp_path):
-    from r6hud import progress
+    from r6playbook import progress
     path = str(tmp_path / "x_progress.json")
     p = progress.Progress(path, "starting")
     assert progress.overall(path)["percent"] == 0
@@ -355,7 +355,7 @@ def test_progress_files_add_up(tmp_path):
 
 def test_scan_listens_for_callouts(tmp_path, monkeypatch):
     """The scan's listening step writes <out>_callouts.csv; a failure there keeps the scan going."""
-    from r6hud import audio, cli
+    from r6playbook import audio, cli
     rows = [{"video_s": 0.0}, {"video_s": 1.0}]
     monkeypatch.setattr(cli, "listen_parts", lambda rows, m=None: [(0.0, 2.0, None)])
     seen = {}
@@ -382,10 +382,10 @@ def test_home_shows_the_last_match_and_its_session(server, service, tmp_path):
     assert json.loads(_req(port, "/api/home")[1]) == {"match": None}
     for stamp, m, total in (("11-27-2026_16-00-00", "oregon", 4), ("11-27-2026_20-02-16", "calypsocasino", 30),
                             ("11-27-2026_20-40-00", "house", 12)):
-        video = tmp_path / f"r6hud_{stamp}.mp4"
+        video = tmp_path / f"r6playbook_{stamp}.mp4"
         video.write_bytes(b"x")
         fake_scan(service.scans_dir, video.stem, video, m, total)
-    last = service.scans_dir / "r6hud_11-27-2026_20-40-00"
+    last = service.scans_dir / "r6playbook_11-27-2026_20-40-00"
     Path(str(last) + "_plays.csv").write_text(
         "play,round,side,start_s,clock,room,outcome,score,reasons\n"
         "1,1,defense,100,152,2F Office,won,10,engagement +6: 2 clean kill(s): no damage taken within 2 s; initiative +1: shot first\n"
@@ -411,7 +411,7 @@ def test_home_shows_the_last_match_and_its_session(server, service, tmp_path):
 
 
 def test_every_mic_phrase_is_kept_whole():
-    from r6hud.audio import mic_phrases
+    from r6playbook.audio import mic_phrases
     w = lambda t, word, p=0.9: {"t": t, "end": t + 0.3, "word": word, "p": p}
     words = [w(10.0, " Let's"), w(10.4, " hit"), w(10.8, " B."), w(20.0, " Default"), w(20.4, " and"), w(20.8, " wait")]
     got = mic_phrases(words)
@@ -420,7 +420,7 @@ def test_every_mic_phrase_is_kept_whole():
 
 
 def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, tmp_path, monkeypatch):
-    from r6hud import dissect
+    from r6playbook import dissect
     from tests.test_replays import make_match
     monkeypatch.setattr(dissect, "available", lambda: False)                # synthetic headers: no decoder
     srv, port = server
@@ -430,7 +430,7 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     make_match(src / "Match-2026-11-27_21-34-00-1", [(0, 0), (0, 1), (1, 1), (1, 2)], world=413779563590,
                when="2026-11-27-21-35-32")                                  # not recorded
     service.settings["replay_folder"] = str(src)
-    video = tmp_path / "r6hud_11-27-2026_20-02-16.mp4"
+    video = tmp_path / "r6playbook_11-27-2026_20-02-16.mp4"
     video.write_bytes(b"x")
     fake_scan(service.scans_dir, video.stem, video, "house", 30)
     service.sync_history()
@@ -451,7 +451,7 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     h = json.loads(_req(port, "/api/home")[1])
     assert h["match"]["limited"] and h["match"]["map"] == "Bank"            # the last match wasn't recorded
     assert [x["map"] for x in h["session"]] == ["House", "Bank"] and h["session"][0]["score"] == 30
-    from r6hud import replays
+    from r6playbook import replays
     assert replays.learned_maps(service.replay_store) == {"446546313105": "House"}
 
 
@@ -459,11 +459,11 @@ def test_outplayed_recordings_are_named_by_their_end():
     m = {"prefix": "out/batch/Rainbow 6 Siege_11-21-2026_6-16-45-988",
          "video": "E:/x/Outplayed/Rainbow 6 Siege_11-21-2026_6-16-45-988.mp4"}
     assert svc.ends_named(m) and svc.played_at(m) == datetime(2026, 11, 21, 6, 16, 45)
-    assert not svc.ends_named({"prefix": "out/recorded/r6hud_11-27-2026_22-31-57", "video": "replays/r6hud_11-27-2026_22-31-57.mp4"})
+    assert not svc.ends_named({"prefix": "out/recorded/r6playbook_11-27-2026_22-31-57", "video": "replays/r6playbook_11-27-2026_22-31-57.mp4"})
 
 
 def test_window_settings_choose_the_monitor_and_how_it_opens(service, monkeypatch):
-    from r6hud.app import main
+    from r6playbook.app import main
     s = service.save_settings({"window_start": "sideways", "window_monitor": "2"})
     assert s["window_start"] == "normal" and s["window_monitor"] == 2
     assert service.save_settings({"window_start": "tray", "window_monitor": ""})["window_monitor"] is None
@@ -478,8 +478,8 @@ def test_window_settings_choose_the_monitor_and_how_it_opens(service, monkeypatc
 def test_window_screen_matches_the_recorders_monitor_numbers(monkeypatch):
     import types
     import webview
-    from r6hud.app import main
-    from r6hud.capture import displays
+    from r6playbook.app import main
+    from r6playbook.capture import displays
     O = lambda l, t, p: types.SimpleNamespace(left=l, top=t, primary=p)
     S = lambda x, y: types.SimpleNamespace(x=x, y=y)
     monkeypatch.setattr(displays, "outputs", lambda: [O(1920, 0, False), O(0, 0, True), O(0, 1080, False)])
@@ -493,14 +493,14 @@ def test_window_screen_matches_the_recorders_monitor_numbers(monkeypatch):
 def test_a_finished_scan_renames_the_recording_by_date_time_and_map(service, tmp_path):
     replays = Path(service.settings["replays"])
     replays.mkdir(parents=True)
-    video = replays / "r6hud_11-27-2026_22-31-57.mp4"
+    video = replays / "r6playbook_11-27-2026_22-31-57.mp4"
     video.write_bytes(b"x")
     fake_scan(service.scans_dir, video.stem, video, "outback", 58)
     service.sync_history()
     new = Path(service.rename_scanned(str(video)))
     assert new.name == "2026-11-27_22-31 Outback.mp4" and new.exists() and not video.exists()
     assert (service.scans_dir / "2026-11-27_22-31 Outback_fights.csv").exists()
-    assert not list(service.scans_dir.glob("r6hud_11-27-2026_22-31-57_*"))
+    assert not list(service.scans_dir.glob("r6playbook_11-27-2026_22-31-57_*"))
     assert json.loads((service.scans_dir / "2026-11-27_22-31 Outback_meta.json").read_text())["video"] == str(new)
     service.sync_history()
     [m] = service.matches()
@@ -533,10 +533,10 @@ def test_scans_can_be_deleted_with_or_without_the_recording(server, service):
 
 
 def test_tip_examples_link_to_their_match(tmp_path, monkeypatch):
-    from r6hud import tips
+    from r6playbook import tips
     t = tips.Tip("x", "X", "tip", "e", "a", 5, 0.5, 0.1, 0.9, 1.0, ["Bank 2026-11-27 R1 0:00"], [], "",
                  [(None, 12.5)], [])
-    from r6hud import history
+    from r6playbook import history
     t.bad_refs = [(history._key("/p/match"), 12.5)]          # fights carry the stored prefix
     monkeypatch.setattr(tips, "find_tips", lambda rows: [t])
     db = tmp_path / "h.db"
@@ -551,7 +551,7 @@ def test_tip_examples_link_to_their_match(tmp_path, monkeypatch):
 def test_match_page_round_intel_places_events_and_checks_recorded_rounds(tmp_path):
     import csv as _csv
     from tests.test_dissect import fb, raw_round
-    from r6hud import dissect
+    from r6playbook import dissect
     pre = str(tmp_path / "m")
     with open(pre + "_frames.csv", "w", newline="") as f:
         w = _csv.DictWriter(f, ["video_s", "round", "phase", "clock_s"])
@@ -650,8 +650,8 @@ def test_scans_skip_listening_when_callouts_are_off(service, monkeypatch):
 
 def test_round_outcomes_and_plans_reach_the_round_history(tmp_path):
     import csv as _csv
-    from r6hud import history
-    from r6hud.cli import round_outcomes, write_csv
+    from r6playbook import history
+    from r6playbook.cli import round_outcomes, write_csv
     totals = [{"round": 1, "side": "defense", "total": 3}, {"round": 2, "side": "defense", "total": -1}]
     intel = {"rounds": [{"round": 1, "won": True, "win_condition": "eliminated the other team", "plant": None,
                          "first_blood": {"by_team": "us"}, "me": {"kills": 2, "died": False}}]}

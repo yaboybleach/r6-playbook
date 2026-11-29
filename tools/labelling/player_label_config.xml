@@ -1,7 +1,7 @@
 <!-- Label Studio labelling interface for player detection (docs/player_labelling.md).
      A box per player in view. SAM-assisted: with Auto-Annotation on, pick a label under "click"
      and click the player: the box comes back (tools/labelling/sam_backend.py, tool "pclick").
-     Recordings only: player detection never runs live (r6hud/guard.py). -->
+     Recordings only: player detection never runs live (r6playbook/guard.py). -->
 <View>
   <Header value="Box every player in view: enemy, teammate, or a downed/dead body. No players? Just submit."/>
   <Image name="image" value="$image" zoom="true" zoomControl="true"/>

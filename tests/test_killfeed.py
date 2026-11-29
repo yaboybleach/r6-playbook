@@ -1,4 +1,4 @@
-from r6hud.killfeed import decode_boxes, encode_boxes, kills
+from r6playbook.killfeed import decode_boxes, encode_boxes, kills
 
 
 def box(side, y, w, conf=0.9, x1=0.96):
@@ -53,7 +53,7 @@ def test_boxes_round_trip_through_the_csv_column():
 
 
 def test_banner_misread_without_a_witness_is_ignored():
-    from r6hud.events import apply_versus
+    from r6playbook.events import apply_versus
     rows = [{"video_s": t, "round": 1, "team_alive": 2, "enemies_alive": 5, "team_roster": "KDDDK",
              "versus": "2v3" if t in (1.0, 1.5) else ""} for t in (0.5, 1.0, 1.5, 2.0)]
     apply_versus(rows, kf=[{"video_s": 0.6, "side": "A"}] * 3)          # no enemy deaths in the feed

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from r6hud import team
+from r6playbook import team
 
 ME, DAWSON, SHADOW, RANDOM = "p-me", "p-dawson", "p-shadow", "p-random"
 
@@ -65,7 +65,7 @@ def test_view_weak_points_and_players(tmp_path):
     dfold = tmp_path / "Dawson"
     dfold.mkdir()
     (dfold / "snapshot.json").write_text(json.dumps({
-        "app": "r6hud", "player": "MalFoidYearner", "made": "2026-11-28T23:00:00",
+        "app": "r6playbook", "player": "MalFoidYearner", "made": "2026-11-28T23:00:00",
         "profile": {"names": {"attack": "Hard breach", "defense": "Anti-gadget"}, "effective": {"team": "player"}},
         "replays": [rep("Match-x", "2026-11-28T20:00:05", "Bank", rounds_bank, owner=DAWSON, match_id="m1")],
         "tips": {"tips": [{"title": "Pushing without utility"}]}, "fights": []}), encoding="utf-8")

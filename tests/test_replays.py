@@ -1,4 +1,4 @@
-"""Siege's match replays (r6hud.replays) and how the app uses them: synthetic .rec headers only."""
+"""Siege's match replays (r6playbook.replays) and how the app uses them: synthetic .rec headers only."""
 import json
 import os
 import struct
@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from r6hud import dissect, replays
+from r6playbook import dissect, replays
 
 
 @pytest.fixture(autouse=True)
 def _no_decoder(monkeypatch):
-    """Synthetic headers only: the real decoder (r6hud/bin) isn't run on them."""
+    """Synthetic headers only: the real decoder (r6playbook/bin) isn't run on them."""
     monkeypatch.setattr(dissect, "available", lambda: False)
 
 
@@ -99,7 +99,7 @@ def test_decided_follows_ranked_and_unranked_rules():
 
 
 def test_replay_watch_ends_a_match_on_its_deciding_round(tmp_path):
-    from r6hud.capture.matchwatch import ReplayWatch
+    from r6playbook.capture.matchwatch import ReplayWatch
     root = tmp_path / "MatchReplay"
     old = root / "Match-2026-11-27_22-30-06-1"
     make_match(old, [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0)])     # last night: decided
@@ -120,7 +120,7 @@ def test_replay_watch_ends_a_match_on_its_deciding_round(tmp_path):
 
 
 def test_tracker_finish_ends_now_and_ignores_the_last_screens():
-    from r6hud.capture.matchwatch import MatchTracker
+    from r6playbook.capture.matchwatch import MatchTracker
     m = MatchTracker(end_gap=240)
     for t in (0, 1, 2):
         m.update(t, True)

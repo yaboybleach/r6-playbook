@@ -25,7 +25,7 @@ def iou(a, b) -> float:
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default=str(ROOT / "r6hud" / "models" / "players.pt"))
+    ap.add_argument("--model", default=str(ROOT / "r6playbook" / "models" / "players.pt"))
     ap.add_argument("--data", default=str(ROOT / "datasets" / "players_yolo"))
     ap.add_argument("--split", default="val")
     ap.add_argument("--conf", type=float, default=0.25)

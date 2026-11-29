@@ -6,9 +6,9 @@ from datetime import datetime
 
 import pytest
 
-from r6hud import snapshot
-from r6hud.app import phone
-from r6hud.app.service import Service, clean_settings, DEFAULTS
+from r6playbook import snapshot
+from r6playbook.app import phone
+from r6playbook.app.service import Service, clean_settings, DEFAULTS
 
 
 def rep(key="Match-2026-11-28_20-00-00-1", started="2026-11-28T20:00:00"):
@@ -128,12 +128,12 @@ def test_no_tailscale(tmp_path):
 
 
 def test_snapshot(service, tmp_path):
-    drive = tmp_path / "My Drive" / "r6hud"
-    drive.parent.mkdir()                                                # Drive's folder is there; r6hud's isn't yet
+    drive = tmp_path / "My Drive" / "r6playbook"
+    drive.parent.mkdir()                                                # Drive's folder is there; r6playbook's isn't yet
     assert service.snapshot()["made"] is None                          # no folder: nothing
     service.settings["snapshot_folder"] = str(drive)
     info = service.snapshot()
-    assert info["error"] is None and info["path"].replace("\\", "/").endswith("r6hud/player-p1/snapshot.json")
+    assert info["error"] is None and info["path"].replace("\\", "/").endswith("r6playbook/player-p1/snapshot.json")
     data = json.loads((drive / "player-p1" / "snapshot.json").read_text(encoding="utf-8"))
     assert data["player"] == "Billy" and data["profile_id"] == "p1" and data["version"] == snapshot.VERSION
     assert data["replays"][0]["id"] == "abc-123" and data["replays"][0]["team"][1]["name"] == "Mate"
@@ -142,18 +142,18 @@ def test_snapshot(service, tmp_path):
     assert '"video"' not in text and '"prefix"' not in text and '"_match"' not in text
     made = info["made"]
     assert service.snapshot()["made"] == made                          # nothing new: not written again
-    from r6hud import playbook as pb
+    from r6playbook import playbook as pb
     pb.call("s-fast-hit", "Bank", "attack", path=service.play_calls, store=service.play_store)
     assert service.snapshot()["path"] and service._snap_fp == snapshot.fingerprint(service)
     assert not list((drive / "player-p1").glob("*.part"))
-    from r6hud import profile
+    from r6playbook import profile
     profile.save({"name": "Yak"}, service.profile_path)                 # streamer mode: your chosen name
     service.snapshot()
     assert json.loads((drive / "player-p1" / "snapshot.json").read_text(encoding="utf-8"))["player"] == "Yak"
 
 
 def test_snapshot_bad_folder(service, tmp_path):
-    service.settings["snapshot_folder"] = str(tmp_path / "nowhere" / "deeper" / "r6hud")
+    service.settings["snapshot_folder"] = str(tmp_path / "nowhere" / "deeper" / "r6playbook")
     assert "isn't there" in service.snapshot()["error"]
 
 
@@ -240,7 +240,7 @@ def _post(url, body, cookie=None, header=True):
 
 
 def test_phone_calls_plays_only_when_allowed(service):
-    from r6hud import playbook as pb
+    from r6playbook import playbook as pb
     service.phone.apply(True, 0)
     try:
         base = service.phone.address
@@ -276,3 +276,15 @@ def test_phone_team_hides_folders(service, monkeypatch):
     t = phone.phone_team(service)
     assert "folder" not in t and "candidates" not in t and "H:/" not in json.dumps(t)
     assert t["snapshots"] == [{"player": "Dawson", "made": "2026-11-29T10:00:00"}]
+
+
+def test_phone_paired_before_the_rename_still_works(service):
+    service.phone.apply(True, 0)
+    try:
+        base = service.phone.address
+        _, headers, _ = _get(service.phone.pair_link()["url"])
+        key = headers["Set-Cookie"].split(";")[0].split("=", 1)[1]
+        assert headers["Set-Cookie"].startswith("r6playbook_phone=")
+        assert _get(base + "api/home", "r6hud_phone=" + key)[0] == 200
+    finally:
+        service.phone.stop()

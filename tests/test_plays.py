@@ -1,8 +1,8 @@
 """Plays: a fight with its lead-up and follow-up, scored in stages by registered rules."""
-from r6hud import plays
-from r6hud.events import build
-from r6hud.fights import find_fights
-from r6hud.plays import RULES, Play, build_plays, rule, score_play, stage_of
+from r6playbook import plays
+from r6playbook.events import build
+from r6playbook.fights import find_fights
+from r6playbook.plays import RULES, Play, build_plays, rule, score_play, stage_of
 from tests.test_fights import attack_round, row
 
 
@@ -86,7 +86,7 @@ def test_pushing_while_hurt_costs_more_the_lower_the_health():
 
 
 def test_round_sites_from_the_objective_bar():
-    from r6hud.callouts import round_sites
+    from r6playbook.callouts import round_sites
     rows = [{"video_s": 0.0, "round": 1}, {"video_s": 10.0, "round": 1, "objective": "2F Trophy Roon|2F Statuary Room"},
             {"video_s": 11.0, "round": 1, "objective": "2F Trophy Room|2F Statuary Roorn"},
             {"video_s": 12.0, "round": 1, "objective": "B Art Storage|VW BOld Office"},   # vote changed

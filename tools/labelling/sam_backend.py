@@ -12,7 +12,7 @@ player project (player_label_config.xml, click tool "pclick") the answer is a bo
 Everything stays on this PC: it listens on localhost only and reads frames from the project
 folder (the same paths Label Studio serves with local files). The weights (sam2.1_b.pt,
 about 160 MB) download on the first run. Uses only the standard library plus ultralytics, so
-it runs in r6hud's own .venv. Recordings only, never the live screen (r6hud.guard).
+it runs in r6playbook's own .venv. Recordings only, never the live screen (r6playbook.guard).
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def model():
     global _model
     if _model is None:
         from ultralytics import SAM
-        _model = SAM(str(ROOT / "r6hud" / "models" / MODEL_NAME) if (ROOT / "r6hud" / "models" / MODEL_NAME).exists()
+        _model = SAM(str(ROOT / "r6playbook" / "models" / MODEL_NAME) if (ROOT / "r6playbook" / "models" / MODEL_NAME).exists()
                      else MODEL_NAME)
     return _model
 
@@ -180,7 +180,7 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=9090)
     a = ap.parse_args(argv)
     sys.path.insert(0, str(ROOT))
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("below_normal")
     print("loading SAM ...", flush=True)
     m = model()

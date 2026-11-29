@@ -15,7 +15,7 @@ One whole recording is kept aside for testing (--val, a substring of its name): 
 measured on a match it never saw. Writes images/<split>/*.jpg and manifest.csv (recording,
 time, why the frame was picked, map, side, fight).
 
-Game-world frames: recordings only (r6hud.guard).
+Game-world frames: recordings only (r6playbook.guard).
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -87,8 +87,8 @@ def main(argv=None):
     ap.add_argument("--out", default="datasets/players")
     ap.add_argument("--val", default="3-12-29", help="part of the recording name kept for testing")
     a = ap.parse_args(argv)
-    from r6hud.guard import require_recording
-    from r6hud.priority import lower
+    from r6playbook.guard import require_recording
+    from r6playbook.priority import lower
     lower("idle")
     out = Path(a.out)
     manifest = []

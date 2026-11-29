@@ -14,7 +14,7 @@ camera, or with the death card, are left out.
 
 Writes images/<split>/*.jpg and manifest.csv in the same form as sample_player_frames.py, so
 tools/labelling/make_player_tasks.py makes the Label Studio tasks from it. Recordings only
-(r6hud.guard): the game world is never read live.
+(r6playbook.guard): the game world is never read live.
 """
 from __future__ import annotations
 
@@ -79,9 +79,9 @@ def main(argv=None):
     ap.add_argument("--val", default="3-12-29", help="part of the recording name kept for testing")
     a = ap.parse_args(argv)
     import av
-    from r6hud.guard import require_recording
-    from r6hud.hud_model import HudModel
-    from r6hud.priority import lower
+    from r6playbook.guard import require_recording
+    from r6playbook.hud_model import HudModel
+    from r6playbook.priority import lower
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from sample_player_frames import recordings
     lower("below_normal")

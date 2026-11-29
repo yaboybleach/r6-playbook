@@ -1,7 +1,7 @@
-"""Strategy calls (r6hud.strategy), on the player's own labelled phrases (datasets/phrases)."""
+"""Strategy calls (r6playbook.strategy), on the player's own labelled phrases (datasets/phrases)."""
 import pytest
 
-from r6hud.strategy import parse_strategy
+from r6playbook.strategy import parse_strategy
 
 PLANS = [
     ("Do a garage hold.", "setup / hold", "team"),
@@ -44,7 +44,7 @@ def test_talk_and_enemy_info_are_not_plans(text):
 
 
 def test_round_plans_are_placed_in_their_round_and_deduped():
-    from r6hud.strategy import round_plans
+    from r6playbook.strategy import round_plans
     rows = [{"video_s": v, "round": r, "phase": ph, "clock_s": c} for v, r, ph, c in
             [(100, 1, "prep", 30), (110, 1, "prep", 20), (150, 1, "action", 160), (400, 2, "action", 120),
              (410, 2, "action", 110)]]
@@ -58,7 +58,7 @@ def test_round_plans_are_placed_in_their_round_and_deduped():
     assert got[0]["clock_s"] == 30 and got[1]["who"] == "team"
 
 
-# ---- the match's map, and the research terms (r6hud/data/strategy_terms.json)
+# ---- the match's map, and the research terms (r6playbook/data/strategy_terms.json)
 MAP_PLANS = [
     ("Maybe we should drone Barside and Kitchen.", "Villa", "site / hit", "Kitchen / Dining"),
     ("Let's hit CEO.", "Bank", "site / hit", "CEO Office / Executive Lounge"),

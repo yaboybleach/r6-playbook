@@ -4,9 +4,9 @@ from pathlib import Path
 import cv2
 import pytest
 
-from r6hud.detectors import read_clock, read_counter
-from r6hud.digits import load_templates
-from r6hud.layout import load_layout
+from r6playbook.detectors import read_clock, read_counter
+from r6playbook.digits import load_templates
+from r6playbook.layout import load_layout
 
 SAMPLES = Path(__file__).parent.parent / "samples"
 

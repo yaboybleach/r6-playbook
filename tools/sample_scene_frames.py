@@ -9,7 +9,7 @@ second), skips near-duplicates (a quick 32x18 thumbnail comparison), and blurs t
 overlay. One whole map goes to 'val' (--val-map) to test on a map the model never saw.
 Writes images/<split>/*.jpg and manifest.csv (recording, time, fight, map, side, room).
 
-Game-world frames: recordings only (r6hud.guard).
+Game-world frames: recordings only (r6playbook.guard).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from r6hud.frames import FrameReader  # noqa: E402  (frames by their real time)
+from r6playbook.frames import FrameReader  # noqa: E402  (frames by their real time)
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -68,9 +68,9 @@ def main(argv=None):
     ap.add_argument("--val-map", default="chalet")
     ap.add_argument("--layout", default="3x2_stretched")
     a = ap.parse_args(argv)
-    from r6hud.guard import require_recording
-    from r6hud.layout import load_layout
-    from r6hud.priority import lower
+    from r6playbook.guard import require_recording
+    from r6playbook.layout import load_layout
+    from r6playbook.priority import lower
     lower("idle")
     layout = load_layout(a.layout)
     out = Path(a.out)

@@ -1,4 +1,4 @@
-from r6hud.events import build, detect_side, stable
+from r6playbook.events import build, detect_side, stable
 
 
 def row(t, enemies="UUUUU", drone=0, **kw):
@@ -47,7 +47,7 @@ def test_side_from_counter_rows():
 
 
 def test_clean_killer_name():
-    from r6hud.detectors import clean_name
+    from r6playbook.detectors import clean_name
     assert clean_name("Â¢ tompearlmemommy /") == "tompearlmemommy"
     assert clean_name("rOyal_Knife") == "rOyal_Knife"
     assert clean_name(" / ") == ""
@@ -78,7 +78,7 @@ def test_side_from_prep_phase():
 
 
 def test_lion_scan_is_one_event_per_scan():
-    from r6hud.events import build
+    from r6playbook.events import build
     # icon seen for ~4 s with a dip (pulse ring), then a second scan 10 s later
     seen = [0, 1, 1, 0, 1, 1, 1, 0] + [0] * 20 + [1, 1, 1]
     rows = [{"video_s": t * 0.5, "clock_s": 150 - int(t * 0.5), "enemies": "UUUUU", "drone_view": 0,
@@ -89,7 +89,7 @@ def test_lion_scan_is_one_event_per_scan():
 
 
 def test_a_recording_with_two_matches_is_split_on_the_map_name():
-    from r6hud.cli import split_matches
+    from r6playbook.cli import split_matches
     rows = [{"video_s": t, "map_name": "BANK" if t == 1 else ("CLUB HOUSE" if t == 50 else "")} for t in range(100)]
     parts = split_matches(rows)
     assert [len(p) for p in parts] == [50, 50]
@@ -97,7 +97,7 @@ def test_a_recording_with_two_matches_is_split_on_the_map_name():
 
 
 def test_clock_estimated_where_the_death_card_covers_it():
-    from r6hud.events import estimate_clock
+    from r6playbook.events import estimate_clock
     rows = [{"video_s": t, "round": 4, "phase": "action", "clock_s": c} for t, c in
             ((912.0, 176), (912.5, 175), (912.75, None), (914.5, None), (916.0, 172))]
     rows.insert(0, {"video_s": 905.0, "round": 4, "phase": "prep", "clock_s": None})
@@ -109,7 +109,7 @@ def test_clock_estimated_where_the_death_card_covers_it():
 def test_ammo_off_the_hud_is_not_shots():
     """The between-rounds scoreboard has a number where the ammo box is; with no health on
     screen it isn't the player's HUD, so a change there isn't shooting."""
-    from r6hud.events import build
+    from r6playbook.events import build
     rows = []
     for i in range(12):
         hud = i < 6
@@ -122,7 +122,7 @@ def test_ammo_off_the_hud_is_not_shots():
 
 
 def test_reloading_early_shows_the_chambered_round():
-    from r6hud.events import chambered_reloads
+    from r6playbook.events import chambered_reloads
     seq = [(0.0, 21), (0.25, 19), (0.5, 18), (0.75, 1), (1.0, 1), (1.5, None), (1.75, 21)]
     rr = [{"video_s": t, "ammo_1": v} for t, v in seq]
     assert chambered_reloads(rr, "ammo_1") == 2
@@ -136,7 +136,7 @@ def test_reloading_early_shows_the_chambered_round():
 
 
 def test_the_plant_is_an_event_and_times_later_fights():
-    from r6hud.fights import _after_plant
+    from r6playbook.fights import _after_plant
     rows = [{"video_s": t * 0.5, "clock_s": 60 - int(t * 0.5), "enemies": "KKKKK", "drone_view": 0, "callout": "",
              "health": 100, "row_upper": 2, "row_lower": 1, "death": "", "popups": "", "planted": 0} for t in range(20)]
     rows += [{"video_s": 10 + t * 0.5, "clock_s": None, "enemies": "KKKKK", "drone_view": 0, "callout": "",
@@ -149,7 +149,7 @@ def test_the_plant_is_an_event_and_times_later_fights():
 
 
 def test_kill_feed_deaths():
-    from r6hud.events import killfeed_events
+    from r6playbook.events import killfeed_events
     feed = ["", "", "E", "E", "E", "EA", "EA", "A", "A", "AE", "AE", "", None, ""]
     rows = [{"video_s": i * 0.5, "round": 1, "phase": "action", "clock_s": 100, "killfeed": k}
             for i, k in enumerate(feed)]
@@ -182,7 +182,7 @@ def test_team_roster_counts_your_team():
 
 
 def test_quick_damage_with_single_readings_counts():
-    from r6hud.events import confirm_health_drops
+    from r6playbook.events import confirm_health_drops
     rr = [{"video_s": t, "health": h, "health_stable": 100} for t, h in
           [(0.0, 100), (0.25, 100), (0.5, 63), (0.75, None), (1.0, 37), (1.25, 37)]]
     confirm_health_drops(rr)
@@ -194,7 +194,7 @@ def test_quick_damage_with_single_readings_counts():
 
 
 def test_the_versus_banner_caps_the_counts():
-    from r6hud.events import apply_versus
+    from r6playbook.events import apply_versus
     rows = [{"video_s": i, "round": 1, "enemies_alive": 5, "team_alive": 5, "team_roster": "KKKKK", "versus": v}
             for i, v in enumerate(["", "4v3", "4v3", "", "", "4v3x", ""])]
     apply_versus(rows)
@@ -212,7 +212,7 @@ def test_enemy_who_left_is_out_but_not_a_kill():
 
 def test_left_slot_template_matches_plug_only():
     import numpy as np
-    from r6hud.detectors import LEFT_SIZE, _left_template, classify_slot, left_score
+    from r6playbook.detectors import LEFT_SIZE, _left_template, classify_slot, left_score
     tpl = _left_template()
     assert tpl is not None
     # a slot drawn from the template itself (upper 75% of the slot) reads as left

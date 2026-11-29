@@ -1,0 +1,38 @@
+{
+  "_about": [
+    "Per-operator gadget rules (r6playbook.score.score_operator_rules). A DRAFT for the team to check, like roles.json.",
+    "Rules go by the operator's unique gadget category (operators.json); 'operators' changes or switches off a rule",
+    "for one operator (null = no rule). A rule only applies in a round where the HUD showed the gadget's counter:",
+    "gadgets without charges (Sledge's hammer, Maverick's torch) can't be judged, and are listed in 'uncounted'.",
+    "use_by: the gadget should be used by the clock time given (seconds left). used = points for using it by then;",
+    "  unused = points for still not having used it while alive at that time (no judgement if you died earlier).",
+    "setup: defenders' gadgets that belong down before the attack starts (prep or the first 15 s).",
+    "  placed = points for at least one in setup time; none = no use in setup time; leftover = still holding",
+    "  charges when the round ended alive (dying with them is scored by the unused-gadget rule already)."
+  ],
+  "by_category": {
+    "attack:breach": {"kind": "use_by", "clock": 90, "used": 1, "unused": -2,
+                      "why": "the hard breach opens the site; holding it past 1:30 leaves the attack without its plan"},
+    "attack:info": {"kind": "use_by", "clock": 90, "used": 1, "unused": -1,
+                    "why": "info gadgets pay off early, while the team still has time to use what they show"},
+    "defense:counter": {"kind": "setup", "placed": 1, "none": -2, "leftover": 0,
+                        "why": "anti-gadget only works if it's down before the breach and drones come"},
+    "defense:denial": {"kind": "setup", "placed": 1, "none": -1, "leftover": -1,
+                       "why": "traps and denial belong on entries and plant spots before attackers arrive"},
+    "defense:info": {"kind": "setup", "placed": 1, "none": -1, "leftover": 0,
+                     "why": "cameras placed in prep are the team's eyes for the whole round"}
+  },
+  "operators": {
+    "smoke": {"kind": "setup", "placed": 0, "none": 0, "leftover": -1,
+              "why": "Smoke's canisters are for the plant or a push, not prep: just don't finish the round holding them"},
+    "ela": {"kind": "setup", "placed": 1, "none": 0, "leftover": -1,
+            "why": "Grzmot mines can go down any time; one on an entry in prep helps, and none should be left at the end"},
+    "mozzie": {"kind": "setup", "placed": 1, "none": -1, "leftover": -1,
+               "why": "pests need drones to catch: down early, and all used by the end"},
+    "deimos": null,
+    "jackal": {"kind": "use_by", "clock": 120, "used": 1, "unused": -1,
+               "why": "a roamer's tracks go cold fast: scan them early"}
+  },
+  "uncounted": ["buck", "maverick", "sledge", "iq", "striker", "sentry", "pulse", "solis", "tachanka",
+                "caveira", "vigil", "oryx", "clash", "warden", "glaz"]
+}

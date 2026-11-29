@@ -34,7 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hud_labels import KF_X, KF_Y, defuser_box, killfeed_entries  # noqa: E402
-from r6hud.layout import crop, load_layout  # noqa: E402
+from r6playbook.layout import crop, load_layout  # noqa: E402
 
 CLASSES = ["popup_kill", "popup_headshot", "popup_assist", "popup_enemy_identified", "popup_reinforced",
            "popup_camera_destroyed", "popup_drone_destroyed", "popup_gadget_destroyed", "popup_other",
@@ -240,7 +240,7 @@ def main(argv=None):
     ap.add_argument("--layout", default="3x2_stretched")
     a = ap.parse_args(argv)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from r6hud.priority import lower
+    from r6playbook.priority import lower
     lower("idle")                   # only spare CPU/GPU time: the game comes first
     layout = load_layout(a.layout)
     out = Path(a.out)
