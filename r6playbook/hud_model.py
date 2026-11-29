@@ -4,7 +4,7 @@ the planted defuser and the kill feed. Nothing in the game world (see r6playbook
 detection is recordings-only and lives in r6playbook.players).
 
     from r6playbook.hud_model import HudModel
-    m = HudModel()                    # r6playbook/models/hud.pt; GPU when there is one
+    m = HudModel()                    # r6playbook/models/hud.onnx (r6playbook.onnx_yolo); GPU when there is one
     m.read(frame)                     # {'popups': [...], 'killfeed': [...], 'planted': bool, ...}
 
 Each reading has the same shape as the reader's (r6playbook.reader), so it can replace one field
@@ -14,7 +14,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-MODEL = Path(__file__).parent / "models" / "hud.pt"
+MODEL = Path(__file__).parent / "models" / "hud.onnx"      # exported from hud.pt (r6playbook.onnx_yolo)
+MODEL_PT = MODEL.with_suffix(".pt")                          # the trained one: needs Ultralytics + PyTorch
 MIN_CONF = 0.35
 SLOT_CONF = 0.2          # roster slots sit at fixed places: a weaker box there is still the slot
 POPUP_LABEL = {"popup_kill": "Kill", "popup_headshot": "Head Shot", "popup_assist": "Assist",
@@ -25,25 +26,35 @@ SLOT = {"enemy_unknown": "U", "enemy_known": "K", "enemy_dead": "D"}
 
 
 class HudModel:
-    def __init__(self, path: Path | str = MODEL, device: str | None = None, imgsz: int = 1280):
-        from ultralytics import YOLO
-        if not Path(path).exists():
+    def __init__(self, path: Path | str | None = None, device: str | None = None, imgsz: int = 1280):
+        path = Path(path) if path else (MODEL if MODEL.exists() else MODEL_PT)
+        if not path.exists():
             raise FileNotFoundError(f"no HUD model at {path}: train one with tools/train_hud.py")
-        self.model = YOLO(str(path))
-        self.names = self.model.names
-        if device is None:
-            try:
-                import torch
-                device = "cuda:0" if torch.cuda.is_available() else "cpu"
-            except ImportError:
-                device = "cpu"
-        self.device, self.imgsz = device, imgsz
+        self.imgsz = imgsz
+        if path.suffix == ".onnx":
+            from .onnx_yolo import OnnxYolo
+            self.onnx = OnnxYolo(path, imgsz)
+            self.names, self.device = self.onnx.names, self.onnx.provider
+        else:                          # the .pt, with Ultralytics (training machines)
+            from ultralytics import YOLO
+            self.onnx, self.model = None, YOLO(str(path))
+            self.names = self.model.names
+            if device is None:
+                try:
+                    import torch
+                    device = "cuda:0" if torch.cuda.is_available() else "cpu"
+                except ImportError:
+                    device = "cpu"
+            self.device = device
         # the first run on the GPU takes seconds (CUDA start-up): do it now, not on a real frame
         import numpy as np
         self.detect(np.zeros((720, 1280, 3), np.uint8))
 
     def detect(self, frame) -> list[tuple[str, float, tuple[int, int, int, int]]]:
         """[(class, confidence, (x0, y0, x1, y1))] in frame pixels."""
+        if self.onnx is not None:
+            return [(self.names[k], c, tuple(int(v) for v in b)) for k, c, b in self.onnx(frame, SLOT_CONF)
+                    if c >= (SLOT_CONF if self.names[k] in SLOT else MIN_CONF)]
         res = self.model.predict(frame, imgsz=self.imgsz, conf=SLOT_CONF, device=self.device, verbose=False,
                                  half=self.device.startswith("cuda"))[0]
         out = []

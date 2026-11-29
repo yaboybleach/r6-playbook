@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .guard import require_recording
 
-MODEL = Path(__file__).resolve().parent / "models" / "players.pt"
+MODEL = Path(__file__).resolve().parent / "models" / "players.onnx"   # exported from players.pt
 CONF = 0.35
 
 
@@ -22,11 +22,24 @@ def detect_in_recording(video, times=(), model_path=MODEL, conf: float = CONF, i
     a recording file and refuses in a live process."""
     path = require_recording(video)
     model_path = Path(model_path)
+    if not model_path.exists() and model_path.with_suffix(".pt").exists():
+        model_path = model_path.with_suffix(".pt")
     if not model_path.exists():
         raise FileNotFoundError(f"no player detector yet ({model_path.name}): see docs/player_labelling.md")
-    import cv2
-    from ultralytics import YOLO
-    model = YOLO(str(model_path))
+    if model_path.suffix == ".onnx":
+        from .onnx_yolo import OnnxYolo
+        onnx = OnnxYolo(model_path, imgsz)
+
+        def detect(frame):
+            return [(onnx.names[k], c, b) for k, c, b in onnx(frame, conf)]
+    else:
+        from ultralytics import YOLO
+        model = YOLO(str(model_path))
+
+        def detect(frame):
+            res = model(frame, imgsz=imgsz, conf=conf, verbose=False)[0]
+            return [(model.names[int(k)], c, tuple(b)) for b, c, k in
+                    zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(), res.boxes.cls.tolist())]
     from .frames import FrameReader
     fr = FrameReader(str(path))
     out = []
@@ -36,11 +49,8 @@ def detect_in_recording(video, times=(), model_path=MODEL, conf: float = CONF, i
             if frame is None:
                 continue
             h, w = frame.shape[:2]
-            res = model(frame, imgsz=imgsz, conf=conf, verbose=False)[0]
             out.append({"t": float(t), "players": [
-                (model.names[int(k)], round(c, 3), x0 / w, y0 / h, x1 / w, y1 / h)
-                for (x0, y0, x1, y1), c, k in zip(res.boxes.xyxy.tolist(), res.boxes.conf.tolist(),
-                                                  res.boxes.cls.tolist())]})
+                (name, round(c, 3), x0 / w, y0 / h, x1 / w, y1 / h) for name, c, (x0, y0, x1, y1) in detect(frame)]})
     finally:
         fr.close()
     return out

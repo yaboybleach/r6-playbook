@@ -4,20 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "r6playbook"
-version = "0.1.0"
+dynamic = ["version"]            # r6playbook.__version__
 description = "R6 Playbook: Rainbow Six Siege match reader and team playbook"
 requires-python = ">=3.11"
-dependencies = ["opencv-python", "numpy", "pytesseract"]
+# what the app needs to run (the installer bundles these); the HUD and player models run on
+# onnxruntime-directml (any Windows GPU, else the CPU), not PyTorch
+dependencies = ["opencv-python", "numpy", "pytesseract", "tesserocr", "av", "onnxruntime-directml",
+                "pywebview", "pystray", "pillow", "psutil", "segno", "anthropic",
+                "faster-whisper", "nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
-# r6playbook listen: speech from the recording's audio. gpu adds the CUDA libraries faster-whisper needs.
-audio = ["av", "faster-whisper"]
-gpu = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
-# faster scans: tesseract inside the scan instead of a program started per read (~17x per read)
-fast-ocr = ["tesserocr"]
-# phone access (r6playbook.app.phone): the pairing QR code, and finding the Tailscale address
-phone = ["segno", "psutil"]
+dev = ["pytest", "pyinstaller"]
+# training the models (tools/train_hud.py, train_players.py) and exporting them to ONNX
+train = ["ultralytics", "onnx", "onnxslim"]
 
 [project.scripts]
 r6playbook = "r6playbook.cli:main"
@@ -25,8 +24,12 @@ r6playbook = "r6playbook.cli:main"
 [tool.setuptools.packages.find]
 include = ["r6playbook*"]
 
+[tool.setuptools.dynamic]
+version = {attr = "r6playbook.__version__"}
+
 [tool.setuptools.package-data]
-r6playbook = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json"]
+r6playbook = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json",
+              "models/*.onnx", "bin/*.exe", "app/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

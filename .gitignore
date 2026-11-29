@@ -15,6 +15,11 @@ overlay.png
 datasets/
 runs/
 *.pt
+*.onnx
 exports/
 replays/
 r6playbook/bin/
+
+# packaging output (tools/build.py)
+build/
+dist/

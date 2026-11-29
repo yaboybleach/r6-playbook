@@ -206,15 +206,18 @@ def killfeed_code(entries: list[str]) -> str:
 
 
 def load_hud_model(log=print):
-    """The HUD model when it can run here (model file, Ultralytics, a GPU), else None. HUD
-    elements only, so it's allowed live (see r6playbook.guard for what isn't)."""
+    """The HUD model when it can run here at speed (the ONNX model on a GPU: DirectML or CUDA),
+    else None and the OCR readers do the work. HUD elements only, so it's allowed live (see
+    r6playbook.guard for what isn't). R6PLAYBOOK_HUD_CPU=1 uses it on the CPU too (~3x slower)."""
+    import os
     try:
-        import torch
-        from .hud_model import MODEL, HudModel
-        if not MODEL.exists() or not torch.cuda.is_available():
+        from .hud_model import HudModel
+        m = HudModel()
+        if m.device in ("CPUExecutionProvider", "cpu") and os.environ.get("R6PLAYBOOK_HUD_CPU") != "1":
+            log("HUD model not used: no GPU for it (the OCR readers do the work)")
             return None
-        return HudModel()
-    except Exception as e:          # no Ultralytics/PyTorch: the OCR readers still work
+        return m
+    except Exception as e:          # no model or no onnxruntime: the OCR readers still work
         log(f"HUD model not used ({type(e).__name__}: {e})")
         return None
 
