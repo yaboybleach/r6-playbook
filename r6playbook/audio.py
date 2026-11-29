@@ -101,7 +101,10 @@ ANNOUNCER = [
 def _cuda_dlls() -> None:
     """Make the pip-installed CUDA libraries (nvidia-*-cu12) loadable on Windows."""
     import site
+    import sys
     roots = site.getsitepackages() + [site.getusersitepackages()]
+    if getattr(sys, "frozen", False):         # the installed app: the libraries sit next to its code
+        roots.append(str(Path(__file__).resolve().parents[1]))
     for root in roots:
         for d in glob.glob(os.path.join(root, "nvidia", "*", "bin")):
             if hasattr(os, "add_dll_directory"):
@@ -113,6 +116,9 @@ def load_model(name: str = MODEL, device: str = "auto"):
     """(model, device used). device 'auto' takes the GPU when CUDA works, else the CPU."""
     _cuda_dlls()
     from faster_whisper import WhisperModel
+    bundled = Path(__file__).resolve().parent / "models" / f"whisper-{name}"   # the installed app ships it
+    if (bundled / "model.bin").exists():
+        name = str(bundled)
     if device in ("auto", "cuda"):
         try:
             import ctranslate2

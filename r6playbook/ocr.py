@@ -20,7 +20,8 @@ _WIN_DEFAULT = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 def _find_tesseract() -> str | None:
     if pytesseract is None:
         return None
-    for cand in (os.environ.get("TESSERACT_CMD"), shutil.which("tesseract"), _WIN_DEFAULT):
+    bundled = Path(__file__).resolve().parent / "bin" / "tesseract" / "tesseract.exe"   # the installed app's copy
+    for cand in (os.environ.get("TESSERACT_CMD"), str(bundled), shutil.which("tesseract"), _WIN_DEFAULT):
         if cand and (os.path.exists(cand) or shutil.which(cand)):
             pytesseract.pytesseract.tesseract_cmd = cand
             return cand

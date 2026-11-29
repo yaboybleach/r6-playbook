@@ -52,6 +52,15 @@ def _videos() -> Path:
 
 DATA = _data()
 VIDEOS = _videos()
+FROZEN = bool(getattr(sys, "frozen", False))      # the installed app (PyInstaller)
+
+
+def cli_cmd(*args: str) -> list[str]:
+    """The command line that runs r6playbook.cli with args, from the source tree or the
+    installed app (which has no `python -m`: its exe takes "cli" first, r6playbook.launcher)."""
+    if FROZEN:
+        return [sys.executable, "cli", *args]
+    return [sys.executable, "-m", "r6playbook.cli", *args]
 
 
 def data(*parts: str) -> Path:

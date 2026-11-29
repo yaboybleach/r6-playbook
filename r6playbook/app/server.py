@@ -71,6 +71,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 from urllib.parse import parse_qs, urlsplit
                 q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
                 return self._send(200, service.team_play_thread(q.get("play") or ""))
+            if path == "/api/update":
+                return self._send(200, service.update_info())
             if path == "/api/phone":
                 return self._send(200, service.phone_status())
             if path == "/api/inbox":
@@ -224,6 +226,13 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(403, {"error": str(e)})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/update/open":           # show the installer in Explorer (only the one latest.json names)
+                info = service.update_info()
+                if not info.get("installer"):
+                    return self._send(404, {"error": "no update"})
+                import subprocess
+                subprocess.Popen(["explorer", "/select,", info["installer"]])
+                return self._send(200, {"ok": True})
             if path == "/api/phone/pair":
                 return self._send(200, service.phone.pair_link())
             if path == "/api/phone/perms":

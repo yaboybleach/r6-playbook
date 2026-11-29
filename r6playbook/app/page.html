@@ -291,6 +291,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 </div>
 
 <main>
+<div id="update" class="limited hidden"></div>
 <section id="home">
  <div id="h-empty" class="card welcome hidden"><div class="map">No matches yet</div>
   <p class="sub">Play with the recorder watching, and your last match shows up here once it's scanned.</p></div>
@@ -453,7 +454,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
 </section>
 
-<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button></div>
+<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button><span class="sub" id="s-version" style="margin-left:auto;align-self:center"></span></div>
 <div id="st-phone" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Phone access</h2>
  <div class="sub">See your stats in your phone's browser from anywhere: last match, matches, tips, playbook and profile. View only, no video. It goes through Tailscale, a private network between your own devices; nothing passes through anyone else's server.</div>
  <div class="check"><input type="checkbox" id="s-phone"><span>Let paired phones view my stats</span></div>
@@ -1179,4 +1180,11 @@ $("del-go").onclick=async()=>{const r=await post("/api/scans/delete",{names:[...
 $("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...picked]});picked.clear();scans();toast(`Queued ${r.queued}`)};
 
 tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000);
+// ---- updates (r6playbook.updates): a newer installer in the team folder's Releases ----
+async function checkUpdate(){let u;try{u=await (await fetch("/api/update",{cache:"no-store"})).json()}catch(e){return}
+ $("s-version").textContent="Version "+u.current;
+ $("update").classList.toggle("hidden",!u.available);
+ if(u.available)$("update").innerHTML=`<div><b>Update available: ${E(u.available)}</b>${u.notes?E(u.notes)+" ":""}Close R6 Playbook, then run the new installer: your matches and settings stay. <button class="link" id="upd-open">Show the installer</button></div>`;
+ if($("upd-open"))$("upd-open").onclick=()=>post("/api/update/open")}
+checkUpdate();setInterval(checkUpdate,30*60*1000);
 </script></body></html>

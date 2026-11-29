@@ -606,7 +606,8 @@ def cmd_record(a):
             out = data("recorded") / path.stem
             out.parent.mkdir(parents=True, exist_ok=True)
             print(f"scanning {path} -> {out} (low priority, in the background)")
-            subprocess.Popen([sys.executable, "-m", "r6playbook.cli", "scan", str(path), "--out", str(out), "--jobs", "2"])
+            from .paths import cli_cmd
+            subprocess.Popen(cli_cmd("scan", str(path), "--out", str(out), "--jobs", "2"))
     recorder.record(Path(a.out), now=a.now, once=a.once, monitor=a.monitor, mic=a.mic, fps=a.fps,
                     quality=a.quality, keep=a.keep, after=after, duration=a.duration, mode=a.mode)
     # the recordings are saved: exit even if a capture thread or the video process won't let go

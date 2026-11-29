@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-from ..paths import VIDEOS, data as _data  # noqa: E402
+from ..paths import VIDEOS, cli_cmd, data as _data  # noqa: E402
 SETTINGS = _data("app_settings.json")
 SCAN_POLL_S = 15.0                         # how often a waiting scan checks whether Siege is closed
 SCANS = _data("recorded")          # where scans of new recordings go
@@ -131,9 +131,9 @@ class Service:
         self._thread: threading.Thread | None = None
         self._record_fn = record_fn
         self._default_scan_cmd = scan_cmd is None
-        self._scan_cmd = scan_cmd or (lambda video, out: [sys.executable, "-m", "r6playbook.cli", "scan", video,
+        self._scan_cmd = scan_cmd or (lambda video, out: cli_cmd("scan", video,
                                                           "--out", out, "--jobs", "2",
-                                                          "--progress", out + "_progress.json"])
+                                                          "--progress", out + "_progress.json"))
         self.listeners: list = []            # called with no arguments when the state changes
         self.waiting_scans: list[str] = []
         self._scheduler = None
@@ -692,7 +692,7 @@ class Service:
             if m.get("video") and str(Path(m["video"]).resolve()) in busy:
                 continue
             from ..callouts import available_maps
-            cmd = [sys.executable, "-m", "r6playbook.cli", "analyze", prefix, "--no-split"]
+            cmd = cli_cmd("analyze", prefix, "--no-split")
             if r is not None:
                 cmd += ["--replay", str(self.replay_store / f"{r['key']}.json")]
             if not calls:
@@ -1075,6 +1075,11 @@ class Service:
         return out
 
     # --- Team ------------------------------------------------------------------------------
+    def update_info(self) -> dict:
+        """A newer installer in the team folder's Releases (r6playbook.updates)."""
+        from .. import updates
+        return updates.check(self.team_folder())
+
     def team_folder(self) -> Path | None:
         """The shared team folder: where snapshots go (Google Drive)."""
         f = self.settings.get("snapshot_folder")
