@@ -3,7 +3,12 @@
 #
 #     powershell -ExecutionPolicy Bypass -File tools\labelling\start_labelling.ps1
 #
+# Add -Remote to let other devices (an iPhone on the home Wi-Fi or over Tailscale) open
+# Label Studio at http://<this PC's address>:8080. The SAM backend stays local only.
+#
 # See docs/scene_labelling.md for the one-time project setup.
+
+param([switch]$Remote)
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
@@ -20,7 +25,8 @@ $sam = Start-Process -FilePath "$root\.venv\Scripts\python.exe" `
     -ArgumentList "`"$root\tools\labelling\sam_backend.py`"" -WorkingDirectory "$root" `
     -PassThru -NoNewWindow
 try {
-    & $ls start --internal-host 127.0.0.1 --port 8080
+    $bind = if ($Remote) { "0.0.0.0" } else { "127.0.0.1" }
+    & $ls start --internal-host $bind --port 8080
 }
 finally {
     if ($sam -and -not $sam.HasExited) { Stop-Process -Id $sam.Id -Force }
