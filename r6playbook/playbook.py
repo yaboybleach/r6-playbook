@@ -33,8 +33,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 STARTERS = Path(__file__).resolve().parent / "data" / "starter_plays.json"
 TERMS = Path(__file__).resolve().parent / "data" / "strategy_terms.json"
-STORE = ROOT / "out" / "playbook.json"
-CALLS = ROOT / "out" / "play_calls.json"
+from .paths import data as _data
+STORE = _data("playbook.json")
+CALLS = _data("play_calls.json")
 
 SIDES = ("attack", "defense", "any")
 KINDS = ("site / hit", "setup / hold", "tempo", "rotate / retake", "plant / defuse", "utility", "role",

@@ -29,7 +29,8 @@ from pathlib import Path
 
 API = "https://www.googleapis.com/youtube/v3"
 TERMS = Path(__file__).resolve().parent / "data" / "strategy_terms.json"
-STORE = Path(__file__).resolve().parents[1] / "out" / "library" / "library.json"
+from .paths import data as _data
+STORE = _data("library", "library.json")
 SIDES = {"attack": ("attack", "attacking", "attacker", "attackers", "atk", "offense"),
          "defense": ("defense", "defence", "defending", "defender", "defenders", "def", "anchor", "roam", "roamer")}
 OTHER_MAPS = ("house", "hereford base", "plane", "presidential plane", "yacht", "favela", "tower", "stadium",

@@ -42,7 +42,8 @@ from pathlib import Path
 from . import playbook
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "out" / "play_inbox.json"
+from .paths import data as _data
+STORE = _data("play_inbox.json")
 MODEL = "claude-opus-5-5"
 PRICE_IN, PRICE_OUT = 4.00, 20.00        # $ per million tokens (claude-opus-5-5)
 MAX_TEXT = 120_000                       # characters of guide text sent (a long guide is ~30k)

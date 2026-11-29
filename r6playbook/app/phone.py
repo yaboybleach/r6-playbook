@@ -43,7 +43,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-DEVICES = ROOT / "out" / "phone_devices.json"
+from ..paths import data as _data
+DEVICES = _data("phone_devices.json")
 PAGE = Path(__file__).with_name("phone.html")
 PORT = 8767
 PAIR_S = 600                      # a pairing link works this long, once
@@ -53,7 +54,7 @@ PERMS = ("view", "call")          # "call": calling plays from the phone
 UNDO_S = 300                      # a phone can take back its own call for this long
 MAX_BODY = 8192
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
-TLS_DIR = ROOT / "out" / "phone_tls"
+TLS_DIR = _data("phone_tls")
 RENEW_S = 12 * 3600               # how often the certificate is checked for renewal
 PRIVATE_KEYS = {"video", "report", "prefix", "path", "file", "_video"}   # never sent to a phone
 

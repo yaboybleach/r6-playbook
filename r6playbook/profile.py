@@ -17,7 +17,8 @@ from pathlib import Path
 from . import operators
 
 ROOT = Path(__file__).resolve().parents[1]
-STORE = ROOT / "out" / "profile.json"
+from .paths import data as _data
+STORE = _data("profile.json")
 ROLES = Path(__file__).resolve().parent / "data" / "roles.json"
 TEAM_ROLES = {"igl": "IGL (in-game leader)", "player": "Player"}
 SIDES = ("attack", "defense")

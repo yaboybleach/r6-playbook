@@ -17,12 +17,13 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SETTINGS = ROOT / "out" / "app_settings.json"
+from ..paths import VIDEOS, data as _data  # noqa: E402
+SETTINGS = _data("app_settings.json")
 SCAN_POLL_S = 15.0                         # how often a waiting scan checks whether Siege is closed
-SCANS = ROOT / "out" / "recorded"          # where scans of new recordings go
-DB = ROOT / "out" / "history.db"           # the match history (r6playbook.history)
+SCANS = _data("recorded")          # where scans of new recordings go
+DB = _data("history.db")           # the match history (r6playbook.history)
 DEFAULTS = {
-    "replays": str(ROOT / "replays"),       # where recordings go
+    "replays": str(VIDEOS),                 # where recordings go
     "watch": True,                          # wait for Siege and record it as soon as the app starts
     "monitor": None,                        # None: the one Siege is on (else 1 = main, ...)
     "mic": None,                            # None: Windows' default microphone

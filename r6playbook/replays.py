@@ -28,7 +28,8 @@ from pathlib import Path
 
 from . import dissect
 
-STORE = Path(__file__).resolve().parents[1] / "out" / "replays"
+from .paths import data as _data
+STORE = _data("replays")
 IDLE_S = 10 * 60                 # a match folder untouched this long has finished
 HEADER_BYTES = 400_000           # the header is a few KB at the start of each file
 PLAYER_KEYS = {"playerid", "profileid", "playername", "team", "heroname", "alliance",

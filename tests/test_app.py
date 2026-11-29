@@ -688,3 +688,24 @@ def test_plan_rows_follow_the_callouts_setting(tmp_path):
     assert texts["hidden"] == ["Plan call: rotate / retake"]
     assert rows["full"]["plans"] == [{"kind": "rotate / retake", "who": "team", "clock": "1:20"}]
     assert svc._playlist(str(pre), [], [], "off") == [] or not any(x["kind"] == "plan" for r in svc._playlist(str(pre), [], [], "off") for x in r["rows"])
+
+
+def test_data_moves_from_out_once(tmp_path):
+    import sqlite3
+    from r6playbook import paths
+    old, new = tmp_path / "repo" / "out", tmp_path / "local" / "R6 Playbook"
+    (old / "recorded").mkdir(parents=True)
+    (old / "app_settings.json").write_text('{"replays": "F:/videos"}', encoding="utf-8")
+    (old / "recorded" / "m_fights.csv").write_text("round\n", encoding="utf-8")
+    con = sqlite3.connect(old / "history.db")
+    con.execute("CREATE TABLE matches (id INTEGER PRIMARY KEY, prefix TEXT, video TEXT)")
+    con.execute("INSERT INTO matches (prefix, video) VALUES (?, ?)", (str(old / "recorded" / "m"), "F:/videos/m.mp4"))
+    con.execute("INSERT INTO matches (prefix, video) VALUES (?, ?)", ("E:/elsewhere/x", "E:/x.mp4"))
+    con.commit()
+    con.close()
+    assert paths.migrate(old, new, log=lambda *_: None)
+    assert (new / "recorded" / "m_fights.csv").exists() and (old / "MOVED.txt").exists()
+    assert (old / "app_settings.json").exists()                          # the old copy stays as a backup
+    got = [r[0] for r in sqlite3.connect(new / "history.db").execute("SELECT prefix FROM matches ORDER BY id")]
+    assert got == [str(new / "recorded" / "m"), "E:/elsewhere/x"]
+    assert not paths.migrate(old, new, log=lambda *_: None)              # only once

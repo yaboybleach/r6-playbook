@@ -602,7 +602,8 @@ def cmd_record(a):
     if a.scan:
         def after(path):
             import subprocess
-            out = Path("out") / "recorded" / path.stem
+            from .paths import data
+            out = data("recorded") / path.stem
             out.parent.mkdir(parents=True, exist_ok=True)
             print(f"scanning {path} -> {out} (low priority, in the background)")
             subprocess.Popen([sys.executable, "-m", "r6playbook.cli", "scan", str(path), "--out", str(out), "--jobs", "2"])

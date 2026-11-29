@@ -59,7 +59,13 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     from .confine import confine_children
     if not confine_children():          # from here on, nothing the app starts can outlive it
         print("note: couldn't tie child processes to the app; scans are still stopped on Quit")
-    service = service or svc.Service()
+    if service is None:
+        from ..paths import migrate
+        try:
+            migrate()                   # data from before 1.0 (out/ in the code folder): copied once
+        except OSError as e:
+            print(f"couldn't move the old data folder: {e}")
+        service = svc.Service()
     srv = make_server(service, port)
     url = f"http://localhost:{port}/"
     print(f"{TITLE}: {url}")
