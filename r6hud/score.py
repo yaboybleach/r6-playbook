@@ -25,6 +25,10 @@ alarm, and nitro cells / impact grenades, which then are rotation setup). +1 for
 the unique gadget, at any time. -2 for each secondary gadget still unused when the round
 ends, -4 each if the player dies with it.
 
+Operator rules (both sides, data/operator_rules.json, a draft): what each operator's own
+gadget is for, judged once a round: a hard breach or info gadget used by 1:30, defenders'
+anti-gadget, traps and cameras placed in setup time, nothing left over at the end.
+
 Utility on its own (attack):
   wasted     a grenade (frag/stun/EMP) thrown with nothing to show for it: no pop-up (kill,
              gadget destroyed, ...) within PAYOFF_WINDOW s and no fight within the
@@ -312,6 +316,82 @@ def _unused_secondaries(rows, events, sides, loadouts) -> list[dict]:
         out.append({"round": rnd, "video_s": t["video_s"], "clock": t.get("clock_s"), "item": "unused",
                     "gadget": what, "score": n * per,
                     "reasons": f"{n} {what}(s) never used: " + ("died with them" if death else "round ended")})
+    return out
+
+
+# ---- per-operator gadget rules (data/operator_rules.json, a draft) ------------------------------
+
+def operator_rules() -> dict:
+    import json
+    from pathlib import Path
+    return json.loads((Path(__file__).parent / "data" / "operator_rules.json").read_text(encoding="utf-8"))
+
+
+def operator_rule(lo: Loadout | None, rules: dict | None = None) -> dict | None:
+    """The rule for a loadout's operator, or None (no rule, or a gadget the HUD doesn't count)."""
+    if lo is None:
+        return None
+    rules = rules or operator_rules()
+    if lo.operator in rules.get("uncounted", []):
+        return None
+    if lo.operator in rules.get("operators", {}):
+        return rules["operators"][lo.operator]
+    return rules.get("by_category", {}).get(f"{lo.side}:{lo.unique_category}")
+
+
+def score_operator_rules(rows: list[dict], events: list[dict], sides: dict[int, str],
+                         loadouts: dict[int, Loadout] | None = None) -> list[dict]:
+    """One item per round where the operator's gadget rule applies (operator_rule): used by the
+    time it should be, or placed in setup, and not still held at the end. Only rounds where the
+    HUD showed the gadget's counter are judged."""
+    rules = operator_rules()
+    out = []
+    for rnd, lo in sorted((loadouts or {}).items()):
+        rule = operator_rule(lo, rules)
+        if rule is None or sides.get(rnd) != lo.side:
+            continue
+        rr = [r for r in rows if r.get("round") == rnd]
+        if not any(r.get("unique_stable") is not None for r in rr):
+            continue                                  # counter never read: can't judge
+        ev = [e for e in events if e.get("round") == rnd]
+        uses = [e for e in ev if e["event"] == "unique_gadget_used"]
+        death = next((e for e in ev if e["event"] == "death"), None)
+        name, why = lo.unique or "unique gadget", rule.get("why", "")
+        clocks = [r["clock_est"] if r.get("clock_est") is not None else r.get("clock_s") for r in rr
+                  if r.get("phase") == "action"]
+        clocks = [c for c in clocks if isinstance(c, (int, float))]
+        low = min(clocks) if clocks else None
+        end = rr[-1] if rr else None
+
+        def item(t, clock, pts, text):
+            out.append({"round": rnd, "video_s": t, "clock": clock, "item": "operator", "gadget": name,
+                        "score": pts, "reasons": f"{lo.name}: {text} ({why})" if why else f"{lo.name}: {text}"})
+        if rule["kind"] == "use_by":
+            by = rule["clock"]
+            first = next((e for e in uses if e.get("phase") == "prep" or (e.get("clock_s") or 0) >= by), None)
+            if first is not None:
+                item(first["video_s"], first.get("clock_s"), rule["used"], f"{name} used by {_mmss(by)}")
+            elif uses:
+                item(uses[0]["video_s"], uses[0].get("clock_s"), 0, f"{name} used late ({_mmss(uses[0].get('clock_s'))})")
+            elif death is not None and (death.get("clock_s") is None or death["clock_s"] > by):
+                continue                              # died before it was due: no judgement
+            elif low is not None and low <= by:
+                at = next((r for r in rr if r.get("phase") == "action" and isinstance(r.get("clock_est"), (int, float))
+                           and r["clock_est"] <= by), end)
+                item(at["video_s"], by, rule["unused"], f"{name} not used by {_mmss(by)}")
+        elif rule["kind"] == "setup":
+            setup = [e for e in uses if _setup_time(e)]
+            if setup and rule.get("placed"):
+                item(setup[0]["video_s"], setup[0].get("clock_s"), rule["placed"],
+                     f"{name} placed in setup time ({len(setup)})")
+            elif not setup and rule.get("none") and not (death and _setup_time(death)):
+                t = next((r for r in rr if r.get("phase") == "action"), end)
+                item(t["video_s"], ACTION_CLOCK - SETUP_BUFFER, rule["none"], f"no {name} placed in setup time")
+            if rule.get("leftover") and death is None and end is not None:
+                # counters only go down: the lowest reading is the one to trust (a flicker reads high)
+                left = [r["unique_stable"] for r in rr if r.get("phase") == "action" and r.get("unique_stable") is not None]
+                if left and min(left):
+                    item(end["video_s"], None, rule["leftover"], f"{min(left)} {name} still unused at the round's end")
     return out
 
 

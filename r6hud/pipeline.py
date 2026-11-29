@@ -9,7 +9,8 @@ from .events import build
 from .fights import find_fights
 from .lineup import auto_loadouts, footage_sides, round_enemies
 from .plays import build_plays
-from .score import (round_totals, score_callouts, score_defense, score_holds, score_roster, score_site_found,
+from .score import (round_totals, score_callouts, score_defense, score_holds, score_operator_rules, score_roster,
+                    score_site_found,
                     score_utility)
 
 
@@ -55,7 +56,7 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
     utility = score_utility(events, fights, dict(rounds), loadouts)
     intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
              + score_holds(rows, events) + score_site_found(events, dict(rounds))
-             + score_callouts(events, fights))
+             + score_callouts(events, fights) + score_operator_rules(rows, events, dict(rounds), loadouts))
     items = sorted(intel + utility, key=lambda u: u["video_s"])
     totals = round_totals(fights, rounds, items)
     enemies = round_enemies(rows)

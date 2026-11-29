@@ -138,8 +138,22 @@ def test_after_a_kill_expect_a_refrag():
 
 
 def test_a_teammates_lion_scan_is_info():
+    # pushed on the scan (within 8 s): team intel, as good as droning the room
     res = score_play(Play(fight=fight(drone_rooms_before="", lion_scans="-6.0s")))
+    assert any(c == "info" and p == 2 and "pushed on a teammate's Lion scan" in why for _, c, p, why in res["checks"])
+    # an older scan is still some info
+    res = score_play(Play(fight=fight(drone_rooms_before="", lion_scans="-12.0s")))
     assert any(c == "info" and p == 1 and "Lion scan" in why for _, c, p, why in res["checks"])
+
+
+def test_enemy_lion_scan_on_defense():
+    def lion(**kw):
+        res = score_play(Play(fight=fight(side="defense", **kw)))
+        return [(p, why) for _, c, p, why in res["checks"] if c == "lion"]
+    assert lion(lion_scans="-1.0s", moved_in=True, outcome="died")[0][0] == -1
+    assert lion(lion_scans="+1.0s", moved_in=False, outcome="won")[0][0] == 1
+    assert lion(lion_scans="-10.0s", moved_in=True, outcome="died") == []         # long over
+    assert lion(lion_scans="", moved_in=True, outcome="died") == []
 
 
 def test_pushing_on_inside_the_fight():

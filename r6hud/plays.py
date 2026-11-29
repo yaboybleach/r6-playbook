@@ -44,6 +44,8 @@ STAGE_NAMES = {"intel_before": "Intel before", "utility": "Utility", "fight": "F
 AFTER_WINDOW = 10.0     # s after a fight that still count as its follow-up
 MIN_DRONE_S = 1.0       # less drone time than this after a fight is a glance, not intel
 REVEAL_GAP = 2.0        # a roster reveal this close to an enemy death is the kill, not a spot
+LION_PUSH_S = 8.0       # attack: a fight up to this long after a Lion scan was taken on it
+LION_LIVE = (-4.0, 2.0)  # defense: the enemy scan is live for a fight starting this close to it (s from the scan)
 WEIGHTS.setdefault("intel_after_gained", 1)
 
 Check = tuple[str, int, str]          # (check name, points, reason)
@@ -203,7 +205,7 @@ def stage_of(check: str) -> str | None:
 CHECK_OF = {"intel_before": "info", "warned_before": "info", "after_kill": "refrag",
             "low_hp_entry": "numbers", "magazine": "reload", "utility_before": "utility", "engagement": "engagement",
             "initiative": "initiative", "outcome": "outcome", "intel_after": "intel_after",
-            "health_push": "health"}
+            "health_push": "health", "enemy_scan": "lion"}
 
 
 @rule("intel_before", sides=("defense",))
@@ -243,6 +245,10 @@ def intel_before(p: Play) -> Check:
     called_rooms = [r for r in (f.get("team_callout_rooms_before") or "").split("|") if r]
     if f["room"] and f["room"] in called_rooms:
         return c, WEIGHTS["info_same_area"], f"a teammate called out {f['room']} in the 15 s before"
+    fresh = [s for s in _scan_times(f) if -LION_PUSH_S <= s <= 0.5]
+    if fresh:
+        whose = "your" if p.loadout and p.loadout.operator == "lion" else "a teammate's"
+        return c, WEIGHTS["info_same_area"], f"pushed on {whose} Lion scan ({-fresh[-1]:.0f} s after it)"
     if f["room"] and f["room"] in lost:
         return c, WEIGHTS["info_same_area"], f"drone destroyed in {f['room']} in the 15 s before: knew an enemy was there"
     if f["room"] and f["room"] in rooms:
@@ -269,6 +275,32 @@ def intel_before(p: Play) -> Check:
     else:
         last = "no drone this round" if f.get("round_from_start") is not False else "no drone in the footage before it"
     return c, WEIGHTS["info_none"], f"entered {f['room'] or 'the room'} with no info ({last})"
+
+
+def _scan_times(f: dict) -> list[float]:
+    """Lion scans around a fight, in s from its start (negative: before)."""
+    out = []
+    for x in (f.get("lion_scans") or "").split("|"):
+        try:
+            out.append(float(x.rstrip("s")))
+        except ValueError:
+            pass
+    return sorted(out)
+
+
+@rule("fight", sides=("defense",))
+def enemy_scan(p: Play) -> Check | None:
+    """Defense: the attackers' Lion scan shows anyone who moves. Moving into a fight while it was
+    live and dying costs a point; holding still through it and winning earns one."""
+    f = p.fight
+    live = [s for s in _scan_times(f) if LION_LIVE[0] <= -s <= LION_LIVE[1]]
+    if not live:
+        return None
+    if f.get("moved_in") and f.get("outcome") == "died":
+        return "lion", -1, "moved during the enemy's Lion scan and died: stay still while it's live"
+    if not f.get("moved_in") and f.get("outcome") == "won":
+        return "lion", 1, "held still through the enemy's Lion scan and won the fight"
+    return None
 
 
 @rule("utility", sides=("attack",))

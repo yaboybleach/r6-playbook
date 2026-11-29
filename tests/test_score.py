@@ -230,3 +230,37 @@ def test_report_builds():
     assert "Frag Grenade at 2:40 wasted" in page
     # every event carries its recording time, for the app's jump (15 s before it)
     assert 'data-t="60.00"' in page and 'data-t="50.00"' in page and "r6hudSeek" in page
+
+
+def test_operator_rules():
+    from r6hud.operators import loadout
+    from r6hud.score import operator_rule, score_operator_rules
+
+    def rows(rnd, n_left, side, end_clock=60):
+        out = [{"round": rnd, "phase": "prep", "video_s": 0.0, "clock_s": 40, "clock_est": 40, "unique_stable": 3}]
+        for k, c in enumerate(range(180, end_clock - 1, -30)):
+            out.append({"round": rnd, "phase": "action", "video_s": 50.0 + 30 * k, "clock_s": c, "clock_est": c,
+                        "unique_stable": n_left})
+        return out
+    ev = lambda rnd, clock, phase="action": {"round": rnd, "event": "unique_gadget_used", "clock_s": clock,
+                                              "phase": phase, "video_s": 100.0, "detail": "2->1"}
+    assert operator_rule(loadout("sledge")) is None                       # hammer: no counter
+    assert operator_rule(loadout("thermite"))["kind"] == "use_by"
+    # Thermite: used by 1:30 +1; alive at 1:30 without using it -2; died at 2:30 without: no judgement
+    lo = {1: loadout("thermite"), 2: loadout("thermite"), 3: loadout("thermite")}
+    got = score_operator_rules(rows(1, 1, "attack") + rows(2, 2, "attack") + rows(3, 2, "attack"),
+                               [ev(1, 140), {"round": 3, "event": "death", "clock_s": 150, "video_s": 60.0}],
+                               {1: "attack", 2: "attack", 3: "attack"}, lo)
+    assert [(i["round"], i["score"]) for i in got] == [(1, 1), (2, -2)]
+    assert got[1]["item"] == "operator" and "not used by 1:30" in got[1]["reasons"]
+    # Mute: placed in prep +1; nothing in setup time -2
+    lo = {1: loadout("mute"), 2: loadout("mute")}
+    got = score_operator_rules(rows(1, 0, "defense") + rows(2, 4, "defense"), [ev(1, 30, "prep"), ev(2, 100)],
+                               {1: "defense", 2: "defense"}, lo)
+    assert [(i["round"], i["score"]) for i in got] == [(1, 1), (2, -2)]
+    # Kapkan alive at the end with traps left: -1 on top
+    got = score_operator_rules(rows(1, 2, "defense"), [ev(1, 30, "prep")], {1: "defense"}, {1: loadout("kapkan")})
+    assert sorted(i["score"] for i in got) == [-1, 1]
+    # no counter read in the round: nothing
+    assert score_operator_rules([{**r, "unique_stable": None} for r in rows(1, 1, "attack")], [], {1: "attack"},
+                                {1: loadout("thermite")}) == []

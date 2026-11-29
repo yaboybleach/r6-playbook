@@ -22,6 +22,7 @@ CHECK_NAMES = {
     "reload": "Reload discipline", "prep intel": "Prep intel (attack)",
     "intel": "Attackers identified", "setup": "Setup (prep)", "unique": "Unique gadget",
     "unused": "Unused gadgets", "wasted": "Wasted utility", "stale hold": "Holding too long",
+    "operator": "Operator gadget", "lion": "Lion scans",
 }
 CHECK_RE = re.compile(r"(\w+) ([+-]\d+): ")
 
@@ -47,7 +48,7 @@ if(el)window.parent.postMessage({r6hudSeek:parseFloat(el.dataset.t)},location.or
 
 # Line markers in the play list: what the recording showed (a small red CCTV camera) and what the game's
 # match report recorded (a pen). The app's page uses the same two.
-REPORT_V = 7            # bump when the report's layout changes: the app re-builds older reports
+REPORT_V = 8            # bump when the report's layout changes: the app re-builds older reports
 MARK_REPLAY = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><g transform="rotate(-14 7 5)"><rect x="1.6" y="3" width="8.8" height="4" rx="1" fill="#ff3b30"/><rect x=".5" y="3.5" width="1.9" height="3" rx=".5" fill="#ff3b30"/><circle cx="2.4" cy="5" r="1" fill="#fff"/></g><path d="M7.6 8v2.6h3.8" fill="none" stroke="#ff3b30" stroke-width="1.3" stroke-linecap="round"/><rect x="11.4" y="8.2" width="1.8" height="4.6" rx=".5" fill="#ff3b30"/></svg>')
 # the red pin used before the camera (kept to switch back): MARK_REPLAY = MARK_PIN
 MARK_PIN = ('<svg class="mk" viewBox="0 0 14 14" aria-label="from your recording"><path d="M7 .8C4.3.8 2.4 2.8 2.4 5.3c0 3.1 4.6 7.9 4.6 7.9s4.6-4.8 4.6-7.9C11.6 2.8 9.7.8 7 .8Z" fill="#ff3b30"/><circle cx="7" cy="5.3" r="1.9" fill="#fff"/><circle cx="7" cy="5.3" r=".8" fill="#ff3b30"/></svg>')
