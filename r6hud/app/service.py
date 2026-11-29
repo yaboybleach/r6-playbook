@@ -816,15 +816,83 @@ class Service:
                 out[(rep["key"], rnd)] = {**c, "match_id": m["id"]}
         return out
 
+    def _team_ctx(self) -> dict:
+        from .. import replays, teamplay
+        from .. import profile
+        return teamplay.context(self.team_folder(), replays.stored(self.replay_store),
+                                profile.load(self.profile_path).get("name"))
+
     def _play_uses(self) -> tuple[list[dict], list[dict], list[dict], list[dict]]:
-        """(plays, uses, replays, clicks)."""
-        from .. import playbook, replays
-        plays = playbook.load(self.play_store)
+        """(plays, uses, replays, clicks). Plays: yours and the team's."""
+        from .. import playbook, replays, teamplay
+        ctx = self._team_ctx()
+        team_plays = teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else []
+        plays = playbook.load(self.play_store) + team_plays
         reps = replays.stored(self.replay_store)
         clicks = playbook.calls(self.play_calls)
-        uses = playbook.uses(plays, clicks, reps, self._voice_calls(plays),
-                             playbook.removed_names(self.play_store))
+        gone = {**playbook.removed_names(self.play_store),
+                **(teamplay.names(ctx["folder"], ctx["team"]) if ctx["on"] else {})}
+        uses = playbook.uses(plays, clicks, reps, self._voice_calls(plays), gone)
         return plays, uses, reps, clicks
+
+    def _team_records(self, ctx: dict, team_ids: set, own_uses: list[dict]) -> dict:
+        """{team play id: rounds it was called in}: your calls and the IGL's and backups' (from
+        their snapshots), each round once."""
+        from .. import team, teamplay
+        rows, seen = {}, set()
+        ed = teamplay.editors(ctx["team"])
+        sources = [own_uses]
+        for s in team.load_snapshots(ctx["folder"]):
+            owner = team.me_of(s.get("replays") or [])
+            if owner and owner["profile_id"] in ed and owner["profile_id"] != (ctx["me"] or {}).get("profile_id"):
+                sources.append(((s.get("playbook") or {}).get("uses")) or [])
+        for us in sources:
+            for u in us:
+                if u.get("play_id") not in team_ids:
+                    continue
+                k = (u.get("map"), (u.get("started") or "")[:15], u.get("round"))
+                if k in seen:
+                    continue
+                seen.add(k)
+                rows.setdefault(u["play_id"], []).append(u)
+        return rows
+
+    # team playbook (r6hud.teamplay): the IGL and backups change it, everyone comments
+    def _team_or_fail(self) -> dict:
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            raise ValueError("set up the team folder and roster first (Team tab)")
+        return ctx
+
+    def team_play_share(self, play: dict) -> dict:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.publish(ctx["folder"], ctx["team"], ctx["me"], play)
+
+    def team_play_remove(self, play_id: str) -> bool:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.unpublish(ctx["folder"], ctx["team"], ctx["me"], play_id)
+
+    def team_play_comment(self, body: dict) -> dict:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.comment(ctx["folder"], ctx["team"], ctx["me"], str(body.get("play_id") or ""),
+                                body.get("text") or "", body.get("suggestion") or None)
+
+    def team_play_decide(self, body: dict) -> dict:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.decide(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""), str(body.get("status") or ""))
+
+    def team_play_thread(self, play_id: str) -> dict:
+        from .. import teamplay
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            return {"comments": [], "play": None}
+        play = next((p for p in teamplay.plays(ctx["folder"], ctx["team"]) if p["id"] == play_id), None)
+        return {"play": play, "comments": teamplay.thread(ctx["folder"], ctx["team"], play_id),
+                "editor": ctx["editor"], "me": (ctx["me"] or {}).get("name")}
 
     def playbook(self, map_name: str | None = None, side: str | None = None, site: str | None = None) -> dict:
         """The Playbook tab: the plays that fit a map and side with their record, the calls to
@@ -839,6 +907,19 @@ class Service:
         site = site or None
         b = playbook.board(plays, uses, reps, map_name, side, site)
         names = {p["id"]: p["name"] for p in plays}
+        from .. import teamplay
+        ctx = self._team_ctx()
+        if ctx["on"]:
+            talk = teamplay.counts(ctx["folder"], ctx["team"])
+            team_ids = {p["id"] for p in plays if p.get("origin") == "team"}
+            recs = self._team_records(ctx, team_ids, uses)
+            for p in b["plays"]:
+                if p.get("origin") == "team":
+                    p["talk"] = talk.get(p["id"], {"comments": 0, "pending": 0})
+                    rows = [u for u in recs.get(p["id"], []) if u.get("map") == map_name and u.get("side") == side]
+                    p["team_rec"] = playbook.record(rows, b["base"]["rate"])
+        team_info = {"on": ctx["on"], "editor": ctx["editor"], "pending": sum(
+            c.get("status") == "pending" for c in teamplay.thread(ctx["folder"], ctx["team"])) if ctx["on"] else 0}
         recent = [{"t": u.get("t"), "when": u.get("started"), "play": u["play"], "play_id": u["play_id"],
                    "source": u["source"], "call_id": u.get("call_id"), "map": u["map"], "round": u["round"],
                    "side": u["side"], "site": u["site"], "won": u["won"], "score": u["score"], "match": u["match"]}
@@ -853,16 +934,19 @@ class Service:
                 return r["t"]
             return datetime.fromisoformat(r["when"]).timestamp() if r["when"] else 0
         recent.sort(key=at, reverse=True)
-        return {**b, "maps": ranked + [m for m in MAP_NAMES if m not in ranked],
+        return {**b, "team": team_info, "maps": ranked + [m for m in MAP_NAMES if m not in ranked],
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
-                                               "aliases", "origin", "hidden")} for p in plays]}
+                                               "aliases", "origin", "hidden", "by", "updated")} for p in plays]}
 
     def play_call(self, body: dict) -> dict:
         from .. import playbook
+        from .. import teamplay
+        ctx = self._team_ctx()
+        extra = teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else []
         return playbook.call(str(body.get("play_id") or ""), body.get("map") or "", body.get("side") or "",
-                             body.get("site") or "", path=self.play_calls, store=self.play_store)
+                             body.get("site") or "", path=self.play_calls, store=self.play_store, extra=extra)
 
     def play_uncall(self, call_id: str) -> bool:
         from .. import playbook
@@ -967,8 +1051,18 @@ class Service:
     def team_view(self) -> dict:
         """The Team tab (r6hud.team): your snapshot is brought up to date first."""
         from .. import replays, team
+        from .. import teamplay
         self.snapshot()
-        return team.view(self.team_folder(), replays.stored(self.replay_store))
+        from .. import profile
+        v = team.view(self.team_folder(), replays.stored(self.replay_store), profile.load(self.profile_path).get("name"))
+        ctx = self._team_ctx()
+        if ctx["on"]:
+            pn = teamplay.names(ctx["folder"], ctx["team"])
+            talk = teamplay.thread(ctx["folder"], ctx["team"])
+            v["talk"] = {"pending": sum(c.get("status") == "pending" for c in talk), "editor": ctx["editor"],
+                         "plays": len(teamplay.plays(ctx["folder"], ctx["team"])),
+                         "recent": [{**c, "play": pn.get(c["play_id"], "?")} for c in talk[-6:][::-1]]}
+        return v
 
     def team_save(self, body: dict) -> dict:
         """The roster (IGL and backups only, or anyone while there's none)."""

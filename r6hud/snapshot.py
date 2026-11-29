@@ -3,7 +3,7 @@ each match. Put the folder in Google Drive for desktop and Drive uploads it: tha
 update will share stats (each player's app reads the others' snapshots), and a copy of your
 stats you have even when the PC is off.
 
-<folder>/<your player name>/snapshot.json, replaced in one step (written beside it, then
+<folder>/player-<your account id>/snapshot.json, replaced in one step (written beside it, then
 renamed), so Drive never uploads half a file. What it holds:
 - your profile (roles), your tips, your matches list;
 - every match report (the game's .rec, as r6hud.replays keeps it): rounds, operators, sites,
@@ -56,6 +56,14 @@ def player_name(reps: list[dict]) -> str | None:
     return None
 
 
+def player_dir(profile_id: str | None, name: str | None = None) -> str:
+    """A player's folder in the team folder: from their Ubisoft account id, which never changes
+    (streamer mode gives you a new in-game name every match)."""
+    if profile_id:
+        return "player-" + safe_dir(str(profile_id))[:8]
+    return safe_dir(name)
+
+
 def safe_dir(name: str | None) -> str:
     s = re.sub(r"[^\w.-]+", "_", name or "").strip("._")
     return s[:40] or "me"
@@ -72,8 +80,10 @@ def clean(x):
 
 def build(service) -> dict:
     """The snapshot of everything the app knows about your play (see the module doc)."""
-    from . import history, playbook, replays
+    from . import history, playbook, profile, replays, team
     reps = replays.stored(service.replay_store)
+    me = team.me_of(reps) or {}
+    chosen = profile.load(service.profile_path).get("name")
     fights = []
     if service.db.exists():
         con = history.connect(service.db)
@@ -94,7 +104,7 @@ def build(service) -> dict:
     tips = service.tips()
     return clean({
         "app": "r6hud", "version": VERSION, "made": datetime.now().isoformat(timespec="seconds"),
-        "player": player_name(reps),
+        "player": chosen or player_name(reps), "profile_id": me.get("profile_id"),
         "profile": {k: v for k, v in service.profile().items() if k in ("saved", "effective", "names", "detected")},
         "tips": tips,
         "matches": service.matches(),
@@ -119,7 +129,7 @@ def fingerprint(service) -> tuple:
 
 def write(folder: Path, data: dict) -> Path:
     """<folder>/<player>/snapshot.json, replaced in one step."""
-    d = Path(folder) / safe_dir(data.get("player"))
+    d = Path(folder) / player_dir(data.get("profile_id"), data.get("player"))
     d.mkdir(parents=True, exist_ok=True)
     f = d / NAME
     tmp = d / (NAME + ".part")

@@ -201,6 +201,13 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .badge{font-size:10.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:6px;background:var(--card2);color:var(--mut)}
 .badge.igl{background:rgba(255,181,71,.15);color:var(--acc)}.badge.bk{background:rgba(90,169,255,.12);color:var(--def)}
 .wr{font-variant-numeric:tabular-nums}.wr.lo{color:var(--neg)}.wr.hi{color:var(--pos)}
+.tag.team{background:rgba(90,169,255,.12);color:var(--def)}
+.talk{padding:10px 0;border-top:1px solid var(--line)}.talk:first-child{border-top:0}
+.talk .who{font-size:13px;color:var(--mut)}.talk .who b{color:var(--ink)}
+.talk .chg{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bg2);font-size:13px}
+.talk .chg div{margin:2px 0}.talk .chg s{color:var(--dim)}
+.st{font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:6px}.st.pending{background:rgba(255,181,71,.15);color:var(--acc)}
+.st.accepted{background:rgba(61,220,151,.15);color:var(--pos)}.st.declined{background:rgba(255,107,91,.14);color:var(--neg)}
 .ph-status{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);font-size:13.5px}
 .ph-status b{display:block;margin-bottom:2px}.ph-status.ok b{color:var(--pos)}.ph-status.warn b{color:var(--acc)}
 #ph-qr svg{width:220px;height:220px;border-radius:10px}
@@ -302,6 +309,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <h2>Recent calls <small>a call counts for the round being played or about to start; it's judged once the game's match report is read</small></h2>
  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Called</th><th>Play</th><th>Round</th><th>Result</th><th>How</th><th></th></tr></thead>
   <tbody id="pb-recent"></tbody></table><div class="empty hidden" id="pb-recent-empty">No calls yet. Pick a play above before a round and press Call.</div></div>
+ <div class="pb-team sub hidden" id="pb-team-note"></div>
  <div class="foot"><span>Score per round: a win is 1, a lost attack round where you planted is ½, anything else 0. A play is judged after 5 rounds on a map and side, against your usual score there; saying a play's name in prep (“let's run Fast Hit”) counts when you forgot to click, in recorded matches.</span>
   <button class="link" id="pb-hidden-btn" style="font-size:12.5px;padding:0"></button></div>
 </section>
@@ -313,7 +321,9 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
    <label class="choice"><input type="radio" name="pf-team" value="igl"><span><b>IGL (in-game leader)</b>
     <span class="sub">You call the plays. Tips add your play calls: which plays from the Playbook do better or worse than your usual rounds on each map and side.</span></span></label>
    <label class="choice"><input type="radio" name="pf-team" value="player"><span><b>Player</b>
-    <span class="sub">Tips are about your own fights.</span></span></label></div>
+    <span class="sub">Tips are about your own fights.</span></span></label>
+   <label>Your name on the team</label><input type="text" id="pf-name" maxlength="24" placeholder="what your squad sees">
+   <div class="sub" style="margin-top:6px">Streamer mode gives you a new in-game name every match, so the team view shows this one instead. The app knows you by your Ubisoft account, which never changes.</div></div>
   <div class="card"><h2>Attack role</h2><select id="pf-attack"></select><div class="sub pf-about" id="pf-attack-about"></div>
    <div class="pf-found" id="pf-attack-found"></div></div>
   <div class="card"><h2>Defense role</h2><select id="pf-defense"></select><div class="sub pf-about" id="pf-defense-about"></div>
@@ -331,7 +341,8 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="tm-grid">
   <div><h2>Weak points <small>where the squad loses clearly more rounds than its usual</small></h2><div class="card" id="tm-weak"></div>
    <h2>Maps</h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th>Attack</th><th>Defense</th></tr></thead><tbody id="tm-maps"></tbody></table></div></div>
-  <div><h2>Round patterns</h2><div class="card" id="tm-patterns"></div>
+  <div><h2>Team playbook</h2><div class="card" id="tm-talk"></div>
+   <h2>Round patterns</h2><div class="card" id="tm-patterns"></div>
    <h2>Shared habits</h2><div class="card" id="tm-habits"></div></div>
  </div>
  <h2>Players <small>roles from their own app, or from the operators they played</small></h2><div class="tm-players" id="tm-players"></div>
@@ -454,6 +465,12 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:6px" id="del-note">Without this, the recordings stay and can be scanned again later; they won't be scanned again by themselves.</div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="del-cancel">Cancel</button><button class="b danger" id="del-go">Delete</button></div>
 </div></div>
+<div class="modal hidden" id="pb-talk"><div class="wide"><h3 id="pb-t-title">Comments</h3>
+ <div class="sub" id="pb-t-sub"></div>
+ <div id="pb-t-list" style="max-height:52vh;overflow:auto;margin:12px 0"></div>
+ <textarea id="pb-t-text" maxlength="600" placeholder="Say what you think of this play" style="min-height:64px"></textarea>
+ <div class="sub" id="pb-t-err" style="color:var(--neg);margin-top:6px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b" id="pb-t-close">Close</button><button class="b primary" id="pb-t-send">Comment</button></div></div></div>
 <div class="modal hidden" id="pb-modal"><div class="wide"><h3 id="pb-m-title">New play</h3>
  <label>Name</label><input type="text" id="pb-m-name" maxlength="60" placeholder="e.g. Garage Hold">
  <div class="row2"><div><label>Side</label><select id="pb-m-side"><option value="attack">Attack</option><option value="defense">Defense</option><option value="any">Either side</option></select></div>
@@ -463,6 +480,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <label>What the play is</label><input type="text" id="pb-m-sum" maxlength="400" placeholder="One or two sentences your team will recognise">
  <label>Steps (one per line)</label><textarea id="pb-m-steps" maxlength="1400"></textarea>
  <label>Voice names (comma separated; used when you forget to click)</label><input type="text" id="pb-m-alias" placeholder="garage hold, hold garage">
+ <div id="pb-m-why-row" class="hidden"><label>What you changed and why (the IGL sees this)</label><input type="text" id="pb-m-why" maxlength="600" placeholder="e.g. Ash opens the wall instead: Thermite keeps dying to the Bandit"></div>
  <div class="sub" id="pb-m-err" style="color:var(--neg);margin-top:8px"></div>
  <div class="btns" style="justify-content:flex-end"><button class="b danger hidden" id="pb-m-del" style="margin-right:auto">Delete</button>
   <button class="b" id="pb-m-cancel">Cancel</button><button class="b primary" id="pb-m-save">Save</button></div>
@@ -523,17 +541,25 @@ function renderPlays(){const L=PB.plays,b=PB.base.rate;
   const scope=[p.side=="any"?"Either side":p.side=="attack"?"Attack":"Defense",p.map||"any map",p.site].filter(Boolean).join(" · ");
   const best=p.sites.filter(x=>x.n).slice(0,2).map(x=>`${E(x.site)} ${PCT(x.rate)} (${x.n})`).join(", ");
   return `<div class="pcard${v=="recommended"?" rec":v=="avoid"?" avoid":""}"><div class="hd"><div class="t">${E(p.name)}</div><span class="vd ${v}">${VERD[v]}${v=="trying"?` · ${p.here.needed} to go`:""}</span></div>
-   <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.origin=="mine"?' <span class="tag">yours</span>':""}</div>
+   <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.origin=="mine"?' <span class="tag">yours</span>':""}${p.origin=="team"?` <span class="tag team">team</span> <span class="sub">by ${E(p.by||"the IGL")}</span>`:""}</div>
    ${p.summary?`<div class="sum">${E(p.summary)}</div>`:""}
    ${(p.steps||[]).length?`<details><summary class="sub" style="cursor:pointer">Steps</summary><ol>${p.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol></details>`:""}
    ${recLine(p.here,"On "+PB.map,b)}${p.all.n>p.here.n?`<div class="recd">All maps: ${PCT(p.all.rate)} over ${RN(p.all.n)}</div>`:""}
    ${best?`<div class="recd">By site: ${best}</div>`:""}
-   <div class="acts"><button class="b primary" data-call="${E(p.id)}">Call</button><button class="b" data-edit="${E(p.id)}">Edit</button>
-    ${!p.map?`<button class="link" data-copy="${E(p.id)}" title="Make your own version of this play for ${E(PB.map)}">Copy for ${E(PB.map)}</button>`:""}</div></div>`}).join("");
+   ${p.team_rec&&p.team_rec.n?`<div class="recd">Team record on ${E(PB.map)}: <b>${PCT(p.team_rec.rate)}</b> over ${RN(p.team_rec.n)} (${p.team_rec.won} won)</div>`:""}
+   <div class="acts"><button class="b primary" data-call="${E(p.id)}">Call</button>${p.origin!="team"||PB.team.editor?`<button class="b" data-edit="${E(p.id)}">Edit</button>`:`<button class="b" data-suggest="${E(p.id)}">Suggest a change</button>`}
+    ${p.origin=="team"?`<button class="link" data-talk="${E(p.id)}">Comments${p.talk&&p.talk.comments?" ("+p.talk.comments+")":""}${PB.team.editor&&p.talk&&p.talk.pending?` <span class="badge igl">${p.talk.pending} to review</span>`:""}</button>`:
+     (PB.team.editor?`<button class="link" data-share="${E(p.id)}" title="Add this play to the team playbook">Share with team</button>`:"")}
+    ${!p.map&&p.origin!="team"?`<button class="link" data-copy="${E(p.id)}" title="Make your own version of this play for ${E(PB.map)}">Copy for ${E(PB.map)}</button>`:""}</div></div>`}).join("");
  const hid=PB.all.filter(p=>p.hidden).length;$("pb-hidden-btn").textContent=hid?`Show ${hid} hidden starter play${hid==1?"":"s"}`:"";
  $("pb-empty").classList.toggle("hidden",L.length>0);$("pb-empty").textContent="No plays fit this map and side. Add one with New play.";
  $("pb-plays").querySelectorAll("[data-call]").forEach(x=>x.onclick=()=>pbCall(x.dataset.call,pbState.site||""));
- $("pb-plays").querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>pbEdit(PB.all.find(p=>p.id==x.dataset.edit)));
+ $("pb-plays").querySelectorAll("[data-edit]").forEach(x=>{const p=PB.all.find(p=>p.id==x.dataset.edit);x.onclick=()=>pbEdit(p,p.origin=="team"?"team":"mine")});
+ $("pb-plays").querySelectorAll("[data-suggest]").forEach(x=>x.onclick=()=>pbEdit(PB.all.find(p=>p.id==x.dataset.suggest),"suggest"));
+ $("pb-plays").querySelectorAll("[data-talk]").forEach(x=>x.onclick=()=>pbTalk(x.dataset.talk));
+ $("pb-plays").querySelectorAll("[data-share]").forEach(x=>x.onclick=async()=>{const p=PB.all.find(p=>p.id==x.dataset.share);
+  if(!confirm(`Add ${p.name} to the team playbook? Everyone on the team sees it; you and the backup IGL can change it.`))return;
+  const r=await post("/api/playbook/team/share",{play:p});if(r.error){toast(r.error);return}toast(`${p.name} is in the team playbook`);playbook()});
  $("pb-plays").querySelectorAll("[data-copy]").forEach(x=>x.onclick=()=>{const p=PB.all.find(p=>p.id==x.dataset.copy);
   pbEdit({...p,id:"",name:p.name+" ("+PB.map+")",map:PB.map,site:pbState.site||"",origin:"mine",aliases:[]})})}
 function renderRecent(){const R=PB.recent;
@@ -556,20 +582,45 @@ function pbSites(map,sel){const list=map==PB.map?PB.sites:[];
  $("pb-m-site").innerHTML=`<option value="">Any site</option>`+list.map(x=>`<option${x==sel?" selected":""}>${E(x)}</option>`).join("")+
   (sel&&!list.includes(sel)?`<option selected>${E(sel)}</option>`:"");$("pb-m-site").disabled=!map}
 let pbEditing=null;
-function pbEdit(p){pbEditing=p||{id:"",side:PB.side,map:"",site:"",kind:"site / hit",steps:[],aliases:[]};const q=pbEditing;
- $("pb-m-title").textContent=q.id?"Edit play":"New play";$("pb-m-name").value=q.name||"";$("pb-m-side").value=q.side||"any";
+let pbMode="mine",pbTalkId=null;
+const FIELDS=[["name","Name"],["side","Side"],["map","Map"],["site","Site"],["kind","Kind"],["summary","What it is"],["steps","Steps"],["aliases","Voice names"]];
+function changes(cur,sug){if(!cur||!sug)return"";return FIELDS.map(([k,l])=>{const a=Array.isArray(cur[k])?cur[k].join(" / "):cur[k]||"",b=Array.isArray(sug[k])?sug[k].join(" / "):sug[k]||"";
+ return a==b?"":`<div><b>${l}:</b> ${a?`<s>${E(a)}</s> → `:""}${E(b)||'<span class="sub">(empty)</span>'}</div>`}).join("")||'<div class="sub">No changes to the play itself.</div>'}
+async function pbTalk(id){pbTalkId=id;const t=await (await fetch("/api/playbook/thread?play="+encodeURIComponent(id))).json();
+ if(!t.play){toast("That play isn't in the team playbook any more");return}
+ $("pb-t-title").textContent="Comments on "+t.play.name;$("pb-t-sub").textContent=`Team play by ${t.play.by||"the IGL"}. Anyone on the team can comment or suggest a change; ${t.editor?"you and the other IGL decide":"the IGL decides"} on suggestions.`;
+ $("pb-t-list").innerHTML=t.comments.length?t.comments.map(c=>`<div class="talk"><div class="who"><b>${E(c.by)}</b> · ${E(fmtWhen(c.t))}${c.suggestion?`<span class="st ${E(c.status)}">${c.status=="pending"?"suggested change":E(c.status)}</span>`:""}${c.decided_by&&c.status!="pending"?` <span class="sub">by ${E(c.decided_by)}</span>`:""}</div>
+  ${c.text?`<div style="margin-top:4px">${E(c.text)}</div>`:""}${c.suggestion?`<div class="chg">${changes(c.before||t.play,c.suggestion)}</div>`:""}
+  ${c.suggestion&&c.status=="pending"&&t.editor?`<div class="btns" style="margin-top:6px"><button class="b primary" data-dec="accepted" data-cid="${E(c.id)}">Accept the change</button><button class="b" data-dec="declined" data-cid="${E(c.id)}">Decline</button></div>`:""}</div>`).join(""):
+  '<div class="sub">No comments yet.</div>';
+ $("pb-t-list").querySelectorAll("[data-dec]").forEach(b=>b.onclick=async()=>{const r=await post("/api/playbook/team/decide",{id:b.dataset.cid,status:b.dataset.dec});
+  if(r.error){$("pb-t-err").textContent=r.error;return}toast(b.dataset.dec=="accepted"?"Change made to the team play":"Suggestion declined");pbTalk(id);playbook()});
+ $("pb-t-text").value="";$("pb-t-err").textContent="";$("pb-talk").classList.remove("hidden")}
+$("pb-t-close").onclick=()=>$("pb-talk").classList.add("hidden");
+$("pb-t-send").onclick=async()=>{const r=await post("/api/playbook/team/comment",{play_id:pbTalkId,text:$("pb-t-text").value});
+ if(r.error){$("pb-t-err").textContent=r.error;return}pbTalk(pbTalkId);playbook()};
+function pbEdit(p,mode){pbEditing=p||{id:"",side:PB.side,map:"",site:"",kind:"site / hit",steps:[],aliases:[]};const q=pbEditing;
+ pbMode=mode||"mine";$("pb-m-why-row").classList.toggle("hidden",pbMode!="suggest");$("pb-m-why").value="";
+ $("pb-m-title").textContent=pbMode=="suggest"?"Suggest a change to "+q.name:pbMode=="team"?"Edit team play":q.id?"Edit play":"New play";
+ $("pb-m-save").textContent=pbMode=="suggest"?"Send suggestion":pbMode=="team"?"Save for the team":"Save";$("pb-m-name").value=q.name||"";$("pb-m-side").value=q.side||"any";
  $("pb-m-kind").innerHTML=PB.kinds.map(k=>`<option${k==q.kind?" selected":""}>${E(k)}</option>`).join("");
  $("pb-m-map").innerHTML=`<option value="">Any map</option>`+PB.maps.map(m=>`<option${m==q.map?" selected":""}>${E(m)}</option>`).join("");
  pbSites(q.map,q.site);$("pb-m-sum").value=q.summary||"";$("pb-m-steps").value=(q.steps||[]).join("\n");$("pb-m-alias").value=(q.aliases||[]).join(", ");
- $("pb-m-err").textContent="";$("pb-m-del").classList.toggle("hidden",!q.id);$("pb-m-del").textContent=q.origin=="starter"?"Hide":"Delete";
+ $("pb-m-err").textContent="";$("pb-m-del").classList.toggle("hidden",!q.id||pbMode=="suggest");$("pb-m-del").textContent=q.origin=="starter"?"Hide":pbMode=="team"?"Remove from team":"Delete";
  $("pb-modal").classList.remove("hidden");$("pb-m-name").focus()}
 $("pb-m-map").onchange=()=>pbSites($("pb-m-map").value,"");
 $("pb-m-cancel").onclick=()=>$("pb-modal").classList.add("hidden");
-$("pb-m-save").onclick=async()=>{const r=await post("/api/playbook/save",{play:{id:pbEditing.id,name:$("pb-m-name").value,side:$("pb-m-side").value,
+$("pb-m-save").onclick=async()=>{const play={id:pbEditing.id,name:$("pb-m-name").value,side:$("pb-m-side").value,
  kind:$("pb-m-kind").value,map:$("pb-m-map").value,site:$("pb-m-site").value,summary:$("pb-m-sum").value,steps:$("pb-m-steps").value.split("\n"),
- aliases:$("pb-m-alias").value.split(","),hidden:false}});
- if(r.error){$("pb-m-err").textContent=r.error;return}$("pb-modal").classList.add("hidden");toast("Saved "+r.name);playbook()};
+ aliases:$("pb-m-alias").value.split(","),hidden:false};
+ const r=pbMode=="suggest"?await post("/api/playbook/team/comment",{play_id:pbEditing.id,text:$("pb-m-why").value,suggestion:play}):
+  pbMode=="team"?await post("/api/playbook/team/share",{play}):await post("/api/playbook/save",{play});
+ if(r.error){$("pb-m-err").textContent=r.error;return}$("pb-modal").classList.add("hidden");
+ toast(pbMode=="suggest"?"Suggestion sent to the IGL":pbMode=="team"?"Saved for the team":"Saved "+r.name);playbook()};
 $("pb-m-del").onclick=async()=>{const q=pbEditing,starter=q.origin=="starter";
+ if(pbMode=="team"){if(!confirm(`Take ${q.name} out of the team playbook? Rounds it was called in stay in the record.`))return;
+  const r=await post("/api/playbook/team/remove",{id:q.id});if(r.error){$("pb-m-err").textContent=r.error;return}
+  $("pb-modal").classList.add("hidden");toast(q.name+" taken out of the team playbook");playbook();return}
  if(!starter&&!confirm(`Delete ${q.name}? Rounds it was called in stay in the record under its name.`))return;
  await post("/api/playbook/remove",{id:q.id});$("pb-modal").classList.add("hidden");toast((starter?"Hid ":"Deleted ")+q.name);playbook()};
 $("pb-new").onclick=()=>pbEdit(null);
@@ -689,19 +740,24 @@ async function team(){const t=await (await fetch("/api/team")).json();if(t.error
   <div class="sub" style="margin-top:6px">ATK: ${ops(p.operators.attack)}<br>DEF: ${ops(p.operators.defense)}</div>
   ${p.tips.length?`<div class="sub" style="margin-top:6px">Working on: <b style="color:var(--ink)">${E(p.tips[0].title)}</b></div>`:""}
   <div class="sub" style="margin-top:6px;color:var(--dim)">${p.has_app?"Shares stats: "+E(fmtWhen(p.snapshot)):"No app yet: from match reports only"}</div></div>`).join("");
+ const k=t.talk;
+ $("tm-talk").innerHTML=!k?'<div class="sub">Set up the roster to start the team playbook. Then the IGL shares plays from the Playbook tab (Share with team), and everyone can comment and suggest changes.</div>':
+  `<div class="sub">${k.plays} team play${k.plays==1?"":"s"}${k.editor&&k.pending?` · <b style="color:var(--acc)">${k.pending} suggestion${k.pending==1?"":"s"} waiting for you</b>`:""}</div>`+
+  (k.recent.length?k.recent.map(c=>`<div class="talk"><div class="who"><b>${E(c.by)}</b> on <b>${E(c.play)}</b> · ${E(fmtWhen(c.t))}${c.suggestion?`<span class="st ${E(c.status)}">${c.status=="pending"?"suggested change":E(c.status)}</span>`:""}</div>${c.text?`<div class="sub" style="color:var(--ink)">${E(c.text)}</div>`:""}</div>`).join(""):'<div class="sub" style="margin-top:6px">No comments yet.</div>')+
+  `<div class="btns"><button class="b" onclick="show('playbook')">Open the Playbook</button></div>`;
  $("tm-lineups").innerHTML=t.lineups.map(l=>`<tr><td>${l.players.map(E).join(", ")}</td><td>${l.match_won}–${l.match_lost}</td><td>${WR(l.rounds_won,l.rounds)}</td></tr>`).join("")||'<tr><td colspan="3" class="sub">No squad matches yet.</td></tr>'}
 function rosterModal(){const t=TM;if(!t)return;const cur=t.team||{members:[],igl:t.me&&t.me.profile_id,backups:[]};
  const inTeam=new Set(cur.members.map(m=>m.profile_id)),main={};cur.members.forEach(m=>main[m.profile_id]=m.main);
  const people=[...t.candidates];cur.members.forEach(m=>{if(!people.some(c=>c.profile_id==m.profile_id))people.push({profile_id:m.profile_id,name:m.name,matches:0})});
  $("tm-m-name").value=cur.name||"";$("tm-m-err").textContent="";
  $("tm-m-rows").innerHTML=people.map(c=>{const id=E(c.profile_id),on=inTeam.has(c.profile_id)||(!t.team&&c.me);
-  return `<tr data-pid="${id}" data-name="${E(c.name)}"><td><input type="checkbox" class="tm-in"${on?" checked":""}></td><td>${E(c.name)}${c.me?' <span class="badge">YOU</span>':""}</td><td>${c.matches} matches</td>
+  return `<tr data-pid="${id}" data-name="${E(c.name)}"><td><input type="checkbox" class="tm-in"${on?" checked":""}></td><td><input type="text" class="tm-nm" value="${E(c.name)}" maxlength="40" style="width:150px">${c.me?' <span class="badge">YOU</span>':""}</td><td>${c.matches} matches</td>
    <td><select class="tm-main"><option value="1"${main[c.profile_id]!==false?" selected":""}>Main</option><option value="0"${main[c.profile_id]===false?" selected":""}>Secondary</option></select></td>
    <td><input type="radio" name="tm-igl" value="${id}"${cur.igl==c.profile_id?" checked":""}></td><td><input type="checkbox" class="tm-bk"${(cur.backups||[]).includes(c.profile_id)?" checked":""}></td></tr>`}).join("");
  $("tm-modal").classList.remove("hidden")}
 $("tm-roster").onclick=rosterModal;$("tm-m-cancel").onclick=()=>$("tm-modal").classList.add("hidden");
 $("tm-m-save").onclick=async()=>{const rows=[...document.querySelectorAll("#tm-m-rows tr")];
- const members=rows.filter(r=>r.querySelector(".tm-in").checked).map(r=>({profile_id:r.dataset.pid,name:r.dataset.name,main:r.querySelector(".tm-main").value=="1"}));
+ const members=rows.filter(r=>r.querySelector(".tm-in").checked).map(r=>({profile_id:r.dataset.pid,name:r.querySelector(".tm-nm").value||r.dataset.name,main:r.querySelector(".tm-main").value=="1"}));
  const igl=(document.querySelector('input[name="tm-igl"]:checked')||{}).value||null;
  const backups=rows.filter(r=>r.querySelector(".tm-bk").checked&&r.querySelector(".tm-in").checked).map(r=>r.dataset.pid);
  if(!igl||!members.some(m=>m.profile_id==igl)){$("tm-m-err").textContent="Pick the IGL, and keep them in the squad.";return}
@@ -721,9 +777,9 @@ async function profile(){PF=await (await fetch("/api/profile")).json();
  for(const side of ["attack","defense"]){const d=PF.detected[side],auto=d.role?(PF.roles[side][d.role]||{}).name:"not enough rounds yet";
   $("pf-"+side).innerHTML=`<option value="auto">Auto: ${E(auto)}</option>`+Object.entries(PF.roles[side]).map(([k,r])=>`<option value="${k}">${E(r.name)}</option>`).join("");
   $("pf-"+side).value=PF.saved[side];$("pf-"+side).onchange=()=>pfAbout(side);pfAbout(side);$("pf-"+side+"-found").innerHTML=pfFound(side)}
- $("pf-saved").textContent=""}
+ $("pf-name").value=PF.saved.name||"";$("pf-saved").textContent=""}
 $("pf-save").onclick=async()=>{const team=(document.querySelector('input[name="pf-team"]:checked')||{}).value||"player";
- PF=await post("/api/profile",{team,attack:$("pf-attack").value,defense:$("pf-defense").value});$("pf-saved").textContent="Saved. Tips follow your roles now.";tips()};
+ PF=await post("/api/profile",{team,attack:$("pf-attack").value,defense:$("pf-defense").value,name:$("pf-name").value});$("pf-saved").textContent="Saved. Tips follow your roles now.";tips()};
 document.addEventListener("click",e=>{if(e.target.id=="tips-pf")show("profile")});
 
 // ---- tips ----

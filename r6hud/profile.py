@@ -23,7 +23,8 @@ TEAM_ROLES = {"igl": "IGL (in-game leader)", "player": "Player"}
 SIDES = ("attack", "defense")
 MIN_ROUNDS = 8          # rounds on a side before "auto" names a role
 OTHER_ROLE = 0.5        # an operator's other roles count this much of a round
-DEFAULT = {"team": "player", "attack": "auto", "defense": "auto"}
+DEFAULT = {"team": "player", "attack": "auto", "defense": "auto", "name": ""}
+NAME_MAX = 24             # "name": what teammates see (streamer mode changes the in-game name every match)
 
 
 def table() -> dict:
@@ -71,6 +72,7 @@ def clean(p: dict) -> dict:
         v = p.get(side)
         if v == "auto" or v in roles(side):
             out[side] = v
+    out["name"] = " ".join(str(p.get("name") or "").split())[:NAME_MAX]
     return out
 
 
@@ -78,6 +80,8 @@ def save(p: dict, store: Path = STORE) -> dict:
     """Keeps the stored value of anything missing or not valid in p."""
     old = load(store)
     out = {k: p[k] if k in p and clean({k: p[k]})[k] == p[k] else old[k] for k in DEFAULT}
+    if "name" in p:
+        out["name"] = clean({"name": p["name"]})["name"]
     Path(store).parent.mkdir(parents=True, exist_ok=True)
     Path(store).write_text(json.dumps(out, indent=1), encoding="utf-8")
     return out

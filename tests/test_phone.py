@@ -133,9 +133,9 @@ def test_snapshot(service, tmp_path):
     assert service.snapshot()["made"] is None                          # no folder: nothing
     service.settings["snapshot_folder"] = str(drive)
     info = service.snapshot()
-    assert info["error"] is None and info["path"].endswith("Billy\\snapshot.json") or info["path"].endswith("Billy/snapshot.json")
-    data = json.loads((drive / "Billy" / "snapshot.json").read_text(encoding="utf-8"))
-    assert data["player"] == "Billy" and data["version"] == snapshot.VERSION
+    assert info["error"] is None and info["path"].replace("\\", "/").endswith("r6hud/player-p1/snapshot.json")
+    data = json.loads((drive / "player-p1" / "snapshot.json").read_text(encoding="utf-8"))
+    assert data["player"] == "Billy" and data["profile_id"] == "p1" and data["version"] == snapshot.VERSION
     assert data["replays"][0]["id"] == "abc-123" and data["replays"][0]["team"][1]["name"] == "Mate"
     assert data["profile"]["effective"]["attack"] is None or isinstance(data["profile"]["effective"]["attack"], str)
     text = json.dumps(data)
@@ -145,7 +145,11 @@ def test_snapshot(service, tmp_path):
     from r6hud import playbook as pb
     pb.call("s-fast-hit", "Bank", "attack", path=service.play_calls, store=service.play_store)
     assert service.snapshot()["path"] and service._snap_fp == snapshot.fingerprint(service)
-    assert not list((drive / "Billy").glob("*.part"))
+    assert not list((drive / "player-p1").glob("*.part"))
+    from r6hud import profile
+    profile.save({"name": "Yak"}, service.profile_path)                 # streamer mode: your chosen name
+    service.snapshot()
+    assert json.loads((drive / "player-p1" / "snapshot.json").read_text(encoding="utf-8"))["player"] == "Yak"
 
 
 def test_snapshot_bad_folder(service, tmp_path):

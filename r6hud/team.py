@@ -327,11 +327,15 @@ def shared_habits(snaps: dict) -> list[dict]:
 
 # ---- the view -------------------------------------------------------------------------------
 
-def view(folder: Path | None, own_reps: list[dict]) -> dict:
-    """Everything the Team tab shows."""
+def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None) -> dict:
+    """Everything the Team tab shows. Names: a player's own name on the team (their snapshot,
+    or my_name for you), else the roster's, else the in-game name of the latest match (which
+    streamer mode changes every match)."""
     snaps = load_snapshots(folder)
     team = load_team(folder)
     me = me_of(own_reps)
+    if me and my_name:
+        me = {**me, "name": my_name}
     copies = [("me", r) for r in own_reps]
     snap_by_pid = {}
     for s in snaps:
@@ -352,10 +356,12 @@ def view(folder: Path | None, own_reps: list[dict]) -> dict:
                 names[p["profile_id"]] = p.get("name") or names.get(p["profile_id"], "?")
     if team and team["members"]:
         roster = {m["profile_id"] for m in team["members"]}
-        for m in team["members"]:
-            names.setdefault(m["profile_id"], m["name"])
+        names.update({m["profile_id"]: m["name"] for m in team["members"] if m.get("name") and m["name"] != "?"})
     else:
         roster = set(snap_by_pid) | ({me["profile_id"]} if me else set())
+    names.update({pid: s["player"] for pid, s in snap_by_pid.items() if s.get("player")})
+    if me and my_name:
+        names[me["profile_id"]] = my_name
     squad = [m for m in matches if len(_ids(m["rep"]) & roster) >= min(SQUAD_MIN, max(1, len(roster)))]
     rounds = [r for m in squad for r in rounds_of(m, roster)]
     results = [m["rep"].get("won") for m in squad]
@@ -363,6 +369,7 @@ def view(folder: Path | None, own_reps: list[dict]) -> dict:
     players = []
     for m in members:
         st = player_stats(m["profile_id"], rounds, snap_by_pid.get(m["profile_id"]), names.get(m["profile_id"]))
+        st["name"] = names.get(m["profile_id"]) or st["name"]
         st.update({"main": m["main"], "igl": bool(team and team.get("igl") == m["profile_id"]),
                    "backup": bool(team and m["profile_id"] in team.get("backups", [])),
                    "me": bool(me and me["profile_id"] == m["profile_id"]), "has_app": m["profile_id"] in snap_by_pid})

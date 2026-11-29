@@ -182,10 +182,11 @@ def calls(path: Path = CALLS) -> list[dict]:
 
 
 def call(play_id: str, map_name: str = "", side: str = "", site: str = "", t: float | None = None,
-         path: Path = CALLS, store: Path = STORE) -> dict:
-    """A click: this play for the round being played or about to start."""
+         path: Path = CALLS, store: Path = STORE, extra: list[dict] | None = None) -> dict:
+    """A click: this play for the round being played or about to start. extra: other plays
+    you can call (the team's, r6hud.teamplay)."""
     import time
-    if not any(p["id"] == play_id for p in load(store)):
+    if not any(p["id"] == play_id for p in load(store) + list(extra or [])):
         raise PlaybookError("no such play")
     c = {"id": "c-" + secrets.token_hex(5), "play_id": play_id, "t": round(float(t or time.time()), 2),
          "map": _clean_text(map_name, 40), "side": side if side in SIDES else "",

@@ -22,8 +22,10 @@ def test_save_cleans(tmp_path):
     st = tmp_path / "p.json"
     assert profile.load(st) == profile.DEFAULT
     p = profile.save({"team": "igl", "attack": "hard_breach", "defense": "nonsense", "x": 1}, st)
-    assert p == {"team": "igl", "attack": "hard_breach", "defense": "auto"}
+    assert p == {"team": "igl", "attack": "hard_breach", "defense": "auto", "name": ""}
     assert profile.save({"team": "boss"}, st)["team"] == "igl"
+    assert profile.save({"name": "  Billy   the IGL  "}, st)["name"] == "Billy the IGL"
+    assert profile.save({"team": "player"}, st)["name"] == "Billy the IGL"        # kept
     assert json.loads(st.read_text(encoding="utf-8"))["attack"] == "hard_breach"
 
 
@@ -87,4 +89,4 @@ def test_service_profile_and_tips(tmp_path):
     assert v["effective"]["attack"] == "intel" and v["effective"]["defense"] == "trapper"
     assert v["names"] == {"attack": "Intel", "defense": "Trapper"}
     v = s.profile_save({"team": "igl", "defense": "anchor"})
-    assert v["saved"] == {"team": "igl", "attack": "auto", "defense": "anchor"}
+    assert v["saved"] == {"team": "igl", "attack": "auto", "defense": "anchor", "name": ""}

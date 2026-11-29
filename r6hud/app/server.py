@@ -65,6 +65,10 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.home())
             if path == "/api/profile":
                 return self._send(200, service.profile())
+            if path == "/api/playbook/thread":
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                return self._send(200, service.team_play_thread(q.get("play") or ""))
             if path == "/api/phone":
                 return self._send(200, service.phone_status())
             if path == "/api/team":
@@ -210,7 +214,17 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                         return self._send(200, service.play_save(body.get("play") or {}))
                     if path == "/api/playbook/remove":
                         return self._send(200, {"removed": service.play_remove(str(body.get("id") or ""))})
-                except PlaybookError as e:
+                    if path == "/api/playbook/team/share":
+                        return self._send(200, service.team_play_share(body.get("play") or {}))
+                    if path == "/api/playbook/team/remove":
+                        return self._send(200, {"removed": service.team_play_remove(str(body.get("id") or ""))})
+                    if path == "/api/playbook/team/comment":
+                        return self._send(200, service.team_play_comment(body))
+                    if path == "/api/playbook/team/decide":
+                        return self._send(200, service.team_play_decide(body))
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except (PlaybookError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
             if path == "/api/settings":

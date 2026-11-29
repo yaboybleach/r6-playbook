@@ -85,6 +85,15 @@ def test_view_weak_points_and_players(tmp_path):
     assert {c["profile_id"] for c in v["candidates"]} >= {ME, DAWSON}
 
 
+def test_names_survive_streamer_mode(tmp_path):
+    a = rep("Match-a", "2026-11-28T20:00:00")
+    b = rep("Match-b", "2026-11-28T21:00:00", match_id="m2")
+    b["team"][0]["name"] = "hugeXray"                               # streamer mode: a new name each match
+    v = team.view(None, [a, b], my_name="Yak")
+    assert v["me"]["name"] == "Yak" and next(p for p in v["players"] if p["me"])["name"] == "Yak"
+    assert team.view(None, [a, b])["me"]["profile_id"] == ME
+
+
 def test_view_without_folder_uses_your_reports():
     v = team.view(None, [rep("Match-a", "2026-11-28T20:00:00")])
     assert not v["folder_ok"] and v["team"] is None and v["record"]["matches"] == 1 and v["can_edit"]
