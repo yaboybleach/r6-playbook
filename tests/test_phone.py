@@ -223,3 +223,56 @@ def test_no_certificate_means_http(tmp_path):
         assert not st["https"] and st["https_error"].startswith("HTTPS") and st["address"].startswith("http://127.0.0.1:")
     finally:
         s.phone.stop()
+
+
+def _post(url, body, cookie=None, header=True):
+    h = {"Content-Type": "application/json"}
+    if cookie:
+        h["Cookie"] = cookie
+    if header:
+        h["X-R6-Phone"] = "1"
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers=h, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def test_phone_calls_plays_only_when_allowed(service):
+    from r6hud import playbook as pb
+    service.phone.apply(True, 0)
+    try:
+        base = service.phone.address
+        code, headers, _ = _get(service.phone.pair_link()["url"])
+        cookie = headers["Set-Cookie"].split(";")[0]
+        call = {"play_id": "s-fast-hit", "map": "Bank", "side": "attack", "site": ""}
+        assert _post(base + "api/call", call)[0] == 401                          # not paired
+        code, body = _post(base + "api/call", call, cookie)
+        assert code == 403 and "only view" in body["error"]                      # paired, view only
+        dev = service.phone.devices.list()[0]
+        service.phone.devices.set_perms(dev["id"], ["view", "call"])
+        assert _post(base + "api/call", call, cookie, header=False)[0] == 403    # not from the app's page
+        code, c = _post(base + "api/call", call, cookie)
+        assert code == 200 and c["source"] == "phone" and c["play_id"] == "s-fast-hit"
+        assert [x["id"] for x in pb.calls(service.play_calls)] == [c["id"]]
+        assert json.loads(_get(base + "api/me", cookie)[2])["perms"] == ["view", "call"]
+        assert _post(base + "api/call", {"play_id": "nope"}, cookie)[0] == 400
+        other = pb.call("s-fast-hit", "Bank", "attack", path=service.play_calls, store=service.play_store)
+        assert _post(base + "api/uncall", {"id": other["id"]}, cookie)[0] == 403  # not this phone's call
+        assert _post(base + "api/uncall", {"id": c["id"]}, cookie) == (200, {"removed": True})
+        assert [x["id"] for x in pb.calls(service.play_calls)] == [other["id"]]
+        code, t = 200, json.loads(_get(base + "api/team", cookie)[2])
+        assert "error" in t or not t.get("folder_ok")                             # no team folder in the test
+    finally:
+        service.phone.stop()
+
+
+def test_phone_team_hides_folders(service, monkeypatch):
+    monkeypatch.setattr(service, "team_view", lambda refresh=True: {
+        "folder": "H:/My Drive/team", "folder_ok": True, "candidates": [{"name": "x"}],
+        "snapshots": [{"player": "Dawson", "made": "2026-11-29T10:00:00", "folder": "H:/My Drive/team/player-1"}],
+        "players": [{"name": "Dawson", "snapshot": "H:/My Drive/team/player-1/snapshot.json"}]})
+    t = phone.phone_team(service)
+    assert "folder" not in t and "candidates" not in t and "H:/" not in json.dumps(t)
+    assert t["snapshots"] == [{"player": "Dawson", "made": "2026-11-29T10:00:00"}]

@@ -955,7 +955,7 @@ class Service:
                    "side": u["side"], "site": u["site"], "won": u["won"], "score": u["score"], "match": u["match"]}
                   for u in uses]
         recent += [{"t": c["t"], "when": None, "play": names.get(c["play_id"], "(deleted play)"), "play_id": c["play_id"],
-                    "source": "click", "call_id": c["id"], "map": c.get("map"), "round": None, "side": c.get("side"),
+                    "source": c.get("source", "click"), "call_id": c["id"], "map": c.get("map"), "round": None, "side": c.get("side"),
                     "site": c.get("site"), "won": None, "score": None, "match": None, "pending": True}
                    for c in playbook.pending(clicks, reps)]
 
@@ -970,13 +970,14 @@ class Service:
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
                                                "aliases", "origin", "hidden", "by", "updated", "operators", "source")} for p in plays]}
 
-    def play_call(self, body: dict) -> dict:
+    def play_call(self, body: dict, source: str = "click") -> dict:
         from .. import playbook
         from .. import teamplay
         ctx = self._team_ctx()
         extra = teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else []
         return playbook.call(str(body.get("play_id") or ""), body.get("map") or "", body.get("side") or "",
-                             body.get("site") or "", path=self.play_calls, store=self.play_store, extra=extra)
+                             body.get("site") or "", path=self.play_calls, store=self.play_store, extra=extra,
+                             source=source)
 
     def play_uncall(self, call_id: str) -> bool:
         from .. import playbook
@@ -1078,11 +1079,12 @@ class Service:
         f = self.settings.get("snapshot_folder")
         return Path(f) if f else None
 
-    def team_view(self) -> dict:
-        """The Team tab (r6hud.team): your snapshot is brought up to date first."""
+    def team_view(self, refresh: bool = True) -> dict:
+        """The Team tab (r6hud.team): your snapshot is brought up to date first (refresh)."""
         from .. import replays, team
         from .. import teamplay
-        self.snapshot()
+        if refresh:
+            self.snapshot()
         from .. import profile
         v = team.view(self.team_folder(), replays.stored(self.replay_store), profile.load(self.profile_path).get("name"))
         ctx = self._team_ctx()

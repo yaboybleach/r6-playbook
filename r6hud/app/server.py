@@ -226,6 +226,9 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(400, {"error": str(e)})
             if path == "/api/phone/pair":
                 return self._send(200, service.phone.pair_link())
+            if path == "/api/phone/perms":
+                perms = ["view", "call"] if body.get("call") else ["view"]
+                return self._send(200, {"ok": service.phone.devices.set_perms(str(body.get("id") or ""), perms)})
             if path == "/api/phone/remove":
                 return self._send(200, {"removed": service.phone.devices.remove(str(body.get("id") or ""))})
             if path == "/api/snapshot/now":

@@ -194,16 +194,19 @@ def calls(path: Path = CALLS) -> list[dict]:
     return _read(path, {"calls": []})["calls"]
 
 
+CALL_SOURCES = ("click", "phone")
+
+
 def call(play_id: str, map_name: str = "", side: str = "", site: str = "", t: float | None = None,
-         path: Path = CALLS, store: Path = STORE, extra: list[dict] | None = None) -> dict:
-    """A click: this play for the round being played or about to start. extra: other plays
-    you can call (the team's, r6hud.teamplay)."""
+         path: Path = CALLS, store: Path = STORE, extra: list[dict] | None = None, source: str = "click") -> dict:
+    """A click (in the app, or "phone": from a paired phone): this play for the round being
+    played or about to start. extra: other plays you can call (the team's, r6hud.teamplay)."""
     import time
     if not any(p["id"] == play_id for p in load(store) + list(extra or [])):
         raise PlaybookError("no such play")
     c = {"id": "c-" + secrets.token_hex(5), "play_id": play_id, "t": round(float(t or time.time()), 2),
          "map": _clean_text(map_name, 40), "side": side if side in SIDES else "",
-         "site": _clean_text(site, LIMITS["site"]), "source": "click"}
+         "site": _clean_text(site, LIMITS["site"]), "source": source if source in CALL_SOURCES else "click"}
     with _lock:
         data = _read(path, {"calls": []})
         data["calls"].append(c)

@@ -16,11 +16,14 @@ server gets a certificate for this PC's Tailscale name (morergb.<tailnet>.ts.net
 says why, instead of a black screen. Without certificates it serves plain http as before
 (Tailscale itself encrypts the traffic either way).
 
-Each phone has permissions: "view" for now. Calling plays from the phone will be a permission
-on the same pairing ("call"), so phones paired today won't need pairing again.
+Each phone has permissions: "view" (every paired phone: stats, tips, the playbook, the team
+view) and "call", which Settings turns on per phone: calling a play from the phone's Playbook,
+the same as a click in the app, and taking back a call it made in the last few minutes. Calls are
+POSTs with the phone's key, a JSON body and the X-R6-Phone header (a page on another site can't
+send that, so it can't call plays through a paired phone's browser).
 
-The phone gets read-only data: no recorder, settings, deleting or scans, no video or pictures,
-no file paths, and callout transcripts only when Settings allows them on phones.
+Otherwise the phone gets read-only data: no recorder, settings, deleting or scans, no video or
+pictures, no file paths, and callout transcripts only when Settings allows them on phones.
 """
 from __future__ import annotations
 
@@ -45,7 +48,9 @@ PAGE = Path(__file__).with_name("phone.html")
 PORT = 8767
 PAIR_S = 600                      # a pairing link works this long, once
 COOKIE = "r6hud_phone"
-PERMS = ("view", "call")          # "call": calling plays from the phone (planned)
+PERMS = ("view", "call")          # "call": calling plays from the phone
+UNDO_S = 300                      # a phone can take back its own call for this long
+MAX_BODY = 8192
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
 TLS_DIR = ROOT / "out" / "phone_tls"
 RENEW_S = 12 * 3600               # how often the certificate is checked for renewal
@@ -367,6 +372,8 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 return self._send(200, private(service.profile()))
             if path == "/api/playbook":
                 return self._send(200, private(service.playbook(q.get("map"), q.get("side"), q.get("site"))))
+            if path == "/api/team":
+                return self._send(200, phone_team(service))
             if path == "/api/me":
                 return self._send(200, {"name": dev["name"], "perms": dev.get("perms") or [], "transcripts": mode != "hidden"})
             parts = path.strip("/").split("/")
@@ -377,12 +384,60 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 return self._send(200, private(d)) if d else self._send(404, {"error": "no such match"})
             return self._send(404, {"error": "not found"})
 
-        def do_POST(self):                      # read-only for now (calling plays will be a POST)
-            return self._send(405, {"error": "read-only"})
+        def do_POST(self):
+            path = urlsplit(self.path).path
+            if path not in ("/api/call", "/api/uncall"):
+                return self._send(405, {"error": "read-only"})
+            if self.headers.get("X-R6-Phone") != "1" or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+                return self._send(403, {"error": "not from the app's page"})
+            dev = devices.check(self._key(), "call")
+            if dev is None:
+                if devices.check(self._key()) is None:
+                    return self._send(401, {"error": "not paired"})
+                return self._send(403, {"error": "this phone can only view: allow calling in R6 Playbook, Settings, Phone"})
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(min(n, MAX_BODY)) or b"{}") if 0 < n <= MAX_BODY else {}
+            except ValueError:
+                return self._send(400, {"error": "bad request"})
+            from ..playbook import PlaybookError
+            try:
+                if path == "/api/call":
+                    c = service.play_call(body if isinstance(body, dict) else {}, source="phone")
+                    with _calls_lock:
+                        _phone_calls[c["id"]] = (dev["id"], time.time())
+                    return self._send(200, c)
+                cid = str((body or {}).get("id") or "")
+                with _calls_lock:
+                    who, at = _phone_calls.get(cid, (None, 0))
+                if who != dev["id"] or time.time() - at > UNDO_S:
+                    return self._send(403, {"error": "only a call from this phone, in the last few minutes"})
+                return self._send(200, {"removed": service.play_uncall(cid)})
+            except (PlaybookError, ValueError) as e:
+                return self._send(400, {"error": str(e)})
+            except Exception as e:              # noqa: BLE001
+                return self._send(500, {"error": f"{type(e).__name__}: {e}"})
 
     srv = _Server((host, port), Handler)
     srv.tls = tls
     return srv
+
+
+_phone_calls: dict[str, tuple[str, float]] = {}      # call id -> (phone, when): what each phone may undo
+_calls_lock = threading.Lock()
+
+
+def phone_team(service) -> dict:
+    """The Team tab for a phone: the team view without folders or the players to pick from."""
+    try:
+        v = service.team_view(refresh=False)
+    except Exception as e:                      # noqa: BLE001  (no team folder yet, etc.)
+        return {"error": str(e)}
+    v = {k: x for k, x in v.items() if k not in ("folder", "candidates")}
+    v["snapshots"] = [{"player": s.get("player"), "made": s.get("made")} for s in v.get("snapshots") or []]
+    for p in v.get("players") or []:
+        p.pop("snapshot", None)
+    return private(v)
 
 
 class PhoneAccess:

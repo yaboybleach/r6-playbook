@@ -55,6 +55,12 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
 .offline b{display:block;color:var(--acc);margin-bottom:2px}.offline button{display:block;margin-top:8px;font:inherit;padding:8px 14px;border-radius:10px;border:0;background:var(--acc);color:#111}
 .empty{color:var(--mut);text-align:center;padding:30px 10px}
 .err{color:var(--neg)}
+.callb{border:0;border-radius:10px;background:var(--acc);color:#111;font-weight:800;font-size:15px;padding:10px 16px;margin-top:10px;width:100%}
+.callb.sm{width:auto;padding:7px 14px;font-size:14px;margin-top:8px}
+.callb:disabled{opacity:.5}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));background:#1b1e23;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:9}
+.toast button{margin-left:auto;background:none;border:0;color:var(--acc);font-weight:700;font-size:15px}
+.stat{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat .card{margin:0;padding:12px}.stat .v{font-size:20px;font-weight:800}
 </style></head><body>
 <header><div class="brand"><i></i>R6 Playbook</div><span class="ro" id="ro">view only</span></header>
 <div class="offline hidden" id="offline"><b>Can't reach your PC</b>Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.<span id="off-when"></span>
@@ -64,6 +70,7 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
  <section id="matches" class="hidden"></section>
  <section id="tips" class="hidden"></section>
  <section id="playbook" class="hidden"></section>
+ <section id="team" class="hidden"></section>
  <section id="profile" class="hidden"></section>
 </main>
 <nav>
@@ -71,6 +78,7 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
  <button data-tab="matches"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Matches</button>
  <button data-tab="tips"><svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.6 1 2.5h6c0-.9.2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>Tips</button>
  <button data-tab="playbook"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/></svg>Playbook</button>
+ <button data-tab="team"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.6"/><path d="M3 20c1-3.5 3.3-5 6-5s5 1.5 6 5M15 15.2c2.6-.4 4.8.9 6 4.3"/></svg>Team</button>
  <button data-tab="profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
 </nav>
 <script>
@@ -92,6 +100,21 @@ async function get(u){let r;
  try{localStorage.setItem("c:"+u,JSON.stringify({t:Date.now(),data:j}))}catch(e){}
  return j}
 function fail(el,e){$(el).innerHTML=`<div class="card err">${E(e==OFFLINE_MSG?e:"Couldn't load: "+e)}</div>`}
+let ME={perms:["view"]};const CAN_CALL=()=>(ME.perms||[]).includes("call");
+get("/api/me").then(m=>{ME=m;$("ro").textContent=CAN_CALL()?"can call plays":"view only";if(sessionStorage.getItem("tab")=="playbook")playbook()}).catch(()=>{});
+async function postJ(u,b){const r=await fetch(u,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-R6-Phone":"1"},body:JSON.stringify(b||{})});
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.error)throw j.error||("error "+r.status);return j}
+let toastT=null;
+function toast(html,undo){document.querySelectorAll(".toast").forEach(t=>t.remove());clearTimeout(toastT);
+ const t=document.createElement("div");t.className="toast";t.innerHTML=`<span>${html}</span>`+(undo?'<button>Undo</button>':"");document.body.appendChild(t);
+ if(undo)t.querySelector("button").onclick=async()=>{t.remove();try{await undo();toast("Call taken back")}catch(e){toast(E(e))}};
+ toastT=setTimeout(()=>t.remove(),undo?8000:3000)}
+async function callPlay(id,name,site){if(!navigator.onLine){toast("You're offline: the call can't reach your PC");return}
+ try{const c=await postJ("/api/call",{play_id:id,map:PBQ.map||"",side:PBQ.side||"",site:site||""});
+  if(navigator.vibrate)navigator.vibrate(30);
+  toast(`Called <b>${E(name)}</b>`,()=>postJ("/api/uncall",{id:c.id}).then(()=>playbook()));playbook()}
+ catch(e){toast(E(e))}}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-call]");if(b)callPlay(b.dataset.call,b.dataset.name,b.dataset.site)});
 if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
 function when(iso){if(!iso)return"";const d=new Date(iso);if(isNaN(d))return iso;
  const days=Math.floor((new Date().setHours(0,0,0,0)-new Date(d).setHours(0,0,0,0))/864e5);
@@ -164,7 +187,7 @@ async function tips(){let t;try{t=await get("/api/tips")}catch(e){return fail("t
  if(t.watching.length)s+=`<h2>Watching</h2><div class="card">`+t.watching.map(x=>`<div class="sub" style="margin:4px 0"><b style="color:var(--ink)">${E(x.title)}</b> · ${x.n} fights so far</div>`).join("")+`</div>`;
  $("tips").innerHTML=`<div class="sub" style="margin:0 2px 8px">From your last ${t.matches} matches (${t.fights} fights).</div>`+s}
 
-// ---- Playbook (view only) ----
+// ---- Playbook (calls: phones allowed to call plays) ----
 let PBQ=JSON.parse(localStorage.getItem("pbq")||"{}");
 async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",side:PBQ.side||"attack"});
  try{b=await get("/api/playbook?"+q)}catch(e){return fail("playbook",e)}
@@ -173,17 +196,39 @@ async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",sid
  let s=`<div class="ctl"><select id="pq-map">${b.maps.map(m=>`<option${m==b.map?" selected":""}>${E(m)}</option>`).join("")}</select>
   <div class="seg"><button data-sd="attack" class="${b.side=="attack"?"on":""}">Attack</button><button data-sd="defense" class="${b.side=="defense"?"on":""}">Defense</button></div></div>`;
  s+=k?`<div class="card pick"><div class="eyebrow">Call this</div><div style="font-size:19px;font-weight:800;margin-top:4px">${E(k.name)}${k.site?` <span class="sub">on ${E(k.site)}</span>`:""}</div>
-   <div class="sub" style="margin-top:4px">${PCT(k.rate)} a round over ${k.n} rounds (${k.won} won), against your usual ${PCT(base.rate)}. ${Math.min(99,Math.round(k.sure*100))}% sure it's better.</div></div>`:
+   <div class="sub" style="margin-top:4px">${PCT(k.rate)} a round over ${k.n} rounds (${k.won} won), against your usual ${PCT(base.rate)}. ${Math.min(99,Math.round(k.sure*100))}% sure it's better.</div>
+   ${CAN_CALL()?`<button class="callb" data-call="${E(k.id)}" data-name="${E(k.name)}" data-site="${E(k.site||"")}">Call ${E(k.name)}</button>`:""}</div>`:
   `<div class="card"><div class="eyebrow">Call this</div><div class="sub" style="margin-top:4px">No pick yet for ${E(b.map)} ${E(b.side)}. Your usual: ${PCT(base.rate)} a round (${base.rounds} rounds, ${E(base.where)}).</div></div>`;
  const VD={recommended:"Recommended",avoid:"Avoid here",even:"About usual",trying:"Trying",new:"New"};
  s+=`<h2>Plays</h2>`+b.plays.map(p=>{const h=p.here;return `<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:16px">${E(p.name)}</b><span class="vd ${E(h.verdict)}">${VD[h.verdict]||E(h.verdict)}</span></div>
   <div class="sub" style="margin-top:4px">${E(p.summary)}</div>
   <div class="sub" style="margin-top:8px">${h.n?`On ${E(b.map)}: <b style="color:var(--ink)">${PCT(h.rate)}</b> over ${h.n} rounds (${h.won} won)`:`On ${E(b.map)}: not called yet`}</div>
-  ${h.n?`<div class="meter"><i style="width:${Math.round((h.rate||0)*100)}%"></i></div>`:""}</div>`}).join("");
+  ${h.n?`<div class="meter"><i style="width:${Math.round((h.rate||0)*100)}%"></i></div>`:""}
+  ${CAN_CALL()?`<button class="callb sm" data-call="${E(p.id)}" data-name="${E(p.name)}" data-site="${E(p.site||"")}">Call</button>`:""}</div>`}).join("");
  if(b.recent.length)s+=`<h2>Recent calls</h2><div class="card" style="padding:4px 16px">`+b.recent.slice(0,10).map(r=>`<div class="row"><div class="grow"><div class="t">${E(r.play)}</div><div class="sub">${r.pending?"waiting for the match report":`${E(r.map||"")} R${E(r.round)} · ${E(r.source)}`}</div></div>${r.pending?"":r.won===true?'<span class="wl w">W</span>':r.won===false?'<span class="wl l">L</span>':""}</div>`).join("")+`</div>`;
  $("playbook").innerHTML=s;
  $("pq-map").onchange=e=>{PBQ.map=e.target.value;playbook()};
  document.querySelectorAll("[data-sd]").forEach(x=>x.onclick=()=>{PBQ.side=x.dataset.sd;playbook()})}
+
+// ---- Team (r6hud.team: the squad's matches from everyone's snapshots) ----
+async function team(){let t;try{t=await get("/api/team")}catch(e){return fail("team",e)}
+ if(t.error||!t.folder_ok){$("team").innerHTML=`<div class="card sub">${E(t.error||"Set up the team folder in R6 Playbook on your PC (Team tab).")}</div>`;return}
+ const r=t.record||{},P=t.patterns||{},pc=x=>x&&x.n?`${PCT(x.won/x.n)} <span class="sub">(${x.won}/${x.n})</span>`:"–";
+ let s=`<div class="card"><div class="eyebrow">${E((t.team||{}).name||"Your squad")}</div><div class="map">${r.won??0}–${r.lost??0} <span class="sub">in ${r.matches??0} squad matches</span></div>
+  <div class="sub">Rounds ${r.rounds_won??0}/${r.rounds??0} won · ${(t.snapshots||[]).length} of ${(t.players||[]).length} players share stats</div></div>`;
+ if((t.weak||[]).length)s+=`<h2>Weak points</h2>`+t.weak.slice(0,6).map(w=>`<div class="card"><div style="font-weight:700;font-size:16px">${E(w.title)}</div>
+  <div class="sub" style="margin-top:4px">${E(w.evidence)}</div>${w.advice?`<div style="margin-top:8px"><b>Try:</b> ${E(w.advice)}</div>`:""}</div>`).join("");
+ s+=`<h2>How rounds go</h2><div class="stat">`+[["First blood ours",P.first_blood_ours],["After our first kill",P.after_first_blood],["After our first death",P.after_first_death],
+  ["After we plant",P.after_plant],["Attack",P.attack],["Defense",P.defense]].map(([k,x])=>`<div class="card"><div class="sub">${k}</div><div class="v">${pc(x)}</div></div>`).join("")+`</div>`;
+ if((t.players||[]).length)s+=`<h2>Players</h2><div class="card" style="padding:4px 16px">`+t.players.map(p=>`<div class="row"><div class="grow"><div class="t">${E(p.name)}${p.igl?' <span class="chip">IGL</span>':p.backup?' <span class="chip">Backup IGL</span>':""}</div>
+  <div class="sub">${E([p.roles&&p.roles.attack,p.roles&&p.roles.defense].filter(Boolean).join(" / ")||"roles: not enough rounds")} · opening ${p.first_kills}–${p.first_deaths}</div></div>
+  <div class="sub">${p.rounds?PCT(p.won/p.rounds):"–"}<br>${p.rounds} rds</div></div>`).join("")+`</div>`;
+ if((t.lineups||[]).length)s+=`<h2>Lineups</h2><div class="card" style="padding:4px 16px">`+t.lineups.slice(0,4).map(l=>`<div class="row"><div class="grow"><div class="t" style="font-size:14px">${E(l.players.join(", "))}</div>
+  <div class="sub">${l.match_won}–${l.match_lost} in matches · rounds ${l.rounds_won}/${l.rounds}</div></div></div>`).join("")+`</div>`;
+ const tk=t.talk;if(tk&&(tk.recent||[]).length)s+=`<h2>Playbook talk</h2><div class="card" style="padding:4px 16px">`+tk.recent.map(c=>`<div class="row"><div class="grow"><div class="t" style="font-size:14px">${E(c.by||"")} on ${E(c.play)}</div>
+  <div class="sub">${E(c.suggestion?"Suggested a change"+(c.status?" · "+c.status:""):(c.text||""))}</div></div></div>`).join("")+`</div>`+
+  (tk.pending?`<div class="sub" style="margin:6px 2px">${tk.pending} suggestion${tk.pending==1?"":"s"} waiting for the IGL (on the PC).</div>`:"");
+ $("team").innerHTML=s}
 
 // ---- Profile ----
 async function profile(){let p;try{p=await get("/api/profile")}catch(e){return fail("profile",e)}
@@ -196,11 +241,11 @@ async function profile(){let p;try{p=await get("/api/profile")}catch(e){return f
   `<div class="sub" style="text-align:center;margin:14px 0">Change your roles in R6 Playbook on your PC.</div>`}
 
 // ---- tabs ----
-const LOAD={home,matches,tips,playbook,profile};
+const LOAD={home,matches,tips,playbook,team,profile};
 function show(tab){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));
  if(!$(tab).innerHTML)$(tab).innerHTML='<div class="empty">loading…</div>';LOAD[tab]();scrollTo(0,0);sessionStorage.setItem("tab",tab)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
-show(sessionStorage.getItem("tab")||"home");
+show(LOAD[location.hash.slice(1)]?location.hash.slice(1):sessionStorage.getItem("tab")||"home");
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=sessionStorage.getItem("tab")||"home";if(t!="matches")LOAD[t]()}});
 </script></body></html>

@@ -626,7 +626,7 @@ function renderRecent(){const R=PB.recent;
  $("pb-recent").innerHTML=R.map(r=>{const t=r.t?new Date(r.t*1000).toISOString():r.when;
   const where=r.pending?'<span class="sub">waiting for the match report</span>':`${E(r.map)} R${E(r.round)} ${SIDE(r.side)}${r.site?` <span class="sub">${E(r.site)}</span>`:""}`;
   const res=r.pending?"":r.won==null?'<span class="sub">no result</span>':`${WL(r.won)} <span class="sub">${r.score==.5?"½ (planted)":r.score}</span>`;
-  return `<tr><td>${E(when(t))}</td><td>${E(r.play)}</td><td>${where}</td><td>${res}</td><td class="sub">${r.source=="voice"?"Voice":"Click"}</td>
+  return `<tr><td>${E(when(t))}</td><td>${E(r.play)}</td><td>${where}</td><td>${res}</td><td class="sub">${r.source=="voice"?"Voice":r.source=="phone"?"Phone":"Click"}</td>
    <td>${r.call_id?`<button class="link" data-un="${E(r.call_id)}" title="Remove this call from the record">Remove</button>`:""}</td></tr>`}).join("");
  $("pb-recent-empty").classList.toggle("hidden",R.length>0);
  $("pb-recent").querySelectorAll("[data-un]").forEach(x=>x.onclick=async()=>{await post("/api/playbook/uncall",{id:x.dataset.un});toast("Call removed");playbook()})}
@@ -932,8 +932,8 @@ async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phon
  else if(ph.error=="no_tailscale"){st.className="ph-status warn";st.innerHTML=`<b>Waiting for Tailscale</b>Install Tailscale on this PC and sign in (tailscale.com/download), then on your phone with the same account. The app starts phone access once it finds Tailscale; press Save again after installing.`}
  else{st.className="ph-status warn";st.innerHTML=`<b>Couldn't start</b>${E(ph.error)}`}
  $("ph-pair").disabled=!ph.running;
- $("ph-devices").innerHTML=ph.devices.length?`<table class="tbl"><thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th></th></tr></thead><tbody>`+
-  ph.devices.map(d=>`<tr><td>${E(d.name)}</td><td>${E(fmtWhen(d.paired))}</td><td>${E(fmtWhen(d.last_seen))}</td><td><button class="link" data-unpair="${E(d.id)}">Remove</button></td></tr>`).join("")+`</tbody></table>`:
+ $("ph-devices").innerHTML=ph.devices.length?`<table class="tbl"><thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th>Can call plays</th><th></th></tr></thead><tbody>`+
+  ph.devices.map(d=>`<tr><td>${E(d.name)}</td><td>${E(fmtWhen(d.paired))}</td><td>${E(fmtWhen(d.last_seen))}</td><td><input type="checkbox" data-callperm="${E(d.id)}" ${(d.perms||[]).includes("call")?"checked":""} title="Let this phone call plays from its Playbook"></td><td><button class="link" data-unpair="${E(d.id)}">Remove</button></td></tr>`).join("")+`</tbody></table>`:
   '<div class="sub">No phones yet.</div>';
  $("s-snapshot_folder").value=sn.folder||"";$("sn-drive").disabled=!sn.suggested;$("sn-drive").title=sn.suggested?sn.suggested:"Google Drive for desktop wasn't found";
  $("sn-now").disabled=!sn.folder;
@@ -944,6 +944,8 @@ $("save-phone").onclick=async()=>{await post("/api/settings",{phone:$("s-phone")
 $("ph-pair").onclick=async()=>{const r=await post("/api/phone/pair");if(r.error){toast(r.error=="no_tailscale"?"Tailscale isn't running on this PC":r.error);return}
  $("ph-qr").innerHTML=r.qr||'<div class="sub">Open this link on your phone:</div>';$("ph-url").textContent=r.url;$("ph-modal").classList.remove("hidden")};
 $("ph-done").onclick=()=>{$("ph-modal").classList.add("hidden");phoneSettings()};
+document.addEventListener("change",async e=>{const c=e.target.closest("[data-callperm]");if(!c)return;
+ await post("/api/phone/perms",{id:c.dataset.callperm,call:c.checked});toast(c.checked?"This phone can call plays now":"This phone can only view now")});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-unpair]");if(!b)return;
  await post("/api/phone/remove",{id:b.dataset.unpair});toast("Phone removed: it can't open your stats any more");phoneSettings()});
 $("sn-drive").onclick=async()=>{const sn=await (await fetch("/api/snapshot")).json();if(sn.suggested)$("s-snapshot_folder").value=sn.suggested};
