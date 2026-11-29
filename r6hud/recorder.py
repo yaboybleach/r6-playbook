@@ -287,7 +287,7 @@ def finish(folder: Path, out: Path | None = None, keep: bool = False, log=print)
     folder = Path(folder)
     sess = json.loads((folder / "session.json").read_text(encoding="utf-8"))
     started = datetime.fromisoformat(sess["started"])
-    out = out or folder.parent / f"r6hud_{started:%m-%d-%Y_%H-%M-%S}.mp4"
+    out = out or folder.parent / f"R6Playbook_{started:%m-%d-%Y_%H-%M-%S}.mp4"
     build(folder, out, log=log)
     if not keep:
         delete_pieces(folder)
@@ -462,7 +462,7 @@ class Session:
             while not self._video_done.is_set() and not self._covered(t_to):
                 time.sleep(2)
             when = self.started + timedelta(seconds=start)
-            out = self.folder.parent / f"r6hud_{when:%m-%d-%Y_%H-%M-%S}.mp4"
+            out = self.folder.parent / f"R6Playbook_{when:%m-%d-%Y_%H-%M-%S}.mp4"
             try:
                 self._save(build(self.folder, out, t_from, t_to, log=self.log))
                 if not stopping:

@@ -1532,13 +1532,13 @@ MULTI = {1: "Kill", 2: "Double kill", 3: "Triple kill", 4: "Four kills", 5: "Ace
 
 def ends_named(m: dict) -> bool:
     """Outplayed names its recordings by the time they ended ("Rainbow 6 Siege_11-21-2026_6-16-45-988"
-    holds the match that started at 5:53); r6hud's own are named by their start."""
+    holds the match that started at 5:53); the app's own are named by their start."""
     v = str(m.get("video") or "")
     return "outplayed" in v.lower() or Path(v or m["prefix"]).stem.startswith("Rainbow 6 Siege_")
 
 
 def played_at(m: dict) -> datetime:
-    """When a match was played: from the recording's name (r6hud_MM-DD-YYYY_HH-MM-SS), else the
+    """When a match was played: from the recording's name (R6Playbook_MM-DD-YYYY_HH-MM-SS), else the
     video's time, else the day in the history."""
     import re
     name = Path(m.get("video") or m["prefix"]).stem

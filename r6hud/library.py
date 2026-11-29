@@ -57,7 +57,7 @@ def api_key() -> str:
 def _get(path: str, key: str, **params) -> dict:
     url = f"{API}/{path}?" + urllib.parse.urlencode({**params, "key": key})
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r6hud-library"}), timeout=30) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r6playbook-library"}), timeout=30) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:      # the message only: the URL holds the key
         try:

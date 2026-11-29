@@ -144,5 +144,5 @@ def test_old_pieces_are_deleted_and_finish_takes_the_rest(tmp_path):
     left = recorder.video_pieces(folder)
     assert 0 < len(left) < before and all(p["start"] >= 2.0 for p in left)
     out = recorder.finish(folder, log=lambda *_: None)
-    assert out.name == "r6hud_11-27-2026_21-00-00.mp4" and out.exists()
+    assert out.name == "R6Playbook_11-27-2026_21-00-00.mp4" and out.exists()
     assert not folder.exists()                                 # pieces cleaned up

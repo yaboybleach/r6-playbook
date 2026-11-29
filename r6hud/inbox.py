@@ -111,7 +111,7 @@ def fetch(url: str) -> tuple[str, str]:
     paste the text instead."""
     if not re.match(r"^https?://", url or ""):
         raise InboxError("the link must start with http:// or https://")
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (r6hud play inbox)",
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (R6 Playbook play inbox)",
                                                "Accept": "text/html,text/plain"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:

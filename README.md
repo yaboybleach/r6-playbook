@@ -1,4 +1,4 @@
-# R6 Analytics: HUD reader
+# R6 Playbook (formerly r6hud)
 
 Reads the Rainbow Six Siege HUD from POV footage and turns it into a time-ordered event list
 (enemy deaths and spots, drone/camera use, gadget use, location callouts, score pop-ups, own death).

@@ -254,10 +254,10 @@ def qr_svg(text: str) -> str | None:
 # ---- the server -----------------------------------------------------------------------------
 
 SW_JS = """// r6hud phone: keeps the page so the app opens with Tailscale off or the PC asleep
-const CACHE = "r6hud-shell-v1";
+const CACHE = "r6playbook-shell-v2";
 const OFFLINE = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">' +
   '<body style="font:16px system-ui;background:#0b0d10;color:#e8edf2;padding:28px"><h2>Can\\'t reach your PC</h2>' +
-  '<p style="color:#8a929c">Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.</p>' +
+  '<p style="color:#8a929c">Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.</p>' +
   '<button onclick="location.reload()" style="font:inherit;padding:10px 16px;border-radius:10px;border:0;background:#ffb547">Try again</button></body>';
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
@@ -315,7 +315,7 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
 
         def _page(self, code: int, title: str, text: str):
             html = (f"<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
-                    f"<title>r6hud</title><body style='font:16px system-ui;background:#0b0d10;color:#e8edf2;"
+                    f"<title>R6 Playbook</title><body style='font:16px system-ui;background:#0b0d10;color:#e8edf2;"
                     f"padding:28px'><h2>{title}</h2><p style='color:#8a929c'>{text}</p></body>")
             return self._send(code, html.encode(), "text/html; charset=utf-8")
 
@@ -333,7 +333,7 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 key = devices.pair(q.get("code", ""), self.headers.get("User-Agent", ""))
                 if key is None:
                     return self._page(403, "This pairing link has run out",
-                                      "Pair again from r6hud on your PC: Settings, Phone, Pair a phone.")
+                                      "Pair again from R6 Playbook on your PC: Settings, Phone, Pair a phone.")
                 return self._send(303, b"", "text/plain", {
                     "Location": "/",
                     "Set-Cookie": f"{COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict{secure}"})
@@ -345,7 +345,7 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 if path.startswith("/api/"):
                     return self._send(401, {"error": "not paired"})
                 return self._page(401, "This phone isn't paired",
-                                  "Open r6hud on your PC, go to Settings, Phone, and pair it with the QR code.")
+                                  "Open R6 Playbook on your PC, go to Settings, Phone, and pair it with the QR code.")
             try:
                 return self._route(path, q, dev)
             except Exception as e:              # noqa: BLE001

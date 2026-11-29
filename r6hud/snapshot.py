@@ -23,7 +23,8 @@ from pathlib import Path
 
 VERSION = 1
 NAME = "snapshot.json"
-DRIVE_DIR = "r6hud"            # the folder suggested inside Google Drive's My Drive
+APP = "r6playbook"           # marks a snapshot as ours (older ones say "r6hud")
+DRIVE_DIR = "R6 Playbook"            # the folder suggested inside Google Drive's My Drive
 PRIVATE = {"video", "report", "prefix", "path", "file", "_video", "_match", "quotes"}
 
 
@@ -103,7 +104,7 @@ def build(service) -> dict:
     uses = [{k: v for k, v in u.items() if k != "text"} for u in uses]     # voice calls: no transcript
     tips = service.tips()
     return clean({
-        "app": "r6hud", "version": VERSION, "made": datetime.now().isoformat(timespec="seconds"),
+        "app": APP, "version": VERSION, "made": datetime.now().isoformat(timespec="seconds"),
         "player": chosen or player_name(reps), "profile_id": me.get("profile_id"),
         "profile": {k: v for k, v in service.profile().items() if k in ("saved", "effective", "names", "detected")},
         "tips": tips,

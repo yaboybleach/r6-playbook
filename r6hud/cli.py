@@ -643,7 +643,7 @@ def cmd_tips(a):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="r6hud", description="Rainbow Six Siege HUD reader")
+    ap = argparse.ArgumentParser(prog="r6hud", description="R6 Playbook: Rainbow Six Siege match reader and playbook")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("scan", help="read the HUD from a video and write frames/events CSVs")

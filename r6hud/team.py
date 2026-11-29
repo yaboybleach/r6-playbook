@@ -55,7 +55,7 @@ def load_snapshots(folder: Path | None) -> list[dict]:
             d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if d.get("app") == "r6hud":
+        if d.get("app") in ("r6playbook", "r6hud"):
             d["_folder"] = f.parent.name
             out.append(d)
     return out

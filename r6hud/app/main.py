@@ -15,11 +15,11 @@ import threading
 from . import service as svc
 from .server import make_server
 
-TITLE = "r6hud"
+TITLE = "R6 Playbook"
 COLOURS = {"off": (138, 146, 156), "starting": (61, 90, 128), "waiting": (61, 90, 128),
            "recording": (200, 85, 61), "finishing": (200, 150, 61)}
-TRAY_TEXT = {"off": "r6hud: recorder off", "starting": "r6hud: starting", "waiting": "r6hud: waiting for Siege",
-             "recording": "r6hud: recording", "finishing": "r6hud: saving the recording"}
+TRAY_TEXT = {"off": f"{TITLE}: recorder off", "starting": f"{TITLE}: starting", "waiting": f"{TITLE}: waiting for Siege",
+             "recording": f"{TITLE}: recording", "finishing": f"{TITLE}: saving the recording"}
 
 
 def icon_image(state: str):
@@ -62,7 +62,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     service = service or svc.Service()
     srv = make_server(service, port)
     url = f"http://localhost:{port}/"
-    print(f"r6hud app: {url}")
+    print(f"{TITLE}: {url}")
     if service.settings.get("watch"):
         service.start_recorder(now=False)
 
@@ -112,8 +112,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         def rec_on(item):
             return service.running
 
-        icon = pystray.Icon("r6hud", icon_image(service.state), TRAY_TEXT.get(service.state, "r6hud"), menu=pystray.Menu(
-            pystray.MenuItem("Open r6hud", show, default=True, visible=window),
+        icon = pystray.Icon("r6playbook", icon_image(service.state), TRAY_TEXT.get(service.state, TITLE), menu=pystray.Menu(
+            pystray.MenuItem(f"Open {TITLE}", show, default=True, visible=window),
             pystray.MenuItem("Watch for Siege", lambda *_: service.start_recorder(now=False), enabled=lambda i: not service.running),
             pystray.MenuItem("Record now", lambda *_: service.start_recorder(now=True), enabled=lambda i: not service.running),
             pystray.MenuItem("Stop recording", lambda *_: service.stop_recorder(), enabled=rec_on),
@@ -122,7 +122,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
 
         def update_icon():
             icon.icon = icon_image(service.state)
-            icon.title = TRAY_TEXT.get(service.state, "r6hud")
+            icon.title = TRAY_TEXT.get(service.state, TITLE)
             icon.update_menu()
         service.listeners.append(update_icon)
         icon.run_detached()

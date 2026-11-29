@@ -423,7 +423,7 @@ main{max-width:1100px;margin:0 auto;padding:18px 16px 40px}h1{font-size:20px;mar
 .rounds{display:flex;gap:8px;flex-wrap:wrap}.rnd{border:1px solid var(--line);border-radius:10px;padding:6px 10px;text-align:center;min-width:72px}
 .rnd .s{font-size:12px;color:var(--mut)}.err{color:var(--neg);font-size:13px;margin-top:8px}a{color:var(--accent)}
 </style></head><body><main>
-<div class="top"><h1>r6hud live</h1><span class="st" id="st"><span class="dot"></span>connecting…</span></div>
+<div class="top"><h1>R6 Playbook live</h1><span class="st" id="st"><span class="dot"></span>connecting…</span></div>
 <div class="now" id="now"></div><div class="err" id="err"></div>
 <div class="grid"><div class="card"><h2>Plays this round</h2><div id="plays"></div></div>
 <div class="card"><h2>Scored this round</h2><div id="items"></div></div>

@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0d10"><meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="r6hud">
-<title>r6hud</title><style>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="R6 Playbook">
+<title>R6 Playbook</title><style>
 :root{--bg:#0b0d10;--bg2:#111419;--card:#151920;--card2:#1b2029;--line:#252b35;--ink:#eef1f5;--mut:#8b95a3;--dim:#5d6672;
  --acc:#ffb547;--acc2:#ff8a3d;--pos:#3ddc97;--neg:#ff6b5b;--def:#5aa9ff;--atk:#ff9f43}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html{color-scheme:dark}
@@ -56,8 +56,8 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
 .empty{color:var(--mut);text-align:center;padding:30px 10px}
 .err{color:var(--neg)}
 </style></head><body>
-<header><div class="brand"><i></i>r6hud</div><span class="ro" id="ro">view only</span></header>
-<div class="offline hidden" id="offline"><b>Can't reach your PC</b>Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.<span id="off-when"></span>
+<header><div class="brand"><i></i>R6 Playbook</div><span class="ro" id="ro">view only</span></header>
+<div class="offline hidden" id="offline"><b>Can't reach your PC</b>Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.<span id="off-when"></span>
  <button onclick="location.reload()">Try again</button></div>
 <main>
  <section id="home"></section>
@@ -82,7 +82,7 @@ const CLK=c=>{if(c==null||c==="")return"";const n=+c;return isNaN(n)?String(c):M
 const SC=x=>x==null?"z":x>0?"p":x<0?"n":"z";
 // the last answer to each request is kept on the phone, so with the PC out of reach the app
 // shows what it last saw and says why
-const OFFLINE_MSG="Can't reach your PC. Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.";
+const OFFLINE_MSG="Can't reach your PC. Turn on Tailscale on this phone, and check that R6 Playbook is running on your PC and the PC is awake.";
 function offline(on,t){$("offline").classList.toggle("hidden",!on);if(on)$("off-when").textContent=t?` Showing what you saw ${when(new Date(t).toISOString())}.`:""}
 async function get(u){let r;
  try{r=await fetch(u,{credentials:"same-origin",cache:"no-store"})}
@@ -189,11 +189,11 @@ async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",sid
 async function profile(){let p;try{p=await get("/api/profile")}catch(e){return fail("profile",e)}
  const side=sd=>{const d=p.detected[sd],auto=p.saved[sd]=="auto";
   return `<div class="card"><div class="eyebrow">${sd} role</div><div style="font-size:20px;font-weight:800;margin:4px 0">${E(p.names[sd]||"Not enough rounds yet")}</div>
-  <div class="sub">${auto?"Auto, from your operators":"Picked in r6hud"}${d.rounds?` · last ${d.rounds} rounds`:""}</div>
+  <div class="sub">${auto?"Auto, from your operators":"Picked in R6 Playbook"}${d.rounds?` · last ${d.rounds} rounds`:""}</div>
   ${d.roles.slice(0,4).map(r=>`<div class="bar2" style="grid-template-columns:110px 1fr 38px">${E(r.name)}<div class="tr"><i style="width:${Math.round(r.share*100)}%;background:var(--acc)"></i></div><span>${PCT(r.share)}</span></div>`).join("")}
   <div style="margin-top:8px">${d.operators.map(o=>`<span class="chip"><b style="color:var(--ink)">${E(o.name)}</b> ${o.rounds}</span>`).join("")}</div></div>`};
  $("profile").innerHTML=`<div class="card"><div class="eyebrow">Team role</div><div style="font-size:20px;font-weight:800;margin-top:4px">${E(p.team_roles[p.effective.team])}</div></div>`+side("attack")+side("defense")+
-  `<div class="sub" style="text-align:center;margin:14px 0">Change your roles in r6hud on your PC.</div>`}
+  `<div class="sub" style="text-align:center;margin:14px 0">Change your roles in R6 Playbook on your PC.</div>`}
 
 // ---- tabs ----
 const LOAD={home,matches,tips,playbook,profile};
