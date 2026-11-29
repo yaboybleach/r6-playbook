@@ -1123,6 +1123,8 @@ class Service:
             raise inbox.InboxError("give a link or paste the guide's text")
         if not inbox.api_key():
             raise inbox.InboxError("set ANTHROPIC_API_KEY first (platform.claude.com, API keys)")
+        if inbox.youtube_id(url) and not text.strip():
+            raise inbox.InboxError(inbox.YT_HOW)
         map_hint = body.get("map") if body.get("map") in MAP_NAMES else None
         item = inbox.start(self.inbox_store, str(body.get("title") or ""), url)
         threading.Thread(target=inbox.run, args=(self.inbox_store, item["id"], text or None, url, map_hint),

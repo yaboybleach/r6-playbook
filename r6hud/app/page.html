@@ -328,9 +328,9 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="hidden" id="pb-inbox">
   <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Play inbox <small>turn a strategy guide into draft plays with Claude, then pick the ones worth keeping</small></h2>
    <div id="ib-key"></div>
-   <div class="row2"><div><label>Guide link</label><input type="text" id="ib-url" placeholder="https://..."></div>
+   <div class="row2"><div><label>Guide or YouTube link</label><input type="text" id="ib-url" placeholder="https://..."></div>
     <div><label>Map (optional)</label><select id="ib-map"></select></div></div>
-   <label>Or paste the guide's text (for pages that won't open, or part of a long guide)</label><textarea id="ib-text" maxlength="120000" style="min-height:90px;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;resize:vertical"></textarea>
+   <label>Or paste the guide's text. For a YouTube video, paste its transcript here too: on the video, ...more, Show transcript, select all and copy</label><textarea id="ib-text" maxlength="120000" style="min-height:90px;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;resize:vertical"></textarea>
    <div class="btns"><button class="b primary" id="ib-go">Read the guide</button><button class="b" id="ib-close">Back to plays</button><span class="sub" id="ib-msg"></span></div>
    <div class="sub" style="margin-top:8px">Claude reads the guide once and writes the plays in its own words; the guide's text isn't kept, only its title and link. About 1 to 5 cents a guide, on your API key.</div></div>
   <div id="ib-items"></div></div>
@@ -655,13 +655,14 @@ async function inbox(){IB=await (await fetch("/api/inbox")).json();
  $("ib-items").innerHTML=IB.items.map(it=>`<div class="ib-item"><h3>${it.url?`<button class="link" data-open="${E(it.url)}" style="padding:0;font-size:16px">${E(it.title)}</button>`:E(it.title)} ${VD(it)}
    <span class="sub" style="font-weight:400;font-size:12.5px">${E(fmtWhen(it.created))}${it.usage?` · ${it.drafts.length} draft${it.drafts.length==1?"":"s"} · $${it.usage.cost.toFixed(3)}`:""}</span>
    <button class="link" data-ibdel="${E(it.id)}" style="margin-left:auto;font-size:12.5px">Remove</button></h3>
-  ${it.error?`<div class="sub" style="color:var(--neg)">${E(it.error)}</div>`:""}${it.skipped?`<div class="sub">${E(it.skipped)}</div>`:""}${it.cut?'<div class="sub">The guide was long, so only its first part was read.</div>':""}
+  ${it.error?`<div class="sub" style="color:var(--neg)">${E(it.error)}</div>`:""}${it.skipped?`<div class="sub">${E(it.skipped)}</div>`:""}${it.cut?'<div class="sub">The guide was long, so only its first part was read.</div>':""}${it.video?'<div class="sub">Read from the video\'s transcript: each draft links to where it\'s explained.</div>':""}
   <div class="pb-grid" style="margin-top:10px">${it.drafts.map((d,i)=>{const done=d.state!="new";
    const scope=[d.side=="any"?"Either side":d.side=="attack"?"Attack":"Defense",d.map||"any map",d.site].filter(Boolean).join(" · ");
    return `<div class="pcard draft${done?" done":""}"><div class="hd"><div class="t">${E(d.name)}</div>${done?`<span class="vd ${d.state=="discarded"?"avoid":"recommended"}">${d.state=="mine"?"In your plays":d.state=="team"?"In the team playbook":"Discarded"}</span>`:""}</div>
     <div class="scope">${E(scope)} · <span class="tag">${E(d.kind)}</span></div>${d.summary?`<div class="sum">${E(d.summary)}</div>`:""}
     ${(d.steps||[]).length?`<ol class="sub" style="margin:6px 0 0;padding-left:18px">${d.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol>`:""}
     ${(d.operators||[]).length?`<div class="ops">Operators: <b>${d.operators.map(E).join(", ")}</b></div>`:""}
+    ${it.video&&d.source&&d.source.url?`<div class="ops"><button class="link" data-open="${E(d.source.url)}" style="padding:0;font-size:12.5px">▶ Watch this part${/ · ([\d:]+)$/.test(d.source.title||"")?" ("+E(d.source.title.match(/ · ([\d:]+)$/)[1])+")":""}</button></div>`:""}
     <div class="acts">${done?(d.state=="discarded"?`<button class="link" data-ibundo="${E(it.id)}:${i}">Undo</button>`:""):
      `<button class="b primary" data-ibadd="${E(it.id)}:${i}:mine">Add to my plays</button>${IB.team.editor?`<button class="b" data-ibadd="${E(it.id)}:${i}:team">Add to team</button>`:""}
      <button class="link" data-ibedit="${E(it.id)}:${i}">Edit first</button><button class="link" data-ibdrop="${E(it.id)}:${i}">Discard</button>`}</div></div>`}).join("")}</div></div>`).join("")||

@@ -109,3 +109,84 @@ def test_service_inbox_add(tmp_path, monkeypatch):
     monkeypatch.setattr(inbox, "api_key", lambda: None)
     with pytest.raises(inbox.InboxError):
         s.inbox_import({"url": "https://example.com"})
+
+
+# what YouTube's transcript panel gives when it's selected and copied: time above the words
+# (with the panel's "N seconds" line), or before them on the same line; chapter titles in between
+PANEL = """Transcript
+Intro
+0:00
+0 seconds
+hey guys today we're doing bank defense
+0:04
+4 seconds
+[Music]
+0:31
+31 seconds
+so on ceo you want mute on the lounge wall
+0:35
+35 seconds
+and kaid covering the hatch smoke holds janitor
+1:02
+1 minute, 2 seconds
+then on attack hit open area with thermite
+1:05
+1 minute, 5 seconds
+from the garage side and drone stairs first
+"""
+INLINE = "\n".join(f"{m}:{s:02d} line number {m * 60 + s} about the ceo hold with mute and kaid"
+                   for m in range(0, 3) for s in (0, 20, 40))
+
+
+def test_youtube_links():
+    assert inbox.youtube_id("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30s") == "dQw4w9WgXcQ"
+    assert inbox.youtube_id("https://youtu.be/dQw4w9WgXcQ?si=x") == "dQw4w9WgXcQ"
+    assert inbox.youtube_id("https://www.youtube.com/shorts/dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert inbox.youtube_id("https://youtube.com/watch?feature=share&v=dQw4w9WgXcQ") == "dQw4w9WgXcQ"
+    assert inbox.youtube_id("https://example.com/watch?v=dQw4w9WgXcQ") is None
+    assert inbox.moment_url("dQw4w9WgXcQ", 95) == "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=95s"
+
+
+def test_transcripts_are_read_and_marked():
+    segs = inbox.parse_transcript(PANEL)
+    assert segs[0] == (0, "hey guys today we're doing bank defense")
+    assert [t for t, _ in segs] == [0, 31, 35, 62, 65]
+    assert not any("seconds" in w or "Music" in w or w in ("Intro", "Transcript") for _, w in segs)
+    text = inbox.transcript_text(segs)
+    assert text.startswith("[0:00] hey guys") and "[0:31] so on ceo" in text and "[1:02] then on attack" in text
+    assert "[0:35]" not in text                                        # markers every MARK_S seconds, not per line
+    assert len(inbox.parse_transcript(INLINE)) == 9 and inbox.parse_transcript(INLINE)[1] == (20, "line number 20 about the ceo hold with mute and kaid")
+    assert inbox.parse_transcript(GUIDE) is None                       # an article isn't a transcript
+    assert inbox.at_seconds("1:02") == 62 and inbox.at_seconds("[1:02:03]") == 3723 and inbox.at_seconds("") is None
+
+
+def test_youtube_video_drafts_link_to_their_moment(tmp_path, monkeypatch):
+    monkeypatch.setattr(inbox, "youtube_title", lambda vid: "Bank Guide (Coach)")
+    seen = {}
+
+    def ask(text, title, map_hint, video=False):
+        seen.update(text=text, title=title, video=video)
+        return {"plays": [{**DRAFT, "at": "0:31"}, {**DRAFT, "name": "Open Area Hit", "side": "attack", "at": ""}],
+                "skipped": "", "model": "m", "usage": {"input": 1, "output": 1, "cost": 0.01}}
+    st = tmp_path / "inbox.json"
+    url = "https://youtu.be/dQw4w9WgXcQ"
+    it = inbox.start(st, "", url)
+    got = inbox.run(st, it["id"], PANEL * 3, url, "Bank", ask=ask)
+    assert got["status"] == "done" and got["video"] and got["title"] == "Bank Guide (Coach)"
+    assert seen["video"] and "0 seconds" not in seen["text"] and seen["text"].startswith("[0:00]")
+    a, b = got["drafts"]
+    assert a["source"] == {"title": "Bank Guide (Coach) · 0:31", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=31s"}
+    assert b["source"] == {"title": "Bank Guide (Coach)", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    assert "lounge wall" not in st.read_text(encoding="utf-8")         # the transcript isn't kept
+    bare = inbox.start(st, "", url)
+    assert "Show transcript" in inbox.run(st, bare["id"], None, url, None, ask=ask)["error"]
+
+
+def test_service_asks_for_the_transcript(tmp_path, monkeypatch):
+    from r6hud.app.service import Service
+    s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path, playbook_dir=tmp_path,
+                profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json")
+    monkeypatch.setattr(inbox, "api_key", lambda: "sk-ant-test")
+    with pytest.raises(inbox.InboxError, match="Show transcript"):
+        s.inbox_import({"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"})
+    assert inbox.items(s.inbox_store) == []
