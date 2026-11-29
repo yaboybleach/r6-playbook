@@ -122,7 +122,19 @@ def clean_play(p: dict, maps: list[str] | None = None) -> dict:
             "kind": kind, "summary": _clean_text(p.get("summary"), LIMITS["summary"]),
             "steps": [s for s in (_clean_text(x, LIMITS["step"]) for x in steps) if s][:LIMITS["steps"]],
             "aliases": [a for a in (_clean_text(x, LIMITS["alias"]).lower() for x in aliases) if a][:LIMITS["aliases"]],
+            "operators": [o for o in (_clean_text(x, 24) for x in (p.get("operators") or [])) if o][:8],
+            "source": _clean_source(p.get("source")),
             "hidden": bool(p.get("hidden"))}
+
+
+def _clean_source(s) -> dict | None:
+    """Where a play came from (r6hud.inbox): a guide's title and link."""
+    if not isinstance(s, dict):
+        return None
+    url = str(s.get("url") or "").strip()
+    url = url if re.match(r"^https?://\S+$", url) and len(url) <= 500 else None
+    title = _clean_text(s.get("title"), 120) or None
+    return {"title": title, "url": url} if (title or url) else None
 
 
 def save(play: dict, store: Path = STORE) -> dict:
@@ -140,7 +152,8 @@ def save(play: dict, store: Path = STORE) -> dict:
             p["created"] = datetime.now().isoformat(timespec="seconds")
             data["plays"].append(p)
         else:
-            old.update({k: v for k, v in p.items() if k != "id"})
+            keep = {k for k in ("operators", "source") if k not in play}      # an older editor didn't send them
+            old.update({k: v for k, v in p.items() if k != "id" and k not in keep})
             p = old
         _write(store, data)
         return p

@@ -110,6 +110,8 @@ class Service:
         self.profile_path = Path(profile_path) if profile_path else profile.STORE
         self.play_store = Path(playbook_dir) / "playbook.json" if playbook_dir else playbook.STORE
         self.play_calls = Path(playbook_dir) / "play_calls.json" if playbook_dir else playbook.CALLS
+        from .. import inbox as _inbox
+        self.inbox_store = Path(playbook_dir) / "play_inbox.json" if playbook_dir else _inbox.STORE
         self.settings_path = Path(settings_path)
         self.replay_store = Path(replay_store or replays.STORE)
         self._replay_stop = threading.Event()
@@ -938,7 +940,7 @@ class Service:
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
-                                               "aliases", "origin", "hidden", "by", "updated")} for p in plays]}
+                                               "aliases", "origin", "hidden", "by", "updated", "operators", "source")} for p in plays]}
 
     def play_call(self, body: dict) -> dict:
         from .. import playbook
@@ -1072,6 +1074,59 @@ class Service:
             raise ValueError("choose the team folder first")
         me = team.me_of(replays.stored(self.replay_store))
         return team.save_team(folder, body, (me or {}).get("profile_id"))
+
+    # --- play inbox (r6hud.inbox): guides -> draft plays with the Claude API -----------------
+    def inbox(self) -> dict:
+        from .. import inbox
+        ctx = self._team_ctx()
+        its = inbox.items(self.inbox_store)
+        return {"items": its, "key": bool(inbox.api_key()), "model": inbox.MODEL,
+                "new": sum(d.get("state") == "new" for it in its for d in it.get("drafts") or []),
+                "team": {"on": ctx["on"], "editor": ctx["editor"]},
+                "spent": round(sum((it.get("usage") or {}).get("cost") or 0 for it in its), 4)}
+
+    def inbox_import(self, body: dict) -> dict:
+        """Start reading a guide (a link or pasted text) in the background."""
+        from .. import inbox
+        from ..callouts import MAP_NAMES
+        url = str(body.get("url") or "").strip() or None
+        text = str(body.get("text") or "")
+        if not url and not text.strip():
+            raise inbox.InboxError("give a link or paste the guide's text")
+        if not inbox.api_key():
+            raise inbox.InboxError("set ANTHROPIC_API_KEY first (platform.claude.com, API keys)")
+        map_hint = body.get("map") if body.get("map") in MAP_NAMES else None
+        item = inbox.start(self.inbox_store, str(body.get("title") or ""), url)
+        threading.Thread(target=inbox.run, args=(self.inbox_store, item["id"], text or None, url, map_hint),
+                         name="r6hud-inbox", daemon=True).start()
+        return item
+
+    def inbox_add(self, body: dict) -> dict:
+        """A draft into your plays ("mine") or the team playbook ("team"), as edited."""
+        from .. import inbox, teamplay
+        item_id, index, to = str(body.get("item_id") or ""), int(body.get("index", -1)), body.get("to")
+        it = next((x for x in inbox.items(self.inbox_store) if x["id"] == item_id), None)
+        if it is None or not (0 <= index < len(it["drafts"])):
+            raise inbox.InboxError("no such draft")
+        play = {**it["drafts"][index], **(body.get("play") or {}), "id": "", "source": it["drafts"][index].get("source")}
+        if to == "team":
+            ctx = self._team_or_fail()
+            saved = teamplay.publish(ctx["folder"], ctx["team"], ctx["me"], play)
+        elif to == "mine":
+            saved = self.play_save(play)
+        else:
+            raise inbox.InboxError("add to mine or team")
+        inbox.decide(self.inbox_store, item_id, index, to)
+        return saved
+
+    def inbox_discard(self, body: dict) -> dict:
+        from .. import inbox
+        return inbox.decide(self.inbox_store, str(body.get("item_id") or ""), int(body.get("index", -1)),
+                            "new" if body.get("undo") else "discarded")
+
+    def inbox_remove(self, item_id: str) -> bool:
+        from .. import inbox
+        return inbox.remove(self.inbox_store, item_id)
 
     # --- Home: the last match ------------------------------------------------------------
     def home(self, mode: str | None = None) -> dict:

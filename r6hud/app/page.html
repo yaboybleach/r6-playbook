@@ -201,6 +201,10 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .badge{font-size:10.5px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:6px;background:var(--card2);color:var(--mut)}
 .badge.igl{background:rgba(255,181,71,.15);color:var(--acc)}.badge.bk{background:rgba(90,169,255,.12);color:var(--def)}
 .wr{font-variant-numeric:tabular-nums}.wr.lo{color:var(--neg)}.wr.hi{color:var(--pos)}
+.ib-off{display:none!important}
+.draft{opacity:1}.draft.done{opacity:.55}
+.ib-item{margin-bottom:18px}.ib-item h3{margin:0 0 4px;font-size:16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ops{font-size:12.5px;color:var(--mut);margin-top:6px}.ops b{color:var(--ink);font-weight:600}
 .tag.team{background:rgba(90,169,255,.12);color:var(--def)}
 .talk{padding:10px 0;border-top:1px solid var(--line)}.talk:first-child{border-top:0}
 .talk .who{font-size:13px;color:var(--mut)}.talk .who b{color:var(--ink)}
@@ -300,7 +304,16 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <select id="pb-map" title="Map"></select>
   <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
   <select id="pb-site" title="Site"></select>
-  <button class="b" id="pb-new" style="margin-left:auto">New play</button></div>
+  <button class="b" id="pb-inbox-btn" style="margin-left:auto">Inbox</button><button class="b" id="pb-new">New play</button></div>
+ <div class="hidden" id="pb-inbox">
+  <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Play inbox <small>turn a strategy guide into draft plays with Claude, then pick the ones worth keeping</small></h2>
+   <div id="ib-key"></div>
+   <div class="row2"><div><label>Guide link</label><input type="text" id="ib-url" placeholder="https://..."></div>
+    <div><label>Map (optional)</label><select id="ib-map"></select></div></div>
+   <label>Or paste the guide's text (for pages that won't open, or part of a long guide)</label><textarea id="ib-text" maxlength="120000" style="min-height:90px;width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;resize:vertical"></textarea>
+   <div class="btns"><button class="b primary" id="ib-go">Read the guide</button><button class="b" id="ib-close">Back to plays</button><span class="sub" id="ib-msg"></span></div>
+   <div class="sub" style="margin-top:8px">Claude reads the guide once and writes the plays in its own words; the guide's text isn't kept, only its title and link. About 1 to 5 cents a guide, on your API key.</div></div>
+  <div id="ib-items"></div></div>
  <div class="pb-called hidden" id="pb-called"></div>
  <div class="card focus" id="pb-pick" style="margin-bottom:6px"></div>
  <h2>Plays <small id="pb-hint"></small></h2>
@@ -480,6 +493,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <label>What the play is</label><input type="text" id="pb-m-sum" maxlength="400" placeholder="One or two sentences your team will recognise">
  <label>Steps (one per line)</label><textarea id="pb-m-steps" maxlength="1400"></textarea>
  <label>Voice names (comma separated; used when you forget to click)</label><input type="text" id="pb-m-alias" placeholder="garage hold, hold garage">
+ <div id="pb-m-dest-row" class="hidden"><label>Add to</label><select id="pb-m-dest"><option value="mine">My plays</option><option value="team">The team playbook</option></select></div>
  <div id="pb-m-why-row" class="hidden"><label>What you changed and why (the IGL sees this)</label><input type="text" id="pb-m-why" maxlength="600" placeholder="e.g. Ash opens the wall instead: Thermite keeps dying to the Bandit"></div>
  <div class="sub" id="pb-m-err" style="color:var(--neg);margin-top:8px"></div>
  <div class="btns" style="justify-content:flex-end"><button class="b danger hidden" id="pb-m-del" style="margin-right:auto">Delete</button>
@@ -544,6 +558,8 @@ function renderPlays(){const L=PB.plays,b=PB.base.rate;
    <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.origin=="mine"?' <span class="tag">yours</span>':""}${p.origin=="team"?` <span class="tag team">team</span> <span class="sub">by ${E(p.by||"the IGL")}</span>`:""}</div>
    ${p.summary?`<div class="sum">${E(p.summary)}</div>`:""}
    ${(p.steps||[]).length?`<details><summary class="sub" style="cursor:pointer">Steps</summary><ol>${p.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol></details>`:""}
+   ${(p.operators||[]).length?`<div class="ops">Operators: <b>${p.operators.map(E).join(", ")}</b></div>`:""}
+   ${p.source?`<div class="ops">From: ${p.source.url?`<button class="link" data-open="${E(p.source.url)}" style="padding:0;font-size:12.5px">${E(p.source.title||p.source.url)}</button>`:E(p.source.title)}</div>`:""}
    ${recLine(p.here,"On "+PB.map,b)}${p.all.n>p.here.n?`<div class="recd">All maps: ${PCT(p.all.rate)} over ${RN(p.all.n)}</div>`:""}
    ${best?`<div class="recd">By site: ${best}</div>`:""}
    ${p.team_rec&&p.team_rec.n?`<div class="recd">Team record on ${E(PB.map)}: <b>${PCT(p.team_rec.rate)}</b> over ${RN(p.team_rec.n)} (${p.team_rec.won} won)</div>`:""}
@@ -582,7 +598,45 @@ function pbSites(map,sel){const list=map==PB.map?PB.sites:[];
  $("pb-m-site").innerHTML=`<option value="">Any site</option>`+list.map(x=>`<option${x==sel?" selected":""}>${E(x)}</option>`).join("")+
   (sel&&!list.includes(sel)?`<option selected>${E(sel)}</option>`:"");$("pb-m-site").disabled=!map}
 let pbEditing=null;
-let pbMode="mine",pbTalkId=null;
+let pbMode="mine",pbTalkId=null,IB=null,ibTimer=null;
+document.addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(b)post("/api/open",{url:b.dataset.open})});
+function inboxOpen(on){$("pb-inbox").classList.toggle("hidden",!on);
+ document.querySelectorAll("#playbook>h2,#pb-pick,#pb-plays,#pb-empty,#pb-recent-empty,#playbook>.card:not(#pb-pick),#playbook>.foot").forEach(el=>el.classList.toggle("ib-off",on));
+ if(on)inbox();else clearInterval(ibTimer)}
+async function inbox(){IB=await (await fetch("/api/inbox")).json();
+ $("pb-inbox-btn").textContent=IB.new?`Inbox (${IB.new})`:"Inbox";
+ $("ib-key").innerHTML=IB.key?"":`<div class="limited"><div><b>Add your Claude API key</b>Create a key at platform.claude.com (API keys), then in PowerShell run <span class="num">setx ANTHROPIC_API_KEY "your key"</span> and press Read the guide again. The key stays in your Windows settings; the app never saves it.</div></div>`;
+ if(!$("ib-map").options.length)$("ib-map").innerHTML=`<option value="">Any or several maps</option>`+(PB?PB.maps:[]).map(m=>`<option>${E(m)}</option>`).join("");
+ const VD=it=>it.status=="working"?'<span class="st pending">reading…</span>':it.status=="failed"?'<span class="st declined">failed</span>':"";
+ $("ib-items").innerHTML=IB.items.map(it=>`<div class="ib-item"><h3>${it.url?`<button class="link" data-open="${E(it.url)}" style="padding:0;font-size:16px">${E(it.title)}</button>`:E(it.title)} ${VD(it)}
+   <span class="sub" style="font-weight:400;font-size:12.5px">${E(fmtWhen(it.created))}${it.usage?` · ${it.drafts.length} draft${it.drafts.length==1?"":"s"} · $${it.usage.cost.toFixed(3)}`:""}</span>
+   <button class="link" data-ibdel="${E(it.id)}" style="margin-left:auto;font-size:12.5px">Remove</button></h3>
+  ${it.error?`<div class="sub" style="color:var(--neg)">${E(it.error)}</div>`:""}${it.skipped?`<div class="sub">${E(it.skipped)}</div>`:""}${it.cut?'<div class="sub">The guide was long, so only its first part was read.</div>':""}
+  <div class="pb-grid" style="margin-top:10px">${it.drafts.map((d,i)=>{const done=d.state!="new";
+   const scope=[d.side=="any"?"Either side":d.side=="attack"?"Attack":"Defense",d.map||"any map",d.site].filter(Boolean).join(" · ");
+   return `<div class="pcard draft${done?" done":""}"><div class="hd"><div class="t">${E(d.name)}</div>${done?`<span class="vd ${d.state=="discarded"?"avoid":"recommended"}">${d.state=="mine"?"In your plays":d.state=="team"?"In the team playbook":"Discarded"}</span>`:""}</div>
+    <div class="scope">${E(scope)} · <span class="tag">${E(d.kind)}</span></div>${d.summary?`<div class="sum">${E(d.summary)}</div>`:""}
+    ${(d.steps||[]).length?`<ol class="sub" style="margin:6px 0 0;padding-left:18px">${d.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol>`:""}
+    ${(d.operators||[]).length?`<div class="ops">Operators: <b>${d.operators.map(E).join(", ")}</b></div>`:""}
+    <div class="acts">${done?(d.state=="discarded"?`<button class="link" data-ibundo="${E(it.id)}:${i}">Undo</button>`:""):
+     `<button class="b primary" data-ibadd="${E(it.id)}:${i}:mine">Add to my plays</button>${IB.team.editor?`<button class="b" data-ibadd="${E(it.id)}:${i}:team">Add to team</button>`:""}
+     <button class="link" data-ibedit="${E(it.id)}:${i}">Edit first</button><button class="link" data-ibdrop="${E(it.id)}:${i}">Discard</button>`}</div></div>`}).join("")}</div></div>`).join("")||
+  '<div class="empty">Nothing here yet. Paste a guide link above.</div>';
+ const ids=s=>{const [a,b,c]=s.split(":");return {item_id:a,index:+b,to:c}};
+ $("ib-items").querySelectorAll("[data-ibadd]").forEach(b=>b.onclick=async()=>{const r=await post("/api/inbox/add",ids(b.dataset.ibadd));
+  if(r.error){toast(r.error);return}toast(ids(b.dataset.ibadd).to=="team"?`${r.name} is in the team playbook`:`${r.name} added to your plays`);inbox();playbook()});
+ $("ib-items").querySelectorAll("[data-ibdrop]").forEach(b=>b.onclick=async()=>{await post("/api/inbox/discard",ids(b.dataset.ibdrop));inbox()});
+ $("ib-items").querySelectorAll("[data-ibundo]").forEach(b=>b.onclick=async()=>{await post("/api/inbox/discard",{...ids(b.dataset.ibundo),undo:true});inbox()});
+ $("ib-items").querySelectorAll("[data-ibdel]").forEach(b=>b.onclick=async()=>{if(!confirm("Remove this guide and its drafts from the inbox? Plays you added stay."))return;await post("/api/inbox/remove",{id:b.dataset.ibdel});inbox()});
+ $("ib-items").querySelectorAll("[data-ibedit]").forEach(b=>b.onclick=()=>{const x=ids(b.dataset.ibedit),it=IB.items.find(i=>i.id==x.item_id);
+  pbEdit({...it.drafts[x.index],id:"",_item:x.item_id,_index:x.index},"inbox")});
+ clearInterval(ibTimer);if(IB.items.some(i=>i.status=="working"))ibTimer=setTimeout(inbox,3000)}
+$("pb-inbox-btn").onclick=()=>inboxOpen($("pb-inbox").classList.contains("hidden"));
+$("ib-close").onclick=()=>inboxOpen(false);
+$("ib-go").onclick=async()=>{const url=$("ib-url").value.trim(),text=$("ib-text").value;
+ if(!url&&!text.trim()){$("ib-msg").textContent="Paste a link or the guide's text.";return}
+ $("ib-msg").textContent="Sending…";const r=await post("/api/inbox/import",{url,text,map:$("ib-map").value});
+ if(r.error){$("ib-msg").textContent=r.error;return}$("ib-msg").textContent="Reading it: drafts appear below in a minute or so.";$("ib-url").value="";$("ib-text").value="";inbox()};
 const FIELDS=[["name","Name"],["side","Side"],["map","Map"],["site","Site"],["kind","Kind"],["summary","What it is"],["steps","Steps"],["aliases","Voice names"]];
 function changes(cur,sug){if(!cur||!sug)return"";return FIELDS.map(([k,l])=>{const a=Array.isArray(cur[k])?cur[k].join(" / "):cur[k]||"",b=Array.isArray(sug[k])?sug[k].join(" / "):sug[k]||"";
  return a==b?"":`<div><b>${l}:</b> ${a?`<s>${E(a)}</s> → `:""}${E(b)||'<span class="sub">(empty)</span>'}</div>`}).join("")||'<div class="sub">No changes to the play itself.</div>'}
@@ -601,8 +655,9 @@ $("pb-t-send").onclick=async()=>{const r=await post("/api/playbook/team/comment"
  if(r.error){$("pb-t-err").textContent=r.error;return}pbTalk(pbTalkId);playbook()};
 function pbEdit(p,mode){pbEditing=p||{id:"",side:PB.side,map:"",site:"",kind:"site / hit",steps:[],aliases:[]};const q=pbEditing;
  pbMode=mode||"mine";$("pb-m-why-row").classList.toggle("hidden",pbMode!="suggest");$("pb-m-why").value="";
- $("pb-m-title").textContent=pbMode=="suggest"?"Suggest a change to "+q.name:pbMode=="team"?"Edit team play":q.id?"Edit play":"New play";
- $("pb-m-save").textContent=pbMode=="suggest"?"Send suggestion":pbMode=="team"?"Save for the team":"Save";$("pb-m-name").value=q.name||"";$("pb-m-side").value=q.side||"any";
+ $("pb-m-dest-row").classList.toggle("hidden",pbMode!="inbox"||!(PB.team&&PB.team.editor));$("pb-m-dest").value="mine";
+ $("pb-m-title").textContent=pbMode=="suggest"?"Suggest a change to "+q.name:pbMode=="team"?"Edit team play":pbMode=="inbox"?"Check the draft":q.id?"Edit play":"New play";
+ $("pb-m-save").textContent=pbMode=="suggest"?"Send suggestion":pbMode=="team"?"Save for the team":pbMode=="inbox"?"Add":"Save";$("pb-m-name").value=q.name||"";$("pb-m-side").value=q.side||"any";
  $("pb-m-kind").innerHTML=PB.kinds.map(k=>`<option${k==q.kind?" selected":""}>${E(k)}</option>`).join("");
  $("pb-m-map").innerHTML=`<option value="">Any map</option>`+PB.maps.map(m=>`<option${m==q.map?" selected":""}>${E(m)}</option>`).join("");
  pbSites(q.map,q.site);$("pb-m-sum").value=q.summary||"";$("pb-m-steps").value=(q.steps||[]).join("\n");$("pb-m-alias").value=(q.aliases||[]).join(", ");
@@ -612,7 +667,10 @@ $("pb-m-map").onchange=()=>pbSites($("pb-m-map").value,"");
 $("pb-m-cancel").onclick=()=>$("pb-modal").classList.add("hidden");
 $("pb-m-save").onclick=async()=>{const play={id:pbEditing.id,name:$("pb-m-name").value,side:$("pb-m-side").value,
  kind:$("pb-m-kind").value,map:$("pb-m-map").value,site:$("pb-m-site").value,summary:$("pb-m-sum").value,steps:$("pb-m-steps").value.split("\n"),
- aliases:$("pb-m-alias").value.split(","),hidden:false};
+ aliases:$("pb-m-alias").value.split(","),hidden:false,operators:pbEditing.operators||[],source:pbEditing.source||null};
+ if(pbMode=="inbox"){const to=PB.team&&PB.team.editor?$("pb-m-dest").value:"mine";
+  const r=await post("/api/inbox/add",{item_id:pbEditing._item,index:pbEditing._index,to,play});if(r.error){$("pb-m-err").textContent=r.error;return}
+  $("pb-modal").classList.add("hidden");toast(to=="team"?"Added to the team playbook":"Added to your plays");inbox();playbook();return}
  const r=pbMode=="suggest"?await post("/api/playbook/team/comment",{play_id:pbEditing.id,text:$("pb-m-why").value,suggestion:play}):
   pbMode=="team"?await post("/api/playbook/team/share",{play}):await post("/api/playbook/save",{play});
  if(r.error){$("pb-m-err").textContent=r.error;return}$("pb-modal").classList.add("hidden");

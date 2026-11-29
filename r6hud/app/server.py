@@ -71,6 +71,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.team_play_thread(q.get("play") or ""))
             if path == "/api/phone":
                 return self._send(200, service.phone_status())
+            if path == "/api/inbox":
+                return self._send(200, service.inbox())
             if path == "/api/team":
                 try:
                     return self._send(200, service.team_view())
@@ -188,6 +190,31 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, {"added": service.sync_history()})
             if path == "/api/profile":
                 return self._send(200, service.profile_save(body))
+            if path.startswith("/api/inbox/"):
+                from ..inbox import InboxError
+                from ..playbook import PlaybookError
+                try:
+                    if path == "/api/inbox/import":
+                        return self._send(200, service.inbox_import(body))
+                    if path == "/api/inbox/add":
+                        return self._send(200, service.inbox_add(body))
+                    if path == "/api/inbox/discard":
+                        return self._send(200, service.inbox_discard(body))
+                    if path == "/api/inbox/remove":
+                        return self._send(200, {"removed": service.inbox_remove(str(body.get("id") or ""))})
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except (InboxError, PlaybookError, ValueError) as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(404, {"error": "not found"})
+            if path == "/api/open":
+                import re as _re
+                import webbrowser
+                url = str(body.get("url") or "")
+                if not _re.match(r"^https?://[^\s]+$", url):
+                    return self._send(400, {"error": "only web links"})
+                webbrowser.open(url)        # the default browser, outside the app
+                return self._send(200, {"opened": True})
             if path == "/api/team/save":
                 try:
                     return self._send(200, service.team_save(body.get("team") or {}))
