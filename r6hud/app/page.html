@@ -925,7 +925,8 @@ async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phon
  $("s-phone").checked=ph.enabled;$("s-phone_transcripts").checked=ph.transcripts;
  const st=$("ph-status");
  if(!ph.enabled){st.className="ph-status";st.innerHTML=`<b>Off</b>Phones can't reach the app.${ph.tailscale?"":" You'll need Tailscale on this PC and your phone first."}`}
- else if(ph.running){st.className="ph-status ok";st.innerHTML=`<b>On</b>Paired phones open <span class="num">${E(ph.address)}</span> from anywhere, with Tailscale on.`}
+ else if(ph.running){st.className="ph-status ok";st.innerHTML=`<b>On${ph.https?" (secure)":""}</b>Paired phones open <span class="num">${E(ph.address)}</span> from anywhere, with Tailscale on.`+
+  (ph.https?"":`<div class="sub" style="margin-top:6px">For an offline screen on the phone (instead of black when Tailscale is off), turn on HTTPS Certificates in Tailscale's admin console (DNS page), then press Save. ${ph.https_error?"("+E(ph.https_error)+")":""}</div>`)}
  else if(ph.error=="no_tailscale"){st.className="ph-status warn";st.innerHTML=`<b>Waiting for Tailscale</b>Install Tailscale on this PC and sign in (tailscale.com/download), then on your phone with the same account. The app starts phone access once it finds Tailscale; press Save again after installing.`}
  else{st.className="ph-status warn";st.innerHTML=`<b>Couldn't start</b>${E(ph.error)}`}
  $("ph-pair").disabled=!ph.running;

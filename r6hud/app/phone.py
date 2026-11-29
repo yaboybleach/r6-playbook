@@ -9,6 +9,13 @@ Pairing: the app shows a QR code for a one-time link (PAIR_S to use it). Opening
 swaps it for that phone's own key, kept as a cookie; the PC keeps only a hash of the key. Each
 paired phone is listed in Settings and can be removed. Every request needs a paired phone's key.
 
+HTTPS: when the Tailscale network has HTTPS certificates turned on (admin console, DNS), the
+server gets a certificate for this PC's Tailscale name (morergb.<tailnet>.ts.net) with
+`tailscale cert`, renews it, and serves https. A secure page lets the phone keep the app's page
+(a service worker), so with Tailscale off or the PC asleep it shows the last stats it saw and
+says why, instead of a black screen. Without certificates it serves plain http as before
+(Tailscale itself encrypts the traffic either way).
+
 Each phone has permissions: "view" for now. Calling plays from the phone will be a permission
 on the same pairing ("call"), so phones paired today won't need pairing again.
 
@@ -22,6 +29,7 @@ import ipaddress
 import json
 import secrets
 import shutil
+import ssl
 import subprocess
 import sys
 import threading
@@ -39,15 +47,55 @@ PAIR_S = 600                      # a pairing link works this long, once
 COOKIE = "r6hud_phone"
 PERMS = ("view", "call")          # "call": calling plays from the phone (planned)
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
+TLS_DIR = ROOT / "out" / "phone_tls"
+RENEW_S = 12 * 3600               # how often the certificate is checked for renewal
 PRIVATE_KEYS = {"video", "report", "prefix", "path", "file", "_video"}   # never sent to a phone
 
 
 # ---- Tailscale ------------------------------------------------------------------------------
 
+def tailscale_exe() -> str | None:
+    return shutil.which("tailscale") or next((p for p in (r"C:\Program Files\Tailscale\tailscale.exe",)
+                                              if Path(p).exists()), None)
+
+
+def _ts(*args, timeout: float = 10) -> subprocess.CompletedProcess | None:
+    exe = tailscale_exe()
+    if not exe:
+        return None
+    flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
+    try:
+        return subprocess.run([exe, *args], capture_output=True, text=True, timeout=timeout, creationflags=flags)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def tailscale_name() -> str | None:
+    """This PC's Tailscale DNS name (MagicDNS), e.g. morergb.tailc42566.ts.net, or None."""
+    p = _ts("status", "--json")
+    try:
+        return (json.loads(p.stdout).get("Self") or {}).get("DNSName", "").rstrip(".") or None if p else None
+    except ValueError:
+        return None
+
+
+def tailscale_cert(name: str, folder: Path = TLS_DIR) -> tuple[tuple[Path, Path] | None, str | None]:
+    """((certificate, key) files, None), or (None, why not). `tailscale cert` renews a
+    certificate that's getting old and keeps one that isn't."""
+    folder.mkdir(parents=True, exist_ok=True)
+    crt, key = folder / f"{name}.crt", folder / f"{name}.key"
+    p = _ts("cert", "--cert-file", str(crt), "--key-file", str(key), name, timeout=120)
+    if p is None:
+        return None, "Tailscale isn't installed"
+    if p.returncode != 0 or not crt.exists() or not key.exists():
+        msg = (p.stderr or p.stdout or "").strip().splitlines()
+        return None, msg[-1] if msg else f"tailscale cert failed ({p.returncode})"
+    return (crt, key), None
+
+
 def tailscale_ip() -> str | None:
     """This PC's Tailscale IPv4 address, or None (not installed, or not signed in)."""
-    exe = shutil.which("tailscale") or next((p for p in (r"C:\Program Files\Tailscale\tailscale.exe",)
-                                             if Path(p).exists()), None)
+    exe = tailscale_exe()
     if exe:
         try:
             flags = subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0
@@ -205,8 +253,48 @@ def qr_svg(text: str) -> str | None:
 
 # ---- the server -----------------------------------------------------------------------------
 
-def make_phone_server(service, devices: Devices, host: str, port: int = PORT) -> ThreadingHTTPServer:
-    """Serves the phone page and read-only JSON to paired phones."""
+SW_JS = """// r6hud phone: keeps the page so the app opens with Tailscale off or the PC asleep
+const CACHE = "r6hud-shell-v1";
+const OFFLINE = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">' +
+  '<body style="font:16px system-ui;background:#0b0d10;color:#e8edf2;padding:28px"><h2>Can\\'t reach your PC</h2>' +
+  '<p style="color:#8a929c">Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.</p>' +
+  '<button onclick="location.reload()" style="font:inherit;padding:10px 16px;border-radius:10px;border:0;background:#ffb547">Try again</button></body>';
+self.addEventListener("install", e => { self.skipWaiting(); });
+self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+self.addEventListener("fetch", e => {
+  const r = e.request;
+  if (r.method !== "GET" || r.mode !== "navigate") return;
+  e.respondWith(fetch(r).then(res => {
+    if (res.ok && new URL(r.url).pathname === "/") { const copy = res.clone(); caches.open(CACHE).then(c => c.put("/", copy)); }
+    return res;
+  }).catch(() => caches.match("/").then(m => m || new Response(OFFLINE, {headers: {"Content-Type": "text/html; charset=utf-8"}}))));
+});
+"""
+
+
+class _Server(ThreadingHTTPServer):
+    """Optionally TLS; the handshake runs in the request's own thread, so a slow phone doesn't
+    hold up the others."""
+    daemon_threads = True
+    tls: ssl.SSLContext | None = None
+
+    def finish_request(self, request, client_address):
+        if self.tls is not None:
+            request.settimeout(15)
+            try:
+                request = self.tls.wrap_socket(request, server_side=True)
+            except (ssl.SSLError, OSError):
+                return                          # not a TLS client, or it went away
+        super().finish_request(request, client_address)
+
+    def handle_error(self, request, client_address):
+        pass                                    # a phone that drops a connection isn't news
+
+
+def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
+                      tls: ssl.SSLContext | None = None) -> ThreadingHTTPServer:
+    """Serves the phone page and read-only JSON to paired phones (https when tls is given)."""
+    secure = "; Secure" if tls is not None else ""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -248,7 +336,10 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT) ->
                                       "Pair again from r6hud on your PC: Settings, Phone, Pair a phone.")
                 return self._send(303, b"", "text/plain", {
                     "Location": "/",
-                    "Set-Cookie": f"{COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict"})
+                    "Set-Cookie": f"{COOKIE}={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict{secure}"})
+            if path == "/sw.js":                # no stats in it: served to anyone
+                return self._send(200, SW_JS.encode(), "text/javascript; charset=utf-8",
+                                  {"Service-Worker-Allowed": "/"})
             dev = devices.check(self._key())
             if dev is None:
                 if path.startswith("/api/"):
@@ -289,18 +380,26 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT) ->
         def do_POST(self):                      # read-only for now (calling plays will be a POST)
             return self._send(405, {"error": "read-only"})
 
-    srv = ThreadingHTTPServer((host, port), Handler)
-    srv.daemon_threads = True
+    srv = _Server((host, port), Handler)
+    srv.tls = tls
     return srv
 
 
 class PhoneAccess:
     """Starts and stops the phone server as Settings say; pairing; the status Settings shows."""
 
-    def __init__(self, service, devices: Devices | None = None, ip_fn=tailscale_ip):
+    def __init__(self, service, devices: Devices | None = None, ip_fn=tailscale_ip,
+                 name_fn=tailscale_name, cert_fn=tailscale_cert):
         self.service = service
         self.devices = devices or Devices()
         self._ip_fn = ip_fn
+        self._name_fn = name_fn
+        self._cert_fn = cert_fn
+        self.name: str | None = None           # the https name, when there's a certificate
+        self.tls: ssl.SSLContext | None = None
+        self.files: tuple[Path, Path] | None = None
+        self.https_error: str | None = None
+        self._renewing = False
         self.srv: ThreadingHTTPServer | None = None
         self.host: str | None = None
         self.port = PORT
@@ -322,13 +421,56 @@ class PhoneAccess:
             if self.srv is not None and (self.host, self.port) == (ip, port):
                 return
             self._stop()
+            self._load_tls()
             try:
-                self.srv = make_phone_server(self.service, self.devices, ip, port)
+                self.srv = make_phone_server(self.service, self.devices, ip, port, self.tls)
             except OSError as e:
                 self.error = f"couldn't listen on {ip}:{port} ({e.strerror or e})"
                 return
             self.host, self.port, self.error = ip, self.srv.server_address[1], None
             threading.Thread(target=self.srv.serve_forever, name="r6hud-phone", daemon=True).start()
+            if self.tls is not None and not self._renewing:
+                self._renewing = True
+                threading.Thread(target=self._renew_loop, name="r6hud-phone-cert", daemon=True).start()
+
+    def _load_tls(self) -> None:
+        """A certificate for this PC's Tailscale name, or plain http (https_error says why)."""
+        self.tls, self.name, self.files = None, None, None
+        name = self._name_fn()
+        if not name:
+            self.https_error = "no Tailscale name (turn on MagicDNS)"
+            return
+        files, why = self._cert_fn(name)
+        if files is None:
+            self.https_error = why
+            return
+        try:
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            ctx.load_cert_chain(str(files[0]), str(files[1]))
+        except (ssl.SSLError, OSError) as e:
+            self.https_error = f"the certificate couldn't be loaded ({e})"
+            return
+        self.tls, self.name, self.files, self.https_error = ctx, name, files, None
+
+    def _renew_loop(self) -> None:
+        """Every RENEW_S: `tailscale cert` again (it renews an ageing certificate); new
+        connections get the new one."""
+        import time
+        while True:
+            time.sleep(RENEW_S)
+            with self.lock:
+                if self.srv is None or self.tls is None or not self.name:
+                    self._renewing = False
+                    return
+                before = self.files[0].stat().st_mtime if self.files else None
+                files, why = self._cert_fn(self.name)
+                if files and files[0].stat().st_mtime != before:
+                    try:
+                        self.tls.load_cert_chain(str(files[0]), str(files[1]))
+                        self.files = files
+                    except (ssl.SSLError, OSError):
+                        pass
 
     def _stop(self) -> None:
         if self.srv is not None:
@@ -342,11 +484,14 @@ class PhoneAccess:
 
     @property
     def address(self) -> str | None:
-        return f"http://{self.host}:{self.port}/" if self.srv is not None else None
+        if self.srv is None:
+            return None
+        return f"https://{self.name}:{self.port}/" if self.tls is not None else f"http://{self.host}:{self.port}/"
 
     def status(self) -> dict:
         return {"running": self.srv is not None, "address": self.address, "error": self.error,
-                "tailscale": self.host or self._ip_fn(), "devices": self.devices.list()}
+                "tailscale": self.host or self._ip_fn(), "devices": self.devices.list(),
+                "https": self.tls is not None, "https_error": self.https_error}
 
     def pair_link(self) -> dict:
         if self.srv is None:

@@ -51,10 +51,14 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
 .back{background:none;border:0;color:var(--acc);font:inherit;padding:4px 0 10px}
 .pick{border-color:rgba(255,181,71,.45);background:linear-gradient(135deg,rgba(255,181,71,.10),rgba(255,181,71,.02))}
 .meter{height:6px;border-radius:3px;background:var(--bg2);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.offline{margin:12px 14px 0;padding:12px 14px;border-radius:14px;background:rgba(255,181,71,.10);border:1px solid rgba(255,181,71,.4);font-size:13.5px;color:var(--mut)}
+.offline b{display:block;color:var(--acc);margin-bottom:2px}.offline button{display:block;margin-top:8px;font:inherit;padding:8px 14px;border-radius:10px;border:0;background:var(--acc);color:#111}
 .empty{color:var(--mut);text-align:center;padding:30px 10px}
 .err{color:var(--neg)}
 </style></head><body>
 <header><div class="brand"><i></i>r6hud</div><span class="ro" id="ro">view only</span></header>
+<div class="offline hidden" id="offline"><b>Can't reach your PC</b>Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.<span id="off-when"></span>
+ <button onclick="location.reload()">Try again</button></div>
 <main>
  <section id="home"></section>
  <section id="matches" class="hidden"></section>
@@ -76,9 +80,19 @@ const PCT=x=>x==null?"–":Math.round(x*100)+"%";
 const PTS=x=>x==null?"–":(x>0?"+":"")+x;
 const CLK=c=>{if(c==null||c==="")return"";const n=+c;return isNaN(n)?String(c):Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0")};
 const SC=x=>x==null?"z":x>0?"p":x<0?"n":"z";
-async function get(u){const r=await fetch(u,{credentials:"same-origin"});if(r.status==401){location.reload();throw "not paired"}
- const j=await r.json();if(j&&j.error)throw j.error;return j}
-function fail(el,e){$(el).innerHTML=`<div class="card err">Couldn't load: ${E(e)}. Is r6hud running on your PC?</div>`}
+// the last answer to each request is kept on the phone, so with the PC out of reach the app
+// shows what it last saw and says why
+const OFFLINE_MSG="Can't reach your PC. Turn on Tailscale on this phone, and check that r6hud is running on your PC and the PC is awake.";
+function offline(on,t){$("offline").classList.toggle("hidden",!on);if(on)$("off-when").textContent=t?` Showing what you saw ${when(new Date(t).toISOString())}.`:""}
+async function get(u){let r;
+ try{r=await fetch(u,{credentials:"same-origin",cache:"no-store"})}
+ catch(e){const c=JSON.parse(localStorage.getItem("c:"+u)||"null");offline(true,c&&c.t);if(c)return c.data;throw OFFLINE_MSG}
+ if(r.status==401){Object.keys(localStorage).filter(k=>k.startsWith("c:")).forEach(k=>localStorage.removeItem(k));location.reload();throw "not paired"}
+ const j=await r.json();if(j&&j.error)throw j.error;offline(false);
+ try{localStorage.setItem("c:"+u,JSON.stringify({t:Date.now(),data:j}))}catch(e){}
+ return j}
+function fail(el,e){$(el).innerHTML=`<div class="card err">${E(e==OFFLINE_MSG?e:"Couldn't load: "+e)}</div>`}
+if("serviceWorker" in navigator&&location.protocol=="https:")navigator.serviceWorker.register("/sw.js").catch(()=>{});
 function when(iso){if(!iso)return"";const d=new Date(iso);if(isNaN(d))return iso;
  const days=Math.floor((new Date().setHours(0,0,0,0)-new Date(d).setHours(0,0,0,0))/864e5);
  const t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});

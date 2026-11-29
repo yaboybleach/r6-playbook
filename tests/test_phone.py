@@ -161,3 +161,65 @@ def test_device_names():
     assert phone.device_name("Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537") == "Android · Chrome"
     assert phone.device_name("Mozilla/5.0 (iPhone) CriOS/130 Mobile Safari/604") == "iPhone · Chrome"
     assert phone.device_name("") == "Phone · browser"
+
+
+def _self_signed(folder):
+    """A throwaway certificate for 127.0.0.1 (openssl), or None where openssl isn't there."""
+    import shutil
+    import subprocess
+    exe = shutil.which("openssl")
+    if not exe:
+        return None
+    crt, key = folder / "t.crt", folder / "t.key"
+    p = subprocess.run([exe, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1",
+                        "-keyout", str(key), "-out", str(crt)], capture_output=True)
+    return (crt, key) if p.returncode == 0 else None
+
+
+def test_https_and_offline_worker(tmp_path):
+    import ssl
+    files = _self_signed(tmp_path)
+    if files is None:
+        pytest.skip("openssl isn't available")
+    s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path, playbook_dir=tmp_path,
+                profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json", phone_ip_fn=lambda: "127.0.0.1")
+    s.phone = phone.PhoneAccess(s, s.phone.devices, ip_fn=lambda: "127.0.0.1", name_fn=lambda: "pc.tail.ts.net",
+                                cert_fn=lambda name: (files, None))
+    s.phone.apply(True, 0)
+    try:
+        st = s.phone_status()
+        assert st["https"] and st["address"].startswith("https://pc.tail.ts.net:")
+        port = s.phone.port
+        ctx = ssl.create_default_context()
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+        def get(path, cookie=None):
+            req = urllib.request.Request(f"https://127.0.0.1:{port}{path}", headers={"Cookie": cookie} if cookie else {})
+            opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), NoRedirect)
+            try:
+                with opener.open(req, timeout=5) as r:
+                    return r.status, dict(r.headers), r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, dict(e.headers), e.read()
+        code, headers, body = get("/sw.js")
+        assert code == 200 and b"caches" in body and headers["Content-Type"].startswith("text/javascript")
+        assert get("/api/home")[0] == 401
+        link = s.phone.pair_link()["url"]
+        code, headers, _ = get("/pair?" + link.split("?", 1)[1])
+        assert code == 303 and "Secure" in headers["Set-Cookie"]
+        cookie = headers["Set-Cookie"].split(";")[0]
+        assert get("/", cookie)[0] == 200 and b'serviceWorker' in get("/", cookie)[2]
+    finally:
+        s.phone.stop()
+
+
+def test_no_certificate_means_http(tmp_path):
+    s = Service(settings_path=tmp_path / "s.json", db=tmp_path / "h.db", replay_store=tmp_path, playbook_dir=tmp_path,
+                profile_path=tmp_path / "p.json", phone_devices=tmp_path / "d.json")
+    s.phone = phone.PhoneAccess(s, s.phone.devices, ip_fn=lambda: "127.0.0.1", name_fn=lambda: "pc.tail.ts.net",
+                                cert_fn=lambda name: (None, "HTTPS isn't enabled for this tailnet"))
+    s.phone.apply(True, 0)
+    try:
+        st = s.phone.status()
+        assert not st["https"] and st["https_error"].startswith("HTTPS") and st["address"].startswith("http://127.0.0.1:")
+    finally:
+        s.phone.stop()
