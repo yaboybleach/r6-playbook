@@ -32,6 +32,13 @@ def public_of(private_pem: bytes) -> bytes:
     return key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
 
+def same_key(private_pem: bytes, public_pem: bytes) -> bool:
+    """The public key file matches the private key (line endings don't matter: git may change them)."""
+    def norm(b: bytes) -> bytes:
+        return b.replace(bytes([13, 10]), bytes([10])).strip()
+    return norm(public_of(private_pem)) == norm(public_pem)
+
+
 def make(private: Path, public: Path) -> None:
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -51,7 +58,7 @@ def check(private: Path, public: Path) -> bool:
     if not private.exists():
         print(f"no private key at {private}: run python tools/release_key.py")
         return False
-    if not public.exists() or public_of(private.read_bytes()) != public.read_bytes():
+    if not public.exists() or not same_key(private.read_bytes(), public.read_bytes()):
         print(f"the private key doesn't match {public}")
         return False
     print("the release key matches the app's public key")

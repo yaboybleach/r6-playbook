@@ -93,7 +93,7 @@ def release_key_ok() -> bool:
     sys.path.insert(0, str(ROOT / "tools"))
     import release_key
     p = release_key.private_path()
-    return p.exists() and release_key.PUBLIC.exists() and release_key.public_of(p.read_bytes()) == release_key.PUBLIC.read_bytes()
+    return p.exists() and release_key.PUBLIC.exists() and release_key.same_key(p.read_bytes(), release_key.PUBLIC.read_bytes())
 
 
 def iscc() -> Path | None:
