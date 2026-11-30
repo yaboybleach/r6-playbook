@@ -731,7 +731,7 @@ class Service:
                 "report": Path(prefix + "_report.html").exists(),
                 "limited": False, "result": _result(rep), "replay": _replay_rounds(rep),
                 "fixes": _json(Path(prefix + "_meta.json")).get("replay_fixes") or [],
-                "stats": match_stats.detail(rep, self._player_names()), **intel}
+                "stats": match_stats.detail(rep, self._player_names(), self._impact_ctx()), **intel}
 
     def match_file(self, match_id: int, kind: str) -> Path | None:
         """The match's report or video, only for matches in the history."""
@@ -910,7 +910,7 @@ class Service:
         return {**row, "map_link": stratbook(row["map"]), "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
                 "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
-                "stats": match_stats.detail(r, self._player_names()),
+                "stats": match_stats.detail(r, self._player_names(), self._impact_ctx()),
                 "rounds": [{"round": str(x["round"]), "side": x["side"], "total": None, "fights": None,
                             "called": called.get(str(x["round"]))} for x in r["rounds"]]}
 
@@ -937,7 +937,47 @@ class Service:
         names = self._player_names()
         from .. import team
         me = team.me_of(reps)
-        return match_stats.history(reps, names.get((me or {}).get("profile_id")))
+        pid = (me or {}).get("profile_id")
+        return match_stats.history(reps, names.get(pid), pid, names, self._impact_ctx(reps))
+
+    def _impact_ctx(self, reps: list[dict] | None = None) -> dict:
+        """Impact lines of every stored match and their baseline (r6playbook.impact), worked
+        out again only when a match report was added or changed."""
+        from .. import replays
+        files = sorted(self.replay_store.glob("Match-*.json")) if self.replay_store.exists() else []
+        stamp = (len(files), max((f.stat().st_mtime for f in files), default=0))
+        cached = getattr(self, "_impact_cache", None)
+        if cached and cached[0] == stamp:
+            return cached[1]
+        ctx = match_stats.impact_context(reps if reps is not None else replays.stored(self.replay_store))
+        self._impact_cache = (stamp, ctx)
+        return ctx
+
+    def _week_impact(self, start: str, end: str, prev: str | None, members: list[dict]) -> list[dict]:
+        """The squad's impact ratings in one week and the week before, from your match reports."""
+        from .. import impact, replays
+        ctx = self._impact_ctx()
+        reps = {r["key"]: r for r in replays.stored(self.replay_store)}
+        names = self._player_names()
+        out = []
+        for m in members:
+            pid = m.get("profile_id")
+            week, before = [], []
+            for key, ls in ctx["lines"].items():
+                day = (reps.get(key, {}).get("started") or "")[:10]
+                for l in ls:
+                    if l["profile_id"] != pid:
+                        continue
+                    if start <= day <= end:
+                        week.append(l)
+                    elif prev and prev <= day < start:
+                        before.append(l)
+            if not week:
+                continue
+            out.append({"profile_id": pid, "name": names.get(pid) or m.get("name") or week[-1]["name"],
+                        "matches": len(week), "impact": impact.rate(impact.combine(week), ctx["base"])["rating"],
+                        "before": impact.rate(impact.combine(before), ctx["base"])["rating"] if before else None})
+        return sorted(out, key=lambda x: -x["impact"])
 
     def _voice_calls(self, plays: list[dict], rows: list[dict] | None = None) -> dict:
         """{(replay key, round): call} heard on the mic of recorded matches (r6playbook.playbook)."""
@@ -1556,6 +1596,12 @@ class Service:
                                 film=teamroom.film(ctx["folder"], ctx["team"]) if ctx["on"] else None, calls=uses)
         w["can_send"] = bool(ctx["on"] and ctx["editor"])
         w["team_name"] = (ctx["team"] or {}).get("name")
+        members = ((ctx["team"] or {}).get("members") or []) if ctx["on"] else []
+        try:
+            w["impact"] = self._week_impact(w["start"], w["end"], w.get("prev"), members)
+        except Exception as e:                  # noqa: BLE001  (the report still shows without it)
+            self._log(f"impact rating for the week: {e}")
+            w["impact"] = []
         return w
 
     def team_week_send(self, start: str | None = None) -> dict:

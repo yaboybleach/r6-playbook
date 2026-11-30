@@ -34,6 +34,9 @@ h2:first-child{margin-top:0}h2 small{letter-spacing:0;text-transform:none;font-w
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
 .sub{color:var(--mut);font-size:13px}.dim{color:var(--dim)}
 .hidden{display:none!important}
+.imp{display:inline-block;min-width:44px;text-align:center;padding:2px 7px;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
+.imp.hi{background:rgba(61,220,151,.18);color:var(--pos)}.imp.mid{background:rgba(255,181,71,.16);color:var(--acc)}.imp.lo{background:rgba(255,107,91,.18);color:var(--neg)}
+.imp-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px;padding:8px 4px;font-size:13px}
 .pos{color:var(--pos);font-weight:650}.neg{color:var(--neg);font-weight:650}.zero{color:var(--zero)}.ok{color:var(--pos)}.bad{color:var(--neg)}
 /* buttons and forms */
 .btns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap;align-items:center}
@@ -429,6 +432,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
    <select id="wk-pick" title="Week"></select><button class="b primary hidden" id="wk-send" style="margin-left:auto">Send to the team</button></div>
   <div class="tm-tiles" id="wk-tiles"></div>
   <div class="grid2"><div><h2>Maps <small>3 rounds or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th>Rounds won</th></tr></thead><tbody id="wk-maps"></tbody></table></div>
+    <h2>Impact rating <small>this week, from your match reports · 1.00 = average</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Matches</th><th>Impact</th><th>Week before</th></tr></thead><tbody id="wk-impact"></tbody></table></div>
     <h2>Opening duels <small>who took the first fight of the round</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">Won</th><th class="n">Lost</th></tr></thead><tbody id="wk-players"></tbody></table></div></div>
    <div><h2>Practice focus this week</h2><div class="card" id="wk-focus"></div>
     <h2>Plays called <small>your calls</small></h2><div class="card" id="wk-plays"></div>
@@ -469,6 +473,13 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
  <div id="m-hist" class="hidden">
   <div class="sub" id="hs-note" style="margin-bottom:12px"></div>
+  <h2 style="margin-top:0">Impact rating <small>1.00 = an average player in your matches · modelled on SiegeGG's pro rating</small></h2>
+  <div class="tm-tiles" id="hs-imp-tiles"></div>
+  <div class="charts"><div class="card chart" style="grid-column:1/-1"><div class="sub">Impact per match <span class="dim">· line: the last 5 together</span></div><div id="hs-imp"></div>
+    <div class="legend"><span><i style="background:var(--pos)"></i>Won</span><span><i style="background:var(--neg)"></i>Lost</span><span><i style="background:var(--acc);height:2px;vertical-align:3px"></i>Last 5</span><span>- - 1.00 (average)</span></div></div></div>
+  <div class="grid2"><div><h2>Impact by map <small>2 matches or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th class="n">Played</th><th>Impact</th></tr></thead><tbody id="hs-imp-maps"></tbody></table></div></div>
+   <div><h2>Your squad <small>teammates in 3 matches or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Matches</th><th>Impact</th><th>Last 10</th><th>Trend</th></tr></thead><tbody id="hs-imp-squad"></tbody></table></div></div></div>
+  <h2>Totals</h2>
   <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Matches</th><th class="n">Played</th><th>Win rate</th><th class="n">K/D</th><th class="n">K – D – A</th><th class="n">HS %</th><th>Opening duels won</th><th>Rounds won</th></tr></thead><tbody id="hs-windows"></tbody></table></div>
   <h2>Over time <small>one bar per match, oldest on the left; hover a bar for the match</small></h2>
   <div class="charts"><div class="card chart"><div class="sub">K/D per match <span class="dim">· line: average of the last 5</span></div><div id="hs-kd"></div>
@@ -513,7 +524,8 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
    <h2 style="margin-top:6px">Rounds <small>from the match report · click a round for its kill feed</small></h2>
    <div class="card" style="padding:6px 8px;margin-bottom:6px"><table class="tbl rt"><thead><tr><th>Round</th><th>Side</th><th>Site</th><th>Result</th><th>You</th><th class="n">Kills</th><th>First blood</th><th>Bomb</th></tr></thead><tbody id="d-rtable"></tbody></table></div>
    <h2>Your team <small id="d-team-src"></small></h2>
-   <div class="card" style="padding:6px 8px;margin-bottom:16px"><table class="tbl team"><thead><tr><th>Player</th><th class="n">K – D – A</th><th class="n">K/D</th><th class="n">HS %</th><th>Operators by round</th></tr></thead><tbody id="d-team2"></tbody></table></div></div>
+   <div class="card" style="padding:6px 8px;margin-bottom:16px"><table class="tbl team"><thead><tr><th>Player</th><th title="Impact rating: how much the player helped the team, 1.00 = an average player in your matches. Click one for what raised or lowered it.">Impact</th><th class="n">K – D – A</th><th class="n">K/D</th><th class="n">HS %</th><th class="n" title="Opening kills – opening deaths">OK–OD</th><th class="n" title="Kills per round">KPR</th><th class="n" title="Rounds survived">SRV</th><th class="n" title="Rounds with a kill, an objective, survived or traded">KOST</th><th class="n" title="Clutches won (last alive)">1vX</th><th class="n" title="Plants and defuses">Obj</th><th>Operators by round</th></tr></thead><tbody id="d-team2"></tbody></table></div>
+   <div class="foot" id="d-impact-note"></div></div>
   <div class="card hidden" id="d-lrounds-card" style="margin-top:0"><h2>Rounds</h2><div class="rounds" id="d-lrounds"></div></div>
   <div id="d-plays-wrap"><h2>Play list <small id="d-pl-hint"></small></h2>
    <div class="card hidden" id="d-checks" style="margin-bottom:10px"></div>
@@ -1329,6 +1341,17 @@ async function historyView(){HS=await (await fetch("/api/history",{cache:"no-sto
   <td>${HB(w.win_rate,`${w.wins} won, ${w.losses} lost`,b?cmp(w.win_rate,b.win_rate,1):"")}</td><td class="n"><b>${KD(w.kd)}</b>${b?cmp(w.kd,b.kd):""}</td><td class="n">${KDA(w)}</td>
   <td class="n">${PC(w.hs_pct)}${b?cmp(w.hs_pct,b.hs_pct,1):""}</td><td>${HB(w.opening_rate,`${w.opening_won} won, ${w.opening_lost} lost`,`<span class="sub">${w.opening_won}–${w.opening_lost}</span>`+(b?cmp(w.opening_rate,b.opening_rate,1):""))}</td>
   <td>${HB(w.round_rate,`${w.rounds_won} of ${w.rounds}`)}</td></tr>`}).join("");
+ const I=HS.impact||{series:[],windows:[],by_map:[],squad:[]},is=I.series;
+ const iw=l=>(I.windows.find(w=>w.label==l)||{}).impact;
+ $("hs-imp-tiles").innerHTML=[[IMP(iw("last 10")),"last 10 matches"],[IMP(iw("all")),`all ${is.length} rated matches`],[IMP(I.ranked_last10),`last 10 ranked (${Math.min(10,I.ranked_matches||0)})`],
+  [is.length?IMP(is[is.length-1].impact):IMP(null),"last match"]].map(([v,k])=>`<div class="tm-tile"><div class="v">${v}</div><div class="k">${E(k)}</div></div>`).join("");
+ const iMax=Math.max(1.6,...is.map(x=>x.impact));
+ $("hs-imp").innerHTML=is.length?barChart(is.map(x=>({v:x.impact,won:x.won,tip:`${fmtWhen(x.started)} · ${x.map||"?"} · ${x.mode||""}${x.won==null?"":x.won?" · won":" · lost"} · Impact ${x.impact.toFixed(2)}`})),
+  {max:iMax,ticks:[0,1,+iMax.toFixed(1)],fmt:v=>v.toFixed(2),ref:1,avg:rolling(is,5,w=>w.reduce((a,x)=>a+x.impact,0)/w.length)}):'<div class="sub" style="padding:20px">No rated matches yet: the rating needs a match report with its kill feed.</div>';
+ $("hs-imp-maps").innerHTML=I.by_map.map(r=>`<tr><td><b>${E(r.name)}</b></td><td class="n">${r.matches}</td><td>${IMP(r.impact)}</td></tr>`).join("")||'<tr><td colspan="3" class="sub">A map shows here once you\'ve played it twice.</td></tr>';
+ const spark=v=>{if(v.length<2)return"";const w=90,h=22,lo=Math.min(.5,...v),hi=Math.max(1.5,...v),X=i=>i*w/(v.length-1),Y=x=>h-(x-lo)/(hi-lo)*h;
+  return `<svg width="${w}" height="${h}" style="vertical-align:middle"><line x1="0" x2="${w}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--zero)" stroke-dasharray="3 3"/><polyline fill="none" stroke="var(--acc)" stroke-width="1.6" points="${v.map((x,i)=>`${X(i).toFixed(1)},${Y(x).toFixed(1)}`).join(" ")}"/></svg>`};
+ $("hs-imp-squad").innerHTML=I.squad.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.matches}</td><td>${IMP(p.impact)}</td><td>${IMP(p.last10)}</td><td>${spark(p.series)}</td></tr>`).join("")||'<tr><td colspan="5" class="sub">Teammates show here after 3 matches together.</td></tr>';
  const S=t.series,st=S.filter(x=>x.kd!=null);
  const tip=x=>`${fmtWhen(x.started)} · ${x.map||"?"}${x.won==null?"":x.won?" · won":" · lost"}`;
  const kdMax=Math.max(2,Math.ceil(Math.max(...st.map(x=>Math.min(x.kd,4)),0)));
@@ -1343,6 +1366,10 @@ async function historyView(){HS=await (await fetch("/api/history",{cache:"no-sto
  $("hs-maps").innerHTML=t.by_map.map(r=>`<tr><td><b>${E(r.name)}</b></td><td class="n">${r.matches}</td><td>${HB(r.win_rate,`${r.wins} won, ${r.losses} lost`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${PC(r.hs_pct)}</td><td>${opn(r)}</td></tr>`).join("")||'<tr><td colspan="6" class="sub">A map shows here once you\'ve played it twice.</td></tr>';
  $("hs-modes").innerHTML=t.by_mode.map(r=>`<tr><td><b>${E(r.name)}</b></td><td class="n">${r.matches}</td><td>${HB(r.win_rate,`${r.wins} won, ${r.losses} lost`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${PC(r.hs_pct)}</td></tr>`).join("")||'<tr><td colspan="5" class="sub">–</td></tr>';
  $("hs-ops").innerHTML=t.by_operator.map(r=>`<tr><td><b>${E(r.name)}</b></td><td>${SIDE(r.side)}</td><td class="n">${r.rounds}</td><td>${HB(r.round_rate,`${r.won} of ${r.rounds}`)}</td><td class="n">${KD(r.kd)}</td><td class="n">${r.kpr??"–"}</td><td class="n">${PC(r.hs_pct)}</td><td>${opn(r)}</td></tr>`).join("")||'<tr><td colspan="8" class="sub">–</td></tr>'}
+const IMP=v=>v==null?'<span class="dim">–</span>':`<span class="imp ${v>=1.1?"hi":v>=0.9?"mid":"lo"}">${v.toFixed(2)}</span>`;
+const IMPN={kpr:"Kills per round",kost:"KOST",srv:"Survival",opening:"Opening duels",multi:"Multikills",obj:"Plants and defuses",trade:"Trades",clutch:"Clutches"};
+function impParts(p){const xs=Object.entries(p.impact_parts||{}).sort((a,b)=>b[1]-a[1]);
+ return `<div class="imp-parts">${xs.map(([k,v])=>`<div><span class="${v>0.005?"pos":v<-0.005?"neg":"zero"}">${v>=0?"+":""}${v.toFixed(2)}</span> <span class="sub">${IMPN[k]||k}</span></div>`).join("")}</div>`}
 const BOMB=r=>[r.plant?`planted${r.plant.by?" by "+r.plant.by:""}`:"",r.defuse?`defused${r.defuse.by?" by "+r.defuse.by:""}`:""].filter(Boolean).join(", ");
 function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!S);if(!S)return;const L=S.line;
  const tile=(v,l,wide)=>`<div class="stat"${wide?' style="grid-column:span 2"':""}><div class="v num">${v}</div><div class="l">${l}</div></div>`;
@@ -1360,9 +1387,16 @@ function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!
  document.querySelectorAll("#d-rtable tr.click").forEach(tr=>tr.onclick=()=>document.querySelector(`#d-rtable tr[data-f="${tr.dataset.r}"]`).classList.toggle("hidden"));
  const src=S.team.some(p=>p.source=="scoreboard")?"totals from the game's scoreboard":S.team.some(p=>p.source=="feed")?"counted from the kill feed":"no round data: operators only";
  $("d-team-src").textContent=src;
- $("d-team2").innerHTML=S.team.map(p=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':p.match_name&&p.match_name!=p.name?` <span class="sub">(${E(p.match_name)})</span>`:""}</td>
+ const team=[...S.team].sort((a,b)=>(b.impact??-9)-(a.impact??-9)),dash='<span class="dim">–</span>',hasI=team.some(p=>p.impact!=null);
+ $("d-team2").innerHTML=team.map((p,i)=>`<tr><td><b>${E(p.name)}</b>${p.me?' <span class="sub">(you)</span>':p.match_name&&p.match_name!=p.name?` <span class="sub">(${E(p.match_name)})</span>`:""}</td>
+  <td><span data-impi="${i}">${IMP(p.impact)}</span></td>
   <td class="n">${KDA(p)}</td><td class="n">${p.kd==null?"–":`<span class="${p.kd>=1?"pos":"neg"}">${KD(p.kd)}</span>`}</td><td class="n">${PC(p.hs_pct)}</td>
-  <td class="ops">${p.operators.map((o,i)=>`<span title="Round ${i+1}">${E(o||"–")}</span>`).join(" · ")}</td></tr>`).join("");
+  <td class="n">${p.impact==null?dash:`${p.opening_kills}–${p.opening_deaths}`}</td><td class="n">${p.kpr??dash}</td><td class="n">${p.srv??dash}</td><td class="n">${p.kost??dash}</td>
+  <td class="n">${p.impact==null?dash:p.clutches}</td><td class="n">${p.impact==null?dash:p.objectives}</td>
+  <td class="ops">${p.operators.map((o,i)=>`<span title="Round ${i+1}">${E(o||"–")}</span>`).join(" · ")}</td></tr>
+  ${p.impact==null?"":`<tr class="feed hidden" data-impp="${i}"><td colspan="12">${impParts(p)}</td></tr>`}`).join("");
+ document.querySelectorAll("#d-team2 [data-impi]").forEach(x=>x.onclick=()=>{const r=document.querySelector(`#d-team2 [data-impp="${x.dataset.impi}"]`);if(r)r.classList.toggle("hidden")});
+ $("d-impact-note").textContent=hasI?"Impact rating: 1.00 is an average player in your matches. Modelled on SiegeGG's pro rating (kills, KOST, survival, opening duels, multikills, plants and defuses, trades, clutches); short matches are pulled toward 1.00. Click a rating for its parts.":"";
 }
 
 $("m-back").onclick=()=>{backToList();matches()};
@@ -1503,6 +1537,7 @@ async function week(start){WK=await (await fetch("/api/team/week"+(start?"?start
   .map(([v,k])=>`<div class="tm-tile"><div class="v">${v}</div><div class="k">${E(k)}</div></div>`).join("");
  $("wk-maps").innerHTML=x.maps.map(m=>`<tr><td>${E(m.map)}${x.best_map&&m.map==x.best_map.map&&x.maps.length>1?' <span class="tagx">BEST</span>':""}${x.worst_map&&m.map==x.worst_map.map?' <span class="tagx">WORST</span>':""}</td><td>${WR(m.won,m.n)}</td></tr>`).join("")||'<tr><td colspan="2" class="sub">No map with 3 rounds this week.</td></tr>';
  $("wk-players").innerHTML=x.players.map(p=>`<tr><td>${E(p.name)}</td><td class="n">${p.rounds}</td><td class="n">${p.first_kills}</td><td class="n">${p.first_deaths}</td></tr>`).join("")||'<tr><td colspan="4" class="sub">No squad rounds this week.</td></tr>';
+ $("wk-impact").innerHTML=(WK.impact||[]).map(p=>`<tr><td>${E(p.name)}</td><td class="n">${p.matches}</td><td>${IMP(p.impact)}</td><td>${p.before==null?'<span class="dim">–</span>':IMP(p.before)}${p.before==null?"":` <span class="${p.impact>=p.before?"pos":"neg"}">${p.impact>=p.before?"+":""}${(p.impact-p.before).toFixed(2)}</span>`}</td></tr>`).join("")||'<tr><td colspan="4" class="sub">No rated squad matches this week.</td></tr>';
  $("wk-focus").innerHTML=(WK.focus||[]).length?WK.focus.map(f=>focusBar(f,true)).join(""):'<div class="sub">No practice focus set. The IGL sets one in Practice focus.</div>';
  $("wk-plays").innerHTML=(WK.plays||[]).length?`<table class="tbl"><tbody>${WK.plays.map(p=>`<tr><td>${E(p.play)}</td><td class="n">${p.called}×</td><td>${p.decided?WR(p.won,p.decided)+" won":'<span class="sub">no result yet</span>'}</td></tr>`).join("")}</tbody></table>`:'<div class="sub">No plays called this week.</div>';
  $("wk-film").innerHTML=(WK.film||[]).length?WK.film.map(c=>`<div class="sub"><b style="color:var(--ink)">${E(c.title)}</b> · ${E(c.by)}${c.map?" · "+E(c.map):""}${c.round?" R"+c.round:""}</div>`).join(""):'<div class="sub">No moments added this week.</div>'}

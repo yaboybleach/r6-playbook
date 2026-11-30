@@ -164,11 +164,84 @@ def teammates(rep: dict, names: dict | None = None) -> list[dict]:
     return out
 
 
-def detail(rep: dict | None, names: dict | None = None) -> dict | None:
-    """What a match page shows from the match report: the line, the rounds and the team."""
+def detail(rep: dict | None, names: dict | None = None, impact_ctx: dict | None = None) -> dict | None:
+    """What a match page shows from the match report: the line, the rounds and the team (with
+    each player's impact rating when impact_ctx is given)."""
     if not rep:
         return None
-    return {"line": match_line(rep), "rounds": round_rows(rep), "team": teammates(rep, names)}
+    team = teammates(rep, names)
+    if impact_ctx is not None:
+        add_impact(team, rep, impact_ctx)
+    return {"line": match_line(rep), "rounds": round_rows(rep), "team": team}
+
+
+# ---- impact rating (r6playbook.impact) -------------------------------------------------------
+
+def impact_context(reps: list[dict]) -> dict:
+    """Every match's impact lines and the baseline they're rated against (all of them)."""
+    from . import impact
+    lines = {r["key"]: impact.match_lines(r) for r in reps if _intel_rounds(r)}
+    lines = {k: v for k, v in lines.items() if v}
+    return {"lines": lines, "base": impact.baseline([l for ls in lines.values() for l in ls])}
+
+
+def _impact_row(line: dict, base: dict) -> dict:
+    from . import impact
+    x = impact.rate(line, base)
+    r = max(1, line["rounds"])
+    return {"impact": x["rating"], "impact_parts": x["parts"], "impact_stats": x["stats"],
+            "opening_kills": line["opening_kills"], "opening_deaths": line["opening_deaths"],
+            "clutches": line["clutches"], "objectives": line["obj"], "kost": round(line["kost"] / r, 2),
+            "srv": round(line["survived"] / r, 2), "kpr": round(line["kills"] / r, 2), "rounds": line["rounds"]}
+
+
+def add_impact(team: list[dict], rep: dict, ctx: dict) -> None:
+    """Each player of a match's team table gets their impact rating and its parts."""
+    by_id = {l["profile_id"]: l for l in ctx["lines"].get(rep.get("key"), [])}
+    for p in team:
+        l = by_id.get(p.get("profile_id"))
+        if l:
+            p.update(_impact_row(l, ctx["base"]))
+
+
+def impact_trends(reps: list[dict], ctx: dict, me_id: str | None, names: dict | None = None,
+                  min_matches: int = 3) -> dict:
+    """Your impact over the history (reps oldest first): one point per match, windows, by map,
+    and the teammates you played with at least min_matches times."""
+    from . import impact
+    names = names or {}
+    base, mine, by_map, mates = ctx["base"], [], {}, {}
+    for r in reps:
+        for l in ctx["lines"].get(r.get("key"), []):
+            if l["me"] or l["profile_id"] == me_id:
+                mine.append((r, l))
+                by_map.setdefault(r.get("map") or "Unknown map", []).append(l)
+            else:
+                mates.setdefault(l["profile_id"], []).append((r, l))
+    series = [{"key": r["key"], "started": r.get("started"), "map": r.get("map"), "won": r.get("won"),
+               "mode": r.get("match_type"), "impact": impact.rate(l, base)["rating"]} for r, l in mine]
+
+    def period(ls):
+        return impact.rate(impact.combine(ls), base)["rating"] if ls else None
+    ls = [l for _, l in mine]
+    windows = [{"label": label, "matches": len(ls[-n:] if n else ls), "impact": period(ls[-n:] if n else ls)}
+               for label, n in WINDOWS if not (n and len(ls) <= n)]
+    ranked = [l for r, l in mine if r.get("match_type") == "Ranked"]
+    squad = []
+    for pid, xs in mates.items():
+        if len(xs) < min_matches:
+            continue
+        lx = [l for _, l in xs]
+        squad.append({"profile_id": pid, "name": names.get(pid) or xs[-1][1]["name"], "matches": len(xs),
+                      "impact": period(lx), "last10": period(lx[-10:]),
+                      "series": [impact.rate(l, base)["rating"] for l in lx[-20:]]})
+    squad.sort(key=lambda x: -x["matches"])
+    return {"series": series, "windows": windows,
+            "ranked_last10": period(ranked[-10:]), "ranked_matches": len(ranked),
+            "by_map": sorted([{"name": m, "matches": len(v), "impact": period(v)} for m, v in by_map.items()
+                              if len(v) >= MIN_MATCHES], key=lambda x: -x["matches"]),
+            "squad": squad, "base": {k: round(v, 3) for k, v in base.items()},
+            "weights": dict(impact.WEIGHTS), "labels": dict(impact.LABELS)}
 
 
 # ---- trends ----------------------------------------------------------------------------
@@ -256,8 +329,14 @@ def trends(reps: list[dict]) -> dict:
             "by_operator": _by_operator(reps)}
 
 
-def history(reps: list[dict], my_name: str | None = None) -> dict:
-    """The History view: every match (newest first) and the trends."""
+def history(reps: list[dict], my_name: str | None = None, me_id: str | None = None,
+            names: dict | None = None, impact_ctx: dict | None = None) -> dict:
+    """The History view: every match (newest first), the trends and your impact rating."""
     lines = [match_line(r) for r in reps]
-    return {"me": my_name or YOU, "matches": lines[::-1], "trends": trends(reps),
+    ctx = impact_ctx if impact_ctx is not None else impact_context(reps)
+    imp = impact_trends(reps, ctx, me_id, names)
+    by_key = {x["key"]: x["impact"] for x in imp["series"]}
+    for x in lines:
+        x["impact"] = by_key.get(x["key"])
+    return {"me": my_name or YOU, "matches": lines[::-1], "trends": trends(reps), "impact": imp,
             "missing_intel": sum(not x["intel"] for x in lines)}

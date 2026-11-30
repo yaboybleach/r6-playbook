@@ -217,6 +217,8 @@ def report_text(w: dict, team_name: str | None = None) -> str:
     top = [p for p in x["players"] if p["first_kills"]][:2]
     if top:
         lines.append("Opened rounds: " + ", ".join(f"{p['name']} {p['first_kills']}" for p in top) + ".")
+    if w.get("impact"):
+        lines.append("Impact rating: " + ", ".join(f"{p['name']} {p['impact']:.2f}" for p in w["impact"]) + ".")
     return "\n".join(lines)
 
 
