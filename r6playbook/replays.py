@@ -52,6 +52,13 @@ MAP_IDS = {
 }
 MATCH_TYPES = {1: "Quick Match", 2: "Ranked", 3: "Custom game", 4: "Custom game", 7: "Unranked",
                8: "Standard", 9: "Unranked"}        # 7: Unranked in Y11 (confirmed by the user), not in r6-dissect
+# The queue: each playlist has its own id (playlistcategory), next to the match type. Y11S3 ids
+# below (from the user's replays). Y11S4 splits Ranked into Solo/Duo and Flex: those come as new
+# types or new playlists; a match from one the app doesn't know gets a provisional name, and the
+# user names it once on the match page (learned in _queues.json, like new map ids).
+PLAYLISTS = {245225348570: "Ranked", 416350367764: "Unranked", 414625537378: "Quick Match"}
+QUEUE_NAMES = ("Ranked Solo/Duo", "Ranked Flex", "Ranked", "Unranked", "Quick Match", "Arcade", "Other")
+NEW_QUEUE = "New queue"
 GAME_MODES = {327933806: "Bomb", 1983085217: "Secure Area", 2838806006: "Hostage", 400168582901: "Bomb"}
 CUSTOM = {3, 4}                                     # custom games and practice aren't kept
 
@@ -105,16 +112,93 @@ DECIDED_TYPES = {1, 2, 7}        # Quick Match: first to 3 (3-2 ends it); Ranked
 
 def decided(fields: dict) -> bool | None:
     """From one round's header: is the match over after this round? None when the mode's
-    rules aren't known here (custom games and the rest) or the scores can't be read."""
-    if _int(fields.get("matchtype")) not in DECIDED_TYPES:
+    rules aren't known here (custom games and the rest) or the scores can't be read. A type
+    the app doesn't know yet (a new queue) follows its rounds per match: 6 like Ranked, 4 like
+    Quick Match."""
+    mtype, rpm = _int(fields.get("matchtype")), _int(fields.get("roundspermatch"))
+    if mtype in CUSTOM:
+        return None
+    rule = "quick" if mtype == 1 else "ranked" if mtype in DECIDED_TYPES else \
+        {6: "ranked", 4: "quick"}.get(rpm) if mtype is not None else None
+    if rule is None:
         return None
     a, b = _int(fields.get("teamscore0")), _int(fields.get("teamscore1"))
     if a is None or b is None:
         return None
     hi, lo = max(a, b), min(a, b)
-    if _int(fields.get("matchtype")) == 1:
+    if rule == "quick":
         return hi >= 3
     return hi >= 5 or (hi >= 4 and lo <= 2)
+
+
+def season_of(version: str | None) -> str | None:
+    """'Y11S3_Alpha04' -> 'Y11S3'."""
+    import re
+    m = re.match(r"(Y\d+S\d+)", str(version or ""))
+    return m.group(1) if m else None
+
+
+def queue_key(mtype: int | None, playlist: int | None) -> str:
+    return f"p{playlist}" if playlist else f"t{mtype}"
+
+
+SPLIT_SEASON = (11, 4)            # Y11S4: Ranked split into Solo/Duo and Flex
+OLD_RANKED = 245225348570
+
+
+def _season_tuple(season: str | None):
+    import re
+    m = re.match(r"Y(\d+)S(\d+)", str(season or ""))
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def queue_of(mtype: int | None, playlist: int | None, learned: dict | None = None,
+             season: str | None = None) -> tuple[str, bool]:
+    """(the queue's name, whether it's known). Named by you > the playlist > the match type.
+    From the split season on, even the old Ranked playlist is asked about: one of the new queues
+    may have kept its id."""
+    named = (learned or {}).get(queue_key(mtype, playlist))
+    if named:
+        return named, True
+    st = _season_tuple(season)
+    if playlist == OLD_RANKED and st and st >= SPLIT_SEASON:
+        return f"Ranked ({NEW_QUEUE.lower()})", False
+    if playlist in PLAYLISTS:
+        return PLAYLISTS[playlist], True
+    if playlist is None and mtype in MATCH_TYPES:
+        return MATCH_TYPES[mtype], True                       # a file without a playlist id
+    if mtype == 2:
+        return f"Ranked ({NEW_QUEUE.lower()})", False         # Solo/Duo or Flex: named once by you
+    if mtype in MATCH_TYPES and mtype not in (1, 7):
+        return MATCH_TYPES[mtype], True
+    return f"{NEW_QUEUE} (type {mtype})", False
+
+
+def is_ranked(queue: str | None) -> bool:
+    """Ranked, Ranked Solo/Duo, Ranked Flex, a new ranked queue..."""
+    return str(queue or "").strip().lower().startswith("ranked")
+
+
+def learned_queues(store: Path = STORE) -> dict:
+    try:
+        d = json.loads((store / "_queues.json").read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def learn_queue(key: str, name: str, store: Path = STORE) -> None:
+    """Name a queue the app didn't know (a key from queue_key)."""
+    import re
+    if not re.fullmatch(r"[pt]\d{1,15}|tNone", key or ""):
+        raise ValueError("no such queue")
+    name = " ".join(str(name or "").split())[:30]
+    if not name:
+        raise ValueError("give the queue a name")
+    d = learned_queues(store)
+    d[key] = name
+    store.mkdir(parents=True, exist_ok=True)
+    (store / "_queues.json").write_text(json.dumps(d, indent=1), encoding="utf-8")
 
 
 def _side(ops: list[str]) -> str | None:
@@ -181,6 +265,8 @@ def read_match(folder: Path, learned: dict | None = None) -> dict | None:
     if mtype in CUSTOM:
         return None
     world = _int(first.get("worldid"))
+    playlist = _int(first.get("playlistcategory"))
+    queue, known = queue_of(mtype, playlist, season=season_of(first.get("version")))
     fin = rounds[-1]["score_after"] or rounds[-1]["score_before"]
     done_won = None
     if rounds[-1]["score_after"]:
@@ -189,7 +275,9 @@ def read_match(folder: Path, learned: dict | None = None) -> dict | None:
             "started": started_at(folder, first).isoformat(timespec="seconds"),
             "version": first.get("version"), "map_id": world,
             "map": MAP_IDS.get(world) or (learned or {}).get(str(world)),
-            "match_type": MATCH_TYPES.get(mtype, f"type {mtype}"),
+            "match_type": queue, "queue_known": known, "match_type_id": mtype, "playlist": playlist,
+            "queue_key": queue_key(mtype, playlist), "rounds_per_match": _int(first.get("roundspermatch")),
+            "season": season_of(first.get("version")),
             "mode": GAME_MODES.get(_int(first.get("gamemodeid")), "?"),
             "rounds": rounds, "final": fin, "won": done_won,
             "team": sorted(people.values(), key=lambda p: (not p["me"], p["name"].lower())),
@@ -294,6 +382,7 @@ def stored(store: Path = STORE) -> list[dict]:
     """Every match the app has kept, oldest first (they outlive the game's own 12)."""
     out = []
     learned = learned_maps(store)
+    queues = learned_queues(store)
     for f in sorted(store.glob("Match-*.json")):
         try:
             m = json.loads(f.read_text(encoding="utf-8"))
@@ -301,5 +390,9 @@ def stored(store: Path = STORE) -> list[dict]:
             continue
         if not m.get("map") and learned.get(str(m.get("map_id"))):
             m["map"] = learned[str(m["map_id"])]
+        if m.get("queue_key") and queues.get(m["queue_key"]):        # a queue you named after the match
+            m["match_type"], m["queue_known"] = queues[m["queue_key"]], True
+        m.setdefault("season", season_of(m.get("version")))
+        m.setdefault("queue_known", True)
         out.append(m)
     return sorted(out, key=lambda m: m["started"])

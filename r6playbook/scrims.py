@@ -38,8 +38,11 @@ def _save(path: Path, d: dict) -> None:
 
 
 def default(match_type: str | None) -> bool:
-    """A scrim unless the report says Ranked (or doesn't say)."""
-    return bool(match_type) and match_type != "Ranked"
+    """A scrim unless the report says a Ranked queue (Ranked, Solo/Duo, Flex) or doesn't say."""
+    from .replays import NEW_QUEUE, is_ranked
+    if str(match_type or "").startswith(NEW_QUEUE):        # not named yet: could be a ranked queue
+        return False
+    return bool(match_type) and not is_ranked(match_type)
 
 
 def tag(key: str | None, match_type: str | None, store: dict) -> dict:

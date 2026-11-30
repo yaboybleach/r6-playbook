@@ -122,7 +122,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/history":
                 from urllib.parse import parse_qs, urlsplit
                 q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
-                return self._send(200, service.match_history(q.get("scope") or "ranked"))
+                return self._send(200, service.match_history(q.get("scope") or "ranked", q.get("queue") or None,
+                                                             q.get("season") or None))
             if path == "/api/scans":
                 return self._send(200, service.scan_list())
             if path == "/api/home":
@@ -388,6 +389,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except PermissionError as e:
                     return self._send(403, {"error": str(e)})
                 except BoardError as e:
+                    return self._send(400, {"error": str(e)})
+            if path in ("/api/queue/name", "/api/map/name"):
+                try:
+                    return self._send(200, service.name_queue(body) if path == "/api/queue/name" else service.name_map(body))
+                except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if path == "/api/scrim":
                 try:

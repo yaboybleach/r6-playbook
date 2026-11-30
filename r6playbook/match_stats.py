@@ -82,7 +82,7 @@ def match_line(rep: dict) -> dict:
     if not ops:
         ops = Counter(r["my_operator"] for r in rounds if r.get("my_operator"))
     line = {"key": rep.get("key"), "id": rep.get("id"), "started": rep.get("started"), "map": rep.get("map"),
-            "match_type": rep.get("match_type"), "final": rep.get("final"), "won": rep.get("won"),
+            "match_type": rep.get("match_type"), "season": rep.get("season"), "final": rep.get("final"), "won": rep.get("won"),
             "rounds": len(rounds), "sides": sides,
             "operators": [{"name": o, "rounds": n} for o, n in ops.most_common()],
             "profile_id": me.get("profile_id"), "intel": False,
@@ -226,7 +226,8 @@ def impact_trends(reps: list[dict], ctx: dict, me_id: str | None, names: dict | 
     ls = [l for _, l in mine]
     windows = [{"label": label, "matches": len(ls[-n:] if n else ls), "impact": period(ls[-n:] if n else ls)}
                for label, n in WINDOWS if not (n and len(ls) <= n)]
-    ranked = [l for r, l in mine if r.get("match_type") == "Ranked"]
+    from .replays import is_ranked
+    ranked = [l for r, l in mine if is_ranked(r.get("match_type"))]
     squad = []
     for pid, xs in mates.items():
         if len(xs) < min_matches:

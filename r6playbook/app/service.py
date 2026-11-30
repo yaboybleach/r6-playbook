@@ -722,6 +722,7 @@ class Service:
         from .. import scrims
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
                 "map_link": stratbook(m["map"]),
+                "unknown": _unknown(rep),
                 "scrim": scrims.tag(rep["key"] if rep else "scan:" + Path(prefix).name, (rep or {}).get("match_type"),
                                     scrims.load(self.scrim_store)),
                 "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode,
@@ -920,7 +921,7 @@ class Service:
         intel = _intel(r, None)
         called = self.round_plays(r)
         from .. import scrims
-        return {**row, "map_link": stratbook(row["map"]), "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
+        return {**row, "unknown": _unknown(r), "map_link": stratbook(row["map"]), "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
                 "scrim": scrims.tag(r["key"], r.get("match_type"), scrims.load(self.scrim_store)),
                 "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
@@ -944,7 +945,7 @@ class Service:
             names[me["profile_id"]] = mine
         return names
 
-    def match_history(self, scope: str = "ranked") -> dict:
+    def match_history(self, scope: str = "ranked", queue: str | None = None, season: str | None = None) -> dict:
         """The History view of the Matches tab (r6playbook.match_stats), from the match reports only.
         scope: "ranked" leaves scrims out (the default), "scrims" only them, "all" everything."""
         from .. import replays, scrims
@@ -953,12 +954,19 @@ class Service:
         keys = scrims.keys_on(every, scrims.load(self.scrim_store))
         scope = scope if scope in ("ranked", "scrims", "all") else "ranked"
         reps = [r for r in every if scope == "all" or (r["key"] in keys) == (scope == "scrims")]
+        queues = sorted({r.get("match_type") for r in reps if r.get("match_type")})
+        seasons = sorted({r.get("season") for r in every if r.get("season")}, reverse=True)
+        if queue:
+            reps = [r for r in reps if r.get("match_type") == queue]
+        if season:
+            reps = [r for r in reps if r.get("season") == season]
         names = self._player_names()
         from .. import team
         me = team.me_of(reps)
         pid = (me or {}).get("profile_id")
         h = match_stats.history(reps, names.get(pid), pid, names, ctx)
-        h.update({"scope": scope, "scrims": len(keys), "total": len(every)})
+        h.update({"scope": scope, "scrims": len(keys), "total": len(every), "queue": queue, "season": season,
+                  "queues": queues, "seasons": seasons})
         return h
 
     def scrims_view(self) -> dict:
@@ -970,6 +978,24 @@ class Service:
         mine = {k: impact.rate(l, ctx["base"])["rating"] for k, ls in ctx["lines"].items() for l in ls if l["me"]}
         return {"opponents": scrims.opponents(reps, scrims.load(self.scrim_store), mine),
                 "ranked_default": "Matches that aren't Ranked start as scrims."}
+
+    def name_queue(self, body: dict) -> dict:
+        """Name a queue the app didn't know (Ranked Solo/Duo, Ranked Flex...): every match from it."""
+        from .. import replays
+        replays.learn_queue(str(body.get("key") or ""), str(body.get("name") or ""), self.replay_store)
+        self._impact_cache = None
+        return {"ok": True}
+
+    def name_map(self, body: dict) -> dict:
+        """Name a map id the app didn't know (a reworked map gets a new one)."""
+        from .. import replays
+        from ..callouts import MAP_NAMES
+        name, mid = str(body.get("name") or ""), body.get("id")
+        if name not in MAP_NAMES or not str(mid or "").isdigit():
+            raise ValueError("pick a map from the list")
+        replays.learn_map(int(mid), name, self.replay_store)
+        self._impact_cache = None
+        return {"ok": True}
 
     def scrim_set(self, body: dict) -> dict:
         from .. import scrims
@@ -2069,11 +2095,27 @@ def _sides(prefix: str) -> str:
 SESSION_GAP_S = 3 * 3600
 
 
+def _unknown(r: dict | None) -> dict | None:
+    """A new queue or map in a match's replay that you can name (r6playbook.replays)."""
+    from ..callouts import MAP_NAMES
+    from ..replays import QUEUE_NAMES
+    if not r:
+        return None
+    out = {}
+    if not r.get("queue_known", True) and r.get("queue_key"):
+        out["queue"] = {"key": r["queue_key"], "name": r.get("match_type"), "type": r.get("match_type_id"),
+                        "playlist": r.get("playlist"), "season": r.get("season"), "choices": list(QUEUE_NAMES)}
+    if not r.get("map") and r.get("map_id"):
+        out["map"] = {"id": r["map_id"], "choices": list(MAP_NAMES)}
+    return out or None
+
+
 def _result(r: dict | None) -> dict | None:
     """The match result from its replay: won/lost, the final score (yours first), the type."""
     if not r:
         return None
-    return {"won": r.get("won"), "final": r.get("final"), "match_type": r.get("match_type")}
+    return {"won": r.get("won"), "final": r.get("final"), "match_type": r.get("match_type"),
+            "season": r.get("season"), "queue_known": r.get("queue_known", True)}
 
 
 def _stats_line(r: dict | None) -> dict | None:

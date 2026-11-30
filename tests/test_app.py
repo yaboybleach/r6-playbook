@@ -439,7 +439,7 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     assert [m["map"] for m in ms] == ["Bank", "House"]                      # newest first
     bank, house = ms
     assert bank["limited"] and bank["id"] == "rMatch-2026-11-27_21-34-00-1" and bank["result"]["won"] is False
-    assert not house["limited"] and house["result"] == {"won": True, "final": [3, 0], "match_type": "Ranked"}
+    assert not house["limited"] and house["result"] == {"won": True, "final": [3, 0], "match_type": "Ranked", "season": "Y11S3", "queue_known": True}
     d = json.loads(_req(port, "/api/match/" + bank["id"])[1])
     assert d["limited"] and [r["won"] for r in d["replay"]] == [False, True, False] and d["team"][0]["me"]
     assert _req(port, "/api/match/rMatch-../../etc")[0] == 404

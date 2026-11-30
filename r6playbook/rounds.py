@@ -118,10 +118,15 @@ def _set(v) -> bool:
     return v not in (None, "") and str(v).strip(",") != ""
 
 
+NO_BAN_MODES = ("quick match", "standard", "custom game", "arcade")
+
+
 def break_kind(before: int, match_type: str | None = None) -> str:
     """'ban' (the ban phase), 'overtime' (the break before an overtime round) or 'select'
-    (operator select only: a mode without bans)."""
-    if match_type and match_type.strip().lower() not in BAN_MODES:
+    (operator select only: a mode without bans). Every Ranked queue (Solo/Duo, Flex) and a new
+    queue the app doesn't know yet count as having bans."""
+    q = (match_type or "").strip().lower()
+    if q and q not in BAN_MODES and not q.startswith("ranked") and (q in NO_BAN_MODES or not q.startswith("new queue")):
         return "select"
     return "overtime" if before > REGULATION else "ban"
 

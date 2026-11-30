@@ -36,7 +36,7 @@ h2:first-child{margin-top:0}h2 small{letter-spacing:0;text-transform:none;font-w
 .hidden{display:none!important}
 .tagx.scrim{background:rgba(90,169,255,.16);color:var(--def)}
 .scrimbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13.5px}
-.scrimbar input[type=text]{width:200px}
+.scrimbar input[type=text]{width:200px}.scrimbar select{width:auto;min-width:170px}
 #playbook.boarding>*:not(#pb-board){display:none!important}
 .bd-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
 .bd-title{font-size:19px;font-weight:700}
@@ -498,7 +498,9 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px" id="m-head"><div class="subtabs" id="m-view" style="margin:0"><button data-v="list" class="on">All matches</button><button data-v="hist">History &amp; trends</button><button data-v="scrims">Scrims</button></div>
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
  <div id="m-hist" class="hidden">
-  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="subtabs" id="hs-scope" style="margin:0"><button data-sc="ranked" class="on">Without scrims</button><button data-sc="scrims">Scrims only</button><button data-sc="all">Everything</button></div></div>
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="subtabs" id="hs-scope" style="margin:0"><button data-sc="ranked" class="on">Without scrims</button><button data-sc="scrims">Scrims only</button><button data-sc="all">Everything</button></div>
+   <select id="hs-queue" title="Queue: each ranked queue has its own rank"><option value="">Every queue</option></select>
+   <select id="hs-season" title="Season: ranks reset each season"><option value="">Every season</option></select></div>
   <div class="sub" id="hs-note" style="margin-bottom:12px"></div>
   <h2 style="margin-top:0">Impact rating <small>1.00 = an average player in your matches · modelled on SiegeGG's pro rating</small></h2>
   <div class="tm-tiles" id="hs-imp-tiles"></div>
@@ -534,8 +536,9 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
     <option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
    <select id="m-show" title="Show"><option value="all">All matches</option><option value="recorded">Recorded</option>
     <option value="limited">Limited (no recording)</option><option value="won">Won</option><option value="lost">Lost</option>
-    <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option>
     <option value="scrim">Scrims</option><option value="noscrim">Not scrims</option></select>
+   <select id="m-queue" title="Queue"><option value="">Every queue</option></select>
+   <select id="m-season" title="Season"><option value="">Every season</option></select>
    <select id="m-sort" title="Sort by"><option value="recent">Most recent</option><option value="oldest">Oldest first</option>
     <option value="map">Map (A–Z)</option><option value="result">Result (wins first)</option>
     <option value="rounds">Rounds (most first)</option><option value="kd">K/D (highest first)</option><option value="score">Score (highest first)</option></select>
@@ -546,6 +549,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
  <div id="m-detail" class="hidden">
   <div class="dhead"><button class="b" id="m-back">&larr; All matches</button>
    <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div>
+     <div class="scrimbar hidden" id="d-unknown"></div>
      <div class="scrimbar hidden" id="d-scrim"><label class="check" style="margin:0" title="Scrims stay out of History & trends, Tips and your plays' records"><input type="checkbox" id="d-scrim-on"><span>Scrim</span></label>
       <span class="sub" id="d-scrim-auto"></span><input type="text" id="d-scrim-opp" placeholder="Other team" maxlength="60" title="Who you played">
       <input type="text" id="d-scrim-note" placeholder="Note (what you practised, how it went)" maxlength="500" style="width:280px"><button class="b" id="d-scrim-save">Save</button></div></div>
@@ -1237,7 +1241,7 @@ function sessHead(n,shown){const L=SESS[n]||[],w=L.filter(m=>m.result&&m.result.
  const kd=L.map(m=>m.stats).filter(Boolean),k=kd.reduce((x,s)=>x+(s.kills||0),0),d=kd.reduce((x,s)=>x+(s.deaths||0),0);
  return `<tr class="sess-row"><td colspan="10"><b>${E(day)}</b> <span class="sub">${E(hm(a))}${L.length>1?"–"+E(hm(b)):""} · ${L.length} match${L.length>1?"es":""}${shown<L.length?` (${shown} shown)`:""}</span>
   ${w+l?`<span class="sess-wl"><span class="pos">${w}W</span> – <span class="neg">${l}L</span></span>`:""}${kd.length?` <span class="sub">K/D ${d?(k/d).toFixed(2):k}</span>`:""}</td></tr>`}
-function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("m-show").value,sort=$("m-sort").value,map=$("m-map").value,wn=$("m-when").value;
+function showMatches(){fillQueueSeason();const q=$("m-search").value.trim().toLowerCase(),show=$("m-show").value,sort=$("m-sort").value,map=$("m-map").value,wn=$("m-when").value;
  const won=m=>m.result&&m.result.won;const last=Math.max(0,...Object.keys(SESS).map(Number)),now=Date.now();
  let ms=allMatches.filter(m=>{const r=m.result||{};
   if(map&&m.map!==map)return false;
@@ -1247,6 +1251,7 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
   if(show=="recorded"&&m.limited)return false;if(show=="limited"&&!m.limited)return false;
   if(show=="won"&&r.won!==true)return false;if(show=="lost"&&r.won!==false)return false;
   if(["Ranked","Unranked","Quick Match"].includes(show)&&r.match_type!==show)return false;
+  const mq=$("m-queue").value,ms_=$("m-season").value;if(mq&&r.match_type!==mq)return false;if(ms_&&r.season!==ms_)return false;
   if(show=="scrim"&&!m.scrim)return false;if(show=="noscrim"&&m.scrim)return false;
   if(!q)return true;
   const hay=[m.map,m.played,when(m.at),m.name,r.match_type,m.scrim?"scrim "+(m.opponent||""):"",r.won===true?"won win":r.won===false?"lost loss":"",
@@ -1276,7 +1281,7 @@ function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEa
 let current=null;
 async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;$("d-film").classList.toggle("hidden",!d.video||!!d.limited);
  $("m-list").classList.add("hidden");$("m-hist").classList.add("hidden");$("m-head").classList.add("hidden");$("m-detail").classList.remove("hidden");renderStats(d);$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
- renderScrim(d);
+ renderScrim(d);renderUnknown(d);
  $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`+(d.map_link?` <button class="link" data-open="${E(d.map_link)}" style="font-size:13px;font-weight:500;vertical-align:middle" title="This map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>`:"");
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
  ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
@@ -1341,6 +1346,7 @@ function mView(v){mv=v;document.querySelectorAll("#m-view button").forEach(b=>b.
  $("m-list").classList.toggle("hidden",v!="list");$("m-hist").classList.toggle("hidden",v!="hist");$("m-scrims").classList.toggle("hidden",v!="scrims");
  if(v=="hist")historyView();if(v=="scrims")scrimsView()}
 let HSC=localStorage.getItem("hsScope")||"ranked";
+$("hs-queue").onchange=()=>historyView();$("hs-season").onchange=()=>historyView();
 document.querySelectorAll("#hs-scope button").forEach(b=>{b.classList.toggle("on",b.dataset.sc==HSC);b.onclick=()=>{HSC=b.dataset.sc;localStorage.setItem("hsScope",HSC);
  document.querySelectorAll("#hs-scope button").forEach(x=>x.classList.toggle("on",x===b));historyView()}});
 document.querySelectorAll("#m-view button").forEach(b=>b.onclick=()=>mView(b.dataset.v));
@@ -1379,7 +1385,10 @@ function barChart(vals,opt){const W=560,H=150,L=34,B=10,T=8,n=vals.length;
 const rolling=(xs,n,f)=>xs.map((_,i)=>f(xs.slice(Math.max(0,i-n+1),i+1)));
 const sumOf=(w,k)=>w.reduce((a,x)=>a+(x[k]||0),0);
 let HS=null;
-async function historyView(){HS=await (await fetch("/api/history?scope="+encodeURIComponent(HSC),{cache:"no-store"})).json();const t=HS.trends;
+async function historyView(){const hq=$("hs-queue").value,hse=$("hs-season").value;
+ HS=await (await fetch(`/api/history?scope=${encodeURIComponent(HSC)}&queue=${encodeURIComponent(hq)}&season=${encodeURIComponent(hse)}`,{cache:"no-store"})).json();const t=HS.trends;
+ $("hs-queue").innerHTML='<option value="">Every queue</option>'+[...new Set([...(HS.queues||[]),...(hq?[hq]:[])])].map(q=>`<option${q==hq?" selected":""}>${E(q)}</option>`).join("");
+ $("hs-season").innerHTML='<option value="">Every season</option>'+(HS.seasons||[]).map(s=>`<option${s==hse?" selected":""}>${E(s)}</option>`).join("");
  if(!t.windows.length){$("hs-note").textContent=HSC=="scrims"?"No scrims yet.":"No matches here yet.";["hs-imp-tiles","hs-imp","hs-imp-maps","hs-imp-squad","hs-windows","hs-kd","hs-hs","hs-open","hs-wr","hs-maps","hs-modes","hs-ops"].forEach(x=>$(x).innerHTML="");return}
  const all=t.windows[t.windows.length-1];
  $("hs-note").textContent=`${HS.matches.length} match${HS.matches.length==1?"":"es"}`+(HS.scope=="ranked"&&HS.scrims?` (${HS.scrims} scrim${HS.scrims==1?"":"s"} left out)`:HS.scope=="scrims"?" (scrims only)":"")+(HS.missing_intel?` · ${HS.missing_intel} without round data (they count for wins and rounds only)`:"")+` · ${HS.me}`;
@@ -1529,6 +1538,15 @@ document.addEventListener("paste",e=>{if(!BD||!BD.editable||$("pb-board").classL
 document.addEventListener("keydown",e=>{if(!BD||$("pb-board").classList.contains("hidden"))return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=="z"&&!e.target.closest("input,textarea")){e.preventDefault();bdUndo()}
  if(e.key=="Enter"&&BD.draft&&!e.target.closest("input,textarea"))bdFinish();if(e.key=="Escape"&&BD.draft){BD.draft=null;bdRender()}});
+function renderUnknown(d){const u=d.unknown,el=$("d-unknown");el.classList.toggle("hidden",!u);if(!u)return;
+ el.innerHTML=(u.queue?`<span class="tagx" style="background:rgba(255,181,71,.16);color:var(--acc)">NEW QUEUE</span><span>This match is from a queue the app doesn't know yet${u.queue.season?" ("+E(u.queue.season)+")":""}. Which one was it?</span>
+   <select id="d-q-pick">${u.queue.choices.map(c=>`<option>${E(c)}</option>`).join("")}</select><button class="b" id="d-q-save">Save</button>`:"")+
+  (u.map?`<span class="tagx" style="background:rgba(255,181,71,.16);color:var(--acc)">NEW MAP</span><span>A map version the app doesn't know (a rework gets a new one). Which map?</span>
+   <select id="d-m-pick">${u.map.choices.map(c=>`<option>${E(c)}</option>`).join("")}</select><button class="b" id="d-m-save">Save</button>`:"");
+ if(u.queue)$("d-q-save").onclick=async()=>{const r=await post("/api/queue/name",{key:u.queue.key,name:$("d-q-pick").value});
+  if(r&&r.error){toast(r.error);return}toast("Saved: every match from that queue is named now");const id=current.id;await matches();openMatch(id)};
+ if(u.map)$("d-m-save").onclick=async()=>{const r=await post("/api/map/name",{id:u.map.id,name:$("d-m-pick").value});
+  if(r&&r.error){toast(r.error);return}toast("Saved: matches on that map version are named now");const id=current.id;await matches();openMatch(id)}}
 let SCRIM=null;
 function renderScrim(d){SCRIM=d.scrim||null;$("d-scrim").classList.toggle("hidden",!SCRIM||!SCRIM.key);if(!SCRIM)return;
  $("d-scrim-on").checked=SCRIM.on;$("d-scrim-opp").value=SCRIM.opponent||"";$("d-scrim-note").value=SCRIM.note||"";
@@ -1578,6 +1596,11 @@ function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!
 }
 
 $("m-back").onclick=()=>{backToList();matches()};
+["m-queue","m-season"].forEach(x=>$(x).addEventListener("input",()=>showMatches()));
+function fillQueueSeason(){const keep=[$("m-queue").value,$("m-season").value];
+ const qs=[...new Set(allMatches.map(m=>(m.result||{}).match_type).filter(Boolean))].sort(),ss=[...new Set(allMatches.map(m=>(m.result||{}).season).filter(Boolean))].sort().reverse();
+ $("m-queue").innerHTML='<option value="">Every queue</option>'+qs.map(q=>`<option${q==keep[0]?" selected":""}>${E(q)}</option>`).join("");
+ $("m-season").innerHTML='<option value="">Every season</option>'+ss.map(s=>`<option${s==keep[1]?" selected":""}>${E(s)}</option>`).join("")}
 ["m-search","m-show","m-sort","m-map","m-when","m-group"].forEach(x=>$(x).addEventListener("input",()=>{mSave();showMatches()}));
 const mSave=()=>localStorage.setItem("mfilt",JSON.stringify({map:$("m-map").value,when:$("m-when").value,group:$("m-group").checked,show:$("m-show").value,sort:$("m-sort").value}));
 try{const f=JSON.parse(localStorage.getItem("mfilt")||"{}");if(f.when!=null)$("m-when").value=f.when;if(f.group!=null)$("m-group").checked=f.group;
