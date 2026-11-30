@@ -2,7 +2,8 @@
 
 - A background service (r6playbook.app.service): the recorder, scans, settings.
 - A local page on http://localhost:8766 (r6playbook.app.server), shown in a native window
-  (pywebview, which uses Windows' built-in WebView2).
+  (pywebview, which uses Windows' built-in WebView2) that runs in its own process
+  (r6playbook.app.window), so closing it frees all of its memory and graphics.
 - A tray icon (pystray): grey when idle, blue while waiting for Siege, red while recording.
   Closing the window keeps the app in the tray; Quit there finishes any recording first.
 
@@ -22,12 +23,14 @@ TRAY_TEXT = {"off": f"{TITLE}: recorder off", "starting": f"{TITLE}: starting", 
              "recording": f"{TITLE}: recording", "finishing": f"{TITLE}: saving the recording"}
 
 
-def icon_image(state: str):
+def icon_image(state: str, unread: int = 0):
     from PIL import Image, ImageDraw
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.ellipse((6, 6, 58, 58), fill=COLOURS.get(state, COLOURS["off"]) + (255,))
     d.ellipse((22, 22, 42, 42), fill=(255, 255, 255, 255) if state == "recording" else (255, 255, 255, 140))
+    if unread:                          # new team messages: an orange dot
+        d.ellipse((40, 0, 64, 24), fill=(255, 160, 70, 255), outline=(11, 13, 16, 255), width=3)
     return img
 
 
@@ -47,16 +50,24 @@ def window_screen(number):
 
 
 def window_options(settings: dict, tray: bool) -> dict:
-    """How the window opens: on which monitor, and normal / minimized / hidden in the tray."""
+    """How the window opens: on which monitor, and normal / minimized / not at all (in the tray)."""
     start = settings.get("window_start") or "normal"
     if start == "tray" and not tray:    # no tray icon to open it from: show it minimized instead
         start = "minimized"
-    return {"screen": window_screen(settings.get("window_monitor")),
-            "minimized": start == "minimized", "hidden": start == "tray"}
+    return {"monitor": settings.get("window_monitor"), "minimized": start == "minimized", "hidden": start == "tray"}
 
 
 def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None) -> None:
     from .confine import confine_children
+    from .single import Instance
+    from .window import WindowProcess
+    instance = Instance()
+    if not instance.acquire():          # already running: show that copy's window instead of a second app
+        if instance.show_running():
+            print(f"{TITLE} is already running: showing its window", flush=True)
+        else:
+            print(f"{TITLE} is already running (look for its icon in the tray)", flush=True)
+        return                          # (cmd_app ends with os._exit: unflushed output would be lost)
     if not confine_children():          # from here on, nothing the app starts can outlive it
         print("note: couldn't tie child processes to the app; scans are still stopped on Quit")
     if service is None:
@@ -68,6 +79,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         service = svc.Service()
     srv = make_server(service, port)
     url = f"http://localhost:{port}/"
+    instance.publish(port, srv.token)
     print(f"{TITLE}: {url}")
     if service.settings.get("watch"):
         service.start_recorder(now=False)
@@ -81,12 +93,15 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
             service._log(f"{k} recording{'s' if k != 1 else ''} still to scan: queued")
     threading.Thread(target=first_sync, name="r6playbook-sync", daemon=True).start()
     service.watch_replays()             # Siege's match replays: every finished match, recorded or not
+    service.watch_messages()            # team messages: the unread count and notifications
+    service.watch_updates()             # a newer signed release in the team folder: fetched and checked
     if service.settings.get("phone"):   # phone access over Tailscale
         service.phone.apply(True, service.settings.get("phone_port") or 8767)
         if service.phone.error:
             print(f"phone access: {service.phone.error}")
 
     quitting = threading.Event()
+    service.quit_fn = lambda: threading.Thread(target=quit_app, name="r6playbook-quit", daemon=True).start()
     win = None
     icon = None
 
@@ -96,6 +111,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         quitting.set()
         print("quitting: finishing any recording first")
         service.stop_watching_replays()
+        service.stop_watching_messages()
+        service.stop_watching_updates()
         service.phone.stop()
         service.stop_recorder(wait=120)
         n = service.stop_scans()
@@ -104,16 +121,17 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         if icon is not None:
             icon.stop()
         if win is not None:
-            win.destroy()
+            win.close()
         srv.shutdown()
+        instance.release()
 
     if tray:
         import pystray
 
         def show(*_):
             if win is not None:
-                win.show()
-                win.restore()
+                win.url, win.monitor = url, service.settings.get("window_monitor")
+                win.open()
 
         def rec_on(item):
             return service.running
@@ -127,30 +145,30 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
             pystray.MenuItem("Quit", quit_app)))
 
         def update_icon():
-            icon.icon = icon_image(service.state)
-            icon.title = TRAY_TEXT.get(service.state, TITLE)
+            icon.icon = icon_image(service.state, service.unread_messages)
+            n = service.unread_messages
+            icon.title = TRAY_TEXT.get(service.state, TITLE) + (f" · {n} new message{'s' if n != 1 else ''}" if n else "")
             icon.update_menu()
         service.listeners.append(update_icon)
         icon.run_detached()
 
-    if window:
-        import webview
-        win = webview.create_window(TITLE, url, width=1180, height=800, min_size=(760, 520),
-                                    **window_options(service.settings, tray))
+        def notify(title, text):
+            if getattr(icon, "HAS_NOTIFICATION", True):
+                icon.notify(text, title)
+        service.notify_fn = notify
 
-        def on_closing():
-            if quitting.is_set() or not tray:
-                if not tray:
-                    threading.Thread(target=quit_app, daemon=True).start()
-                return True
-            win.hide()                  # keep running in the tray
-            return False
-        win.events.closing += on_closing
-        webview.start()                 # blocks until the window is destroyed
-        if not tray:
-            quit_app()
-    else:
-        try:
-            quitting.wait()
-        except KeyboardInterrupt:
-            quit_app()
+    if window:
+        opts = window_options(service.settings, tray)
+
+        def window_closed(code):        # closed by the user, or by itself (minimized while Siege runs)
+            if not tray and not quitting.is_set():
+                quit_app()              # no tray to come back to: closing the window quits
+        win = WindowProcess(url, opts["monitor"], game_running=service._game_running, on_exit=window_closed,
+                            log=service._log)
+        service.open_window = lambda: win.open()        # a second start asks for the window (r6playbook.app.single)
+        if not opts["hidden"]:
+            win.open(minimized=opts["minimized"])
+    try:
+        quitting.wait()
+    except KeyboardInterrupt:
+        quit_app()

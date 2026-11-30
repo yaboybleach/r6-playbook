@@ -29,6 +29,7 @@ PLAYS = "team_plays.json"
 TALK = "comments.json"
 TEXT_MAX = 600
 STATUSES = ("accepted", "declined")
+MARKS = ("done", "open")            # the IGL's mark on a comment (deleted: see delete_comment)
 
 
 class TeamPlayError(ValueError):
@@ -165,24 +166,85 @@ def comment(folder: Path, team: dict | None, me: dict, play_id: str, text: str, 
 
 def thread(folder: Path | None, team: dict | None, play_id: str | None = None) -> list[dict]:
     """Every comment (of one play, or all), oldest first, with a suggestion's status:
-    pending, accepted or declined (the latest decision of the IGL or a backup)."""
+    pending, accepted or declined (the latest decision of the IGL or a backup), and the IGL's
+    mark: done (or open again). Comments the IGL or a backup deleted are left out."""
     ok = editors(team)
-    out, decided = [], {}
+    out, decided, marked = [], {}, {}
     for _, d in _files(folder, TALK):
         if d.get("by_pid") in ok:
             for cid, dec in (d.get("decisions") or {}).items():
                 if cid not in decided or (dec.get("t") or "") > (decided[cid].get("t") or ""):
                     decided[cid] = {**dec, "by": d.get("by")}
+            for cid, m in (d.get("marks") or {}).items():
+                if cid not in marked or (m.get("t") or "") > (marked[cid].get("t") or ""):
+                    marked[cid] = {**m, "by": d.get("by")}
         for c in d.get("comments") or []:
             if c.get("by_pid") != d.get("by_pid"):
                 continue                       # a player's file speaks only for them
             if play_id is None or c.get("play_id") == play_id:
                 out.append(c)
+    out = [c for c in out if (marked.get(c["id"]) or {}).get("state") != "deleted"]
     for c in out:
         dec = decided.get(c["id"])
         c["status"] = (dec or {}).get("status", "pending") if c.get("suggestion") else None
         c["decided_by"] = (dec or {}).get("by")
+        m = marked.get(c["id"]) or {}
+        c["done"] = m.get("state") == "done"
+        c["done_by"] = m.get("by") if c["done"] else None
     return sorted(out, key=lambda c: c.get("t") or "")
+
+
+def _own(folder: Path, me: dict) -> tuple[Path, dict]:
+    if not me or not me.get("profile_id"):
+        raise TeamPlayError("your player name isn't known yet: play a match first")
+    f = my_dir(folder, me) / TALK
+    data = _read(f, {"comments": [], "decisions": {}})
+    data.update({"by_pid": me["profile_id"], "by": me.get("name")})
+    return f, data
+
+
+def edit_comment(folder: Path, team: dict | None, me: dict, comment_id: str, text: str) -> dict:
+    """Change the words of your own comment (a suggested change keeps its change)."""
+    f, data = _own(folder, me)
+    c = next((x for x in data.get("comments") or [] if x.get("id") == comment_id), None)
+    if c is None:
+        raise PermissionError("you can only edit your own comments")
+    text = " ".join(str(text or "").split())[:TEXT_MAX]
+    if not text and not c.get("suggestion"):
+        raise TeamPlayError("write a comment (or delete it)")
+    c.update({"text": text, "edited": _now()})
+    _write(f, data)
+    return c
+
+
+def delete_comment(folder: Path, team: dict | None, me: dict, comment_id: str) -> bool:
+    """Your own comment: taken out of your file. Anyone else's: only the IGL or a backup, by a
+    mark in their own file (every app writes only its own folder), which hides it for everyone."""
+    f, data = _own(folder, me)
+    if any(x.get("id") == comment_id for x in data.get("comments") or []):
+        data["comments"] = [x for x in data["comments"] if x.get("id") != comment_id]
+        _write(f, data)
+        return True
+    _check_editor(team, me)
+    if not any(c["id"] == comment_id for c in thread(folder, team)):
+        return False
+    data.setdefault("marks", {})[comment_id] = {"state": "deleted", "t": _now()}
+    _write(f, data)
+    return True
+
+
+def mark(folder: Path, team: dict | None, me: dict, comment_id: str, state: str) -> dict:
+    """The IGL or a backup marks a comment done (dealt with), or open again."""
+    _check_editor(team, me)
+    if state not in MARKS:
+        raise TeamPlayError("done or open")
+    c = next((x for x in thread(folder, team) if x["id"] == comment_id), None)
+    if c is None:
+        raise TeamPlayError("no such comment")
+    f, data = _own(folder, me)
+    data.setdefault("marks", {})[comment_id] = {"state": state, "t": _now()}
+    _write(f, data)
+    return {**c, "done": state == "done", "done_by": me.get("name") if state == "done" else None}
 
 
 def decide(folder: Path, team: dict | None, me: dict, comment_id: str, status: str) -> dict:

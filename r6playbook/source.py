@@ -3,6 +3,7 @@ screen-capture source can later replace VideoSource without touching the detecto
 from __future__ import annotations
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import cv2
 
@@ -19,7 +20,8 @@ class VideoSource:
         self.pair_gap, self.on_pair = pair_gap, on_pair
         cap = cv2.VideoCapture(path)
         if not cap.isOpened():
-            raise OSError(f"could not open video: {path}")
+            why = "the file isn't there" if not Path(path).is_file() else "it's damaged or wasn't saved completely"
+            raise OSError(f"could not open video: {path} ({why})")
         self.video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
         self.frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
         self.width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))

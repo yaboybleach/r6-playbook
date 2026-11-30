@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import multiprocessing as mp
 import queue
 import threading
@@ -177,7 +178,10 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
         lo, hi = -1e18, 1e18
     if not pieces:
         raise RuntimeError(f"{folder}: no video between {t_from} and {t_to} s")
-    dst = av.open(str(out), "w", format="mp4")
+    out = Path(out)
+    part = out.with_name(out.name + ".part")     # renamed when it's whole: a failed save never leaves a broken .mp4 to scan
+    dst = av.open(str(part), "w", format="mp4")
+    ok = False
     vout = None
     names = ["mix"] + list(sess["tracks"])
     aouts = {}
@@ -245,8 +249,13 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
         for s in aouts.values():
             for pk in s.encode():
                 dst.mux(pk)
+        ok = True
     finally:
         dst.close()
+        if ok:
+            os.replace(part, out)
+        else:
+            part.unlink(missing_ok=True)
     log(f"saved {out} ({out.stat().st_size / 1e9:.2f} GB, {last / 60:.1f} min, tracks: "
         + ", ".join(TITLES[n] for n in names) + ")")
     return out

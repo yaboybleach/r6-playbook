@@ -170,3 +170,21 @@ def test_service_playbook(tmp_path):
     assert s.round_plays(r) == {"1": {"play": "Fast Hit", "source": "click"}}
     c = s.play_call({"play_id": "s-split", "map": "Bank", "side": "attack"})
     assert any(x.get("pending") and x["call_id"] == c["id"] for x in s.playbook("Bank", "attack")["recent"])
+
+
+def test_folders_and_favourites(store):
+    st, _ = store
+    plays = pb.load(st)
+    assert plays and all(pb.folder(p) == "basic" for p in plays)          # the ones that come with the app
+    mine = pb.save({"name": "My Rush", "side": "attack"}, st)
+    imported = pb.save({"name": "Coast Hold", "side": "defense", "source": {"title": "Kanal guide", "url": "https://x.example/k"}}, st)
+    assert pb.folder(mine) == "mine" and pb.folder(imported) == "imported"
+    assert pb.folder({"origin": "team", "id": "t-1"}) == "team"
+    assert pb.favorites(st) == []                                          # nothing starred to start with
+    assert pb.set_favorite(imported["id"], True, st) == [imported["id"]]
+    pb.set_favorite(plays[0]["id"], True, st)
+    pb.set_favorite(imported["id"], True, st)                              # twice: still once
+    assert pb.favorites(st) == [plays[0]["id"], imported["id"]]
+    assert pb.set_favorite(plays[0]["id"], False, st) == [imported["id"]]
+    pb.save({**imported, "summary": "changed"}, st)                        # an edit keeps the star
+    assert pb.favorites(st) == [imported["id"]]

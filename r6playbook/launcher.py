@@ -12,7 +12,29 @@ import multiprocessing
 import sys
 
 
+def _log_output() -> None:
+    """The windowed exe has no console: sys.stdout and sys.stderr are None, and anything printed
+    (an error's traceback above all) would crash with "'NoneType' object has no attribute
+    'write'" in an error dialog. Send them to <data>/logs/app.log instead. Child processes (the
+    recorder's video) come through here too."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        from r6playbook.paths import DATA
+        logs = DATA / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        f = open(logs / "app.log", "a", encoding="utf-8", buffering=1, errors="replace")
+    except OSError:
+        import os
+        f = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = f
+    if sys.stderr is None:
+        sys.stderr = f
+
+
 def main(argv: list[str] | None = None) -> int:
+    _log_output()
     multiprocessing.freeze_support()          # the recorder's video process starts from this exe too
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["--version"]:

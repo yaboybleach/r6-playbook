@@ -11,7 +11,7 @@ requires-python = ">=3.11"
 # what the app needs to run (the installer bundles these); the HUD and player models run on
 # onnxruntime-directml (any Windows GPU, else the CPU), not PyTorch
 dependencies = ["opencv-python", "numpy", "pytesseract", "tesserocr", "av", "onnxruntime-directml",
-                "pywebview", "pystray", "pillow", "psutil", "segno", "anthropic",
+                "pywebview", "pystray", "pillow", "psutil", "segno", "anthropic", "cryptography",
                 "faster-whisper", "nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
 
 [project.optional-dependencies]
@@ -29,7 +29,7 @@ include = ["r6playbook*"]
 version = {attr = "r6playbook.__version__"}
 
 [tool.setuptools.package-data]
-r6playbook = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json",
+r6playbook = ["layouts/*.json", "templates/*.npz", "templates/*.png", "maps/*.txt", "data/*.json", "data/*.pub",
               "models/*.onnx", "bin/*.exe", "app/*.html"]
 
 [tool.pytest.ini_options]

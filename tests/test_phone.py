@@ -129,7 +129,7 @@ def test_no_tailscale(tmp_path):
 
 def test_snapshot(service, tmp_path):
     drive = tmp_path / "My Drive" / "r6playbook"
-    drive.parent.mkdir()                                                # Drive's folder is there; r6playbook's isn't yet
+    drive.mkdir(parents=True)
     assert service.snapshot()["made"] is None                          # no folder: nothing
     service.settings["snapshot_folder"] = str(drive)
     info = service.snapshot()
@@ -155,6 +155,42 @@ def test_snapshot(service, tmp_path):
 def test_snapshot_bad_folder(service, tmp_path):
     service.settings["snapshot_folder"] = str(tmp_path / "nowhere" / "deeper" / "r6playbook")
     assert "isn't there" in service.snapshot()["error"]
+
+
+def test_snapshot_never_makes_the_folder(service, tmp_path):
+    """A path that's a little off (no shortcut to the shared folder yet, a typo) used to make a new
+    folder in My Drive next to the team folder."""
+    (tmp_path / "My Drive").mkdir()
+    wrong = tmp_path / "My Drive" / "r6hud"
+    service.settings["snapshot_folder"] = str(wrong)
+    assert "isn't there" in service.snapshot(force=True)["error"]
+    assert not wrong.exists()
+
+
+def test_save_settings_rejects_a_missing_folder(service, tmp_path, monkeypatch):
+    (tmp_path / "My Drive").mkdir()
+    monkeypatch.setattr(snapshot, "suggested_folder", lambda: tmp_path / "My Drive" / "R6 Playbook")
+    with pytest.raises(ValueError, match="isn't there"):
+        service.save_settings({"snapshot_folder": str(tmp_path / "My Drive" / "r6hud tem")})
+    assert service.settings.get("snapshot_folder") is None and not (tmp_path / "My Drive" / "r6hud tem").exists()
+    team = tmp_path / "My Drive" / "r6hud team"
+    team.mkdir()
+    assert service.save_settings({"snapshot_folder": f'"{team}"'})["snapshot_folder"] == str(team)   # quotes from Copy as path
+    service.save_settings({"snapshot_folder": None})
+    sug = tmp_path / "My Drive" / "R6 Playbook"                         # the app's own suggestion: made on save
+    assert service.save_settings({"snapshot_folder": str(sug)})["snapshot_folder"] == str(sug) and sug.is_dir()
+
+
+def test_find_team_folders(tmp_path):
+    drive = tmp_path / "My Drive"
+    (drive / "Photos").mkdir(parents=True)
+    (drive / "r6hud team" / "Releases").mkdir(parents=True)
+    (drive / "r6hud team" / "Releases" / "latest.json").write_text("{}", encoding="utf-8")
+    shared = tmp_path / "Shared drives" / "Squad" / "Team"
+    shared.mkdir(parents=True)
+    (shared / "team.json").write_text("{}", encoding="utf-8")
+    assert snapshot.find_team_folders(drive) == [drive / "r6hud team", shared]
+    assert snapshot.is_team_folder(drive / "r6hud team") and not snapshot.is_team_folder(drive / "Photos")
 
 
 def test_device_names():

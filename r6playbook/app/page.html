@@ -9,7 +9,7 @@ body{margin:0;background:radial-gradient(1200px 600px at 70% -200px,#1d2430 0%,v
 a{color:var(--acc)}
 /* header */
 header{display:flex;align-items:center;gap:22px;padding:12px 28px;position:sticky;top:0;z-index:20;
- background:rgba(11,13,16,.78);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.05)}
+ background:rgba(11,13,16,.97);border-bottom:1px solid rgba(255,255,255,.05)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.3px;font-size:17px}
 .brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--acc),var(--acc2));box-shadow:0 0 18px rgba(255,160,70,.35);position:relative}
 .brand i:after{content:"";position:absolute;inset:6px;border-radius:3px;background:var(--bg)}
@@ -21,7 +21,7 @@ nav button:hover{color:var(--ink)}nav button.on{background:var(--card2);color:va
 .pill:hover{border-color:var(--line2);color:var(--ink)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--zero);flex:none;display:inline-block}
 .dot.wait{background:var(--def);box-shadow:0 0 0 4px rgba(90,169,255,.15)}
-.dot.rec{background:var(--neg);box-shadow:0 0 0 4px rgba(255,107,91,.18);animation:p 1.4s infinite}@keyframes p{50%{opacity:.35}}
+.dot.rec{background:var(--neg);box-shadow:0 0 0 4px rgba(255,107,91,.18)}
 #conn{color:var(--neg);font-size:13px}
 /* recorder panel */
 .panel{position:fixed;top:60px;right:20px;width:400px;max-width:calc(100vw - 40px);z-index:30;background:var(--card);border:1px solid var(--line2);
@@ -211,6 +211,23 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .talk .who{font-size:13px;color:var(--mut)}.talk .who b{color:var(--ink)}
 .talk .chg{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bg2);font-size:13px}
 .talk .chg div{margin:2px 0}.talk .chg s{color:var(--dim)}
+.talk.done>div:not(.who):not(.talk-acts){opacity:.55}.talk-acts{display:flex;gap:14px;margin-top:6px;font-size:13px}
+.talk-edit{margin-top:6px}.talk-edit textarea{width:100%}
+.pb-folders{display:flex;gap:2px;background:var(--bg2);padding:4px;border-radius:12px;border:1px solid var(--line);width:max-content;margin:0 0 12px}
+.pb-folders button{background:none;border:0;color:var(--mut);font:inherit;font-size:14px;font-weight:500;padding:6px 14px;border-radius:9px;cursor:pointer}
+.pb-folders button.on{background:var(--card2);color:var(--ink)}.pb-folders button small{color:var(--dim);margin-left:4px}
+.star{background:none;border:0;cursor:pointer;font-size:20px;line-height:1;padding:0 2px;color:var(--dim)}.star.on{color:var(--acc)}.star:hover{color:var(--acc)}
+.nav-n{margin-left:6px;font-size:11px;font-weight:800;background:var(--acc);color:#111;border-radius:999px;padding:1px 6px}
+.msg-wrap{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:start}
+.msg-threads button{display:flex;justify-content:space-between;width:100%;text-align:left;background:none;border:0;color:var(--mut);font:inherit;font-size:14px;padding:8px 10px;border-radius:9px;cursor:pointer}
+.msg-threads button.on{background:var(--card2);color:var(--ink)}.msg-threads button:hover{color:var(--ink)}
+.msg{padding:12px 0;border-top:1px solid var(--line)}.msg:first-child{border-top:0}
+.msg .who{font-size:13px;color:var(--mut)}.msg .who b{color:var(--ink)}.msg.unread .who b:before{content:"● ";color:var(--acc)}
+.msg .body{margin-top:4px;white-space:pre-wrap;overflow-wrap:anywhere}.msg .re{font-size:12.5px;color:var(--dim);margin-top:2px}
+.msg .att{margin-top:8px;padding:10px 12px;border-radius:10px;background:var(--bg2);font-size:13.5px}
+.msg .att .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.msg-acts{display:flex;gap:14px;margin-top:6px;font-size:13px}
+.msg-to{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 10px;font-size:14px}.msg-to label{display:flex;gap:6px;align-items:center;margin:0;font-size:14px;color:var(--ink)}
 .st{font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:6px}.st.pending{background:rgba(255,181,71,.15);color:var(--acc)}
 .st.accepted{background:rgba(61,220,151,.15);color:var(--pos)}.st.declined{background:rgba(255,107,91,.14);color:var(--neg)}
 .ph-status{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);font-size:13.5px}
@@ -276,7 +293,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
-<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="tips">Tips</button>
+<button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="messages">Messages<span class="nav-n hidden" id="nav-msg-n"></span></button><button data-tab="tips">Tips</button>
 <button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
 <span id="conn"></span>
 <button class="pill" id="pill" title="Recorder"><span class="dot" id="pill-dot"></span><span id="pill-text">…</span></button></header>
@@ -338,6 +355,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="pb-called hidden" id="pb-called"></div>
  <div class="card focus" id="pb-pick" style="margin-bottom:6px"></div>
  <h2>Plays <small id="pb-hint"></small></h2>
+ <div class="pb-folders" id="pb-folders"></div>
  <div class="pb-grid" id="pb-plays"></div>
  <div class="empty hidden" id="pb-empty"></div>
  <h2>Recent calls <small>a call counts for the round being played or about to start; it's judged once the game's match report is read</small></h2>
@@ -367,6 +385,18 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="foot">Auto reads the operator you played every round from the game's match reports, so it follows you when your picks change. Which operators count for which role is a first draft (r6playbook/data/roles.json); an operator's main role counts a full round, its other roles half.</div>
 </section>
 
+<section id="messages" class="hidden">
+ <div class="pb-bar"><h2 style="margin:0">Messages</h2><span class="sub">Plays, guides and links between the squad, through the team folder. They arrive within a minute or two.</span></div>
+ <div id="msg-setup"></div>
+ <div class="msg-wrap" id="msg-wrap"><div class="card msg-threads" id="msg-threads"></div>
+  <div><div class="card" id="msg-list" style="max-height:62vh;overflow:auto"></div>
+   <div class="card" style="margin-top:14px"><div id="msg-reply" class="sub"></div>
+    <div class="sub">To</div><div class="msg-to" id="msg-to"></div>
+    <textarea id="msg-text" maxlength="2000" placeholder="Write to the squad" style="min-height:70px"></textarea>
+    <input type="text" id="msg-url" maxlength="2000" placeholder="A link to send with it (optional): https://…" style="margin-top:8px">
+    <div class="sub" id="msg-err" style="color:var(--neg);margin-top:6px"></div>
+    <div class="btns" style="justify-content:flex-end"><button class="b primary" id="msg-send">Send</button></div></div></div></div>
+</section>
 <section id="team" class="hidden">
  <div class="pb-bar"><h2 style="margin:0" id="tm-name">Team</h2><span class="sub" id="tm-folder"></span>
   <button class="b" id="tm-roster" style="margin-left:auto">Roster</button></div>
@@ -490,6 +520,10 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <option value="minimized">Minimized to the taskbar</option><option value="tray">Hidden in the tray (open it from the tray icon)</option></select>
  <div class="btns"><button class="b primary" id="save-win">Save</button><span class="sub" id="saved-win"></span></div>
  <div class="sub" style="margin-top:10px">Applies the next time the app starts.</div></div>
+<div class="card" style="max-width:640px;margin-bottom:16px"><h2>Team messages</h2>
+ <div class="check"><input type="checkbox" id="s-notify_messages"><span>Windows notifications for new messages</span></div>
+ <div class="sub" style="margin-top:6px">Never while Siege is running: messages that arrive during a session are summed up in one notification when Siege closes. The tray icon gets an orange dot either way.</div>
+ <div class="btns"><button class="b primary" id="save-msg">Save</button><span class="sub" id="saved-msg"></span></div></div>
 <div class="card" style="max-width:640px"><h2>Recording</h2>
  <label>Files</label><select id="s-mode"><option value="match">One file per match (menus and queue left out)</option>
   <option value="session">One file for the whole time Siege is open</option></select>
@@ -523,6 +557,12 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:6px" id="del-note">Without this, the recordings stay and can be scanned again later; they won't be scanned again by themselves.</div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="del-cancel">Cancel</button><button class="b danger" id="del-go">Delete</button></div>
 </div></div>
+<div class="modal hidden" id="sm-modal"><div class="wide"><h3 id="sm-title">Send</h3>
+ <div class="sub" id="sm-sub"></div>
+ <div class="sub" style="margin-top:10px">To</div><div class="msg-to" id="sm-to"></div>
+ <textarea id="sm-text" maxlength="2000" placeholder="Add a note (optional)" style="min-height:60px"></textarea>
+ <div class="sub" id="sm-err" style="color:var(--neg);margin-top:6px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b" id="sm-cancel">Cancel</button><button class="b primary" id="sm-go">Send</button></div></div></div>
 <div class="modal hidden" id="pb-talk"><div class="wide"><h3 id="pb-t-title">Comments</h3>
  <div class="sub" id="pb-t-sub"></div>
  <div id="pb-t-list" style="max-height:52vh;overflow:auto;margin:12px 0"></div>
@@ -565,7 +605,8 @@ function toast(msg){const t=document.createElement("div");t.className="toast";t.
 
 
 // ---- playbook ----
-let PB=null,pbState=JSON.parse(localStorage.getItem("pb")||"{}");
+let PB=null,pbState=JSON.parse(localStorage.getItem("pb")||"{}");let pbFolder="favorites";      // the Playbook always opens on Favorites
+
 const PCT=x=>x==null?"–":Math.round(100*x)+"%";
 const VERD={recommended:"Recommended",avoid:"Avoid here",even:"About usual",trying:"Trying",new:"New"};
 const RN=(n)=>n==1?"1 round":n+" rounds";
@@ -593,14 +634,19 @@ function renderPick(){const b=PB.base,where=b.where=="all maps"?"across all your
 function recLine(r,label,base){if(!r||!r.n)return `<div class="recd">${label}: not called yet</div>`;
  return `<div class="recd">${label}: <b>${PCT(r.rate)}</b> over ${RN(r.n)} (${r.won} won)</div>
   <div class="meter2" title="score per round; the line is your usual"><i style="width:${Math.round(100*r.rate)}%"></i><u style="left:${Math.round(100*base)}%"></u></div>`}
-function renderPlays(){const L=PB.plays,b=PB.base.rate;
- $("pb-hint").textContent=`${L.length} that fit ${PB.map} ${PB.side}`;
+const FOLDERS=[["favorites","★ Favorites"],["basic","Basic"],["imported","Imported"],["all","All"]];
+const inFolder=(p,f)=>f=="all"||(f=="favorites"?p.fav:p.folder==f);
+function renderPlays(){const F=FOLDERS.some(([k])=>k==pbFolder)?pbFolder:"favorites",b=PB.base.rate;
+ $("pb-folders").innerHTML=FOLDERS.map(([k,l])=>`<button data-folder="${k}" class="${k==F?"on":""}">${l}<small>${PB.plays.filter(p=>inFolder(p,k)).length}</small></button>`).join("");
+ $("pb-folders").querySelectorAll("[data-folder]").forEach(x=>x.onclick=()=>{pbFolder=x.dataset.folder;renderPlays()});
+ const L=PB.plays.filter(p=>inFolder(p,F));
+ $("pb-hint").textContent=`${PB.plays.length} that fit ${PB.map} ${PB.side}`;
  L.sort((x,y)=>({recommended:0,even:1,trying:2,new:3,avoid:4}[x.here.verdict]-{recommended:0,even:1,trying:2,new:3,avoid:4}[y.here.verdict])||y.here.shrunk-x.here.shrunk);
  $("pb-plays").innerHTML=L.map(p=>{const v=p.here.verdict;
   const scope=[p.side=="any"?"Either side":p.side=="attack"?"Attack":"Defense",p.map||"any map",p.site].filter(Boolean).join(" · ");
   const best=p.sites.filter(x=>x.n).slice(0,2).map(x=>`${E(x.site)} ${PCT(x.rate)} (${x.n})`).join(", ");
-  return `<div class="pcard${v=="recommended"?" rec":v=="avoid"?" avoid":""}"><div class="hd"><div class="t">${E(p.name)}</div><span class="vd ${v}">${VERD[v]}${v=="trying"?` · ${p.here.needed} to go`:""}</span></div>
-   <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.origin=="mine"?' <span class="tag">yours</span>':""}${p.origin=="team"?` <span class="tag team">team</span> <span class="sub">by ${E(p.by||"the IGL")}</span>`:""}</div>
+  return `<div class="pcard${v=="recommended"?" rec":v=="avoid"?" avoid":""}"><div class="hd"><button class="star${p.fav?" on":""}" data-fav="${E(p.id)}" title="${p.fav?"Take out of Favorites":"Add to Favorites"}" aria-label="${p.fav?"Unstar":"Star"} ${E(p.name)}">${p.fav?"★":"☆"}</button><div class="t">${E(p.name)}</div><span class="vd ${v}">${VERD[v]}${v=="trying"?` · ${p.here.needed} to go`:""}</span></div>
+   <div class="scope">${E(scope)} · <span class="tag">${E(p.kind)}</span>${p.folder=="imported"?' <span class="tag">imported</span>':p.origin=="mine"?' <span class="tag">yours</span>':""}${p.origin=="team"?` <span class="tag team">team</span> <span class="sub">by ${E(p.by||"the IGL")}</span>`:""}</div>
    ${p.summary?`<div class="sum">${E(p.summary)}</div>`:""}
    ${(p.steps||[]).length?`<details><summary class="sub" style="cursor:pointer">Steps</summary><ol>${p.steps.map(s=>`<li>${E(s)}</li>`).join("")}</ol></details>`:""}
    ${(p.operators||[]).length?`<div class="ops">Operators: <b>${p.operators.map(E).join(", ")}</b></div>`:""}
@@ -611,13 +657,24 @@ function renderPlays(){const L=PB.plays,b=PB.base.rate;
    <div class="acts"><button class="b primary" data-call="${E(p.id)}">Call</button>${p.origin!="team"||PB.team.editor?`<button class="b" data-edit="${E(p.id)}">Edit</button>`:`<button class="b" data-suggest="${E(p.id)}">Suggest a change</button>`}
     ${p.origin=="team"?`<button class="link" data-talk="${E(p.id)}">Comments${p.talk&&p.talk.comments?" ("+p.talk.comments+")":""}${PB.team.editor&&p.talk&&p.talk.pending?` <span class="badge igl">${p.talk.pending} to review</span>`:""}</button>`:
      (PB.team.editor?`<button class="link" data-share="${E(p.id)}" title="Add this play to the team playbook">Share with team</button>`:"")}
+    <button class="link" data-send="${E(p.id)}" title="Send this play to the squad in Messages">Send</button>
     ${!p.map&&p.origin!="team"?`<button class="link" data-copy="${E(p.id)}" title="Make your own version of this play for ${E(PB.map)}">Copy for ${E(PB.map)}</button>`:""}</div></div>`}).join("");
  const hid=PB.all.filter(p=>p.hidden).length;$("pb-hidden-btn").textContent=hid?`Show ${hid} hidden starter play${hid==1?"":"s"}`:"";
- $("pb-empty").classList.toggle("hidden",L.length>0);$("pb-empty").textContent="No plays fit this map and side. Add one with New play.";
+ $("pb-empty").classList.toggle("hidden",L.length>0);
+ $("pb-empty").textContent=!PB.plays.length?"No plays fit this map and side. Add one with New play.":
+  F=="favorites"?"No favourites for this map and side yet. Star a play (☆) in Basic, Imported or All to keep it here.":
+  F=="imported"?"No imported plays fit this map and side. Plays you add from the Inbox go here.":
+  F=="basic"?"No basic plays fit this map and side.":"No plays fit this map and side.";
+ $("pb-plays").querySelectorAll("[data-fav]").forEach(x=>x.onclick=async()=>{const p=PB.plays.find(p=>p.id==x.dataset.fav),on=!p.fav;
+  const r=await post("/api/playbook/favorite",{id:p.id,on});if(r.error){toast(r.error);return}
+  PB.plays.forEach(q=>q.fav=r.favorites.includes(q.id));toast(on?`${p.name} is in Favorites`:`${p.name} is out of Favorites`);renderPlays()});
  $("pb-plays").querySelectorAll("[data-call]").forEach(x=>x.onclick=()=>pbCall(x.dataset.call,pbState.site||""));
  $("pb-plays").querySelectorAll("[data-edit]").forEach(x=>{const p=PB.all.find(p=>p.id==x.dataset.edit);x.onclick=()=>pbEdit(p,p.origin=="team"?"team":"mine")});
  $("pb-plays").querySelectorAll("[data-suggest]").forEach(x=>x.onclick=()=>pbEdit(PB.all.find(p=>p.id==x.dataset.suggest),"suggest"));
  $("pb-plays").querySelectorAll("[data-talk]").forEach(x=>x.onclick=()=>pbTalk(x.dataset.talk));
+ $("pb-plays").querySelectorAll("[data-send]").forEach(x=>x.onclick=()=>{const p=PB.all.find(p=>p.id==x.dataset.send);
+  sendOpen("Send "+p.name,"The play goes with it: whoever gets it can add it to their own plays.",
+   {kind:"plan",play:p,team_play_id:p.origin=="team"?p.id:null})});
  $("pb-plays").querySelectorAll("[data-share]").forEach(x=>x.onclick=async()=>{const p=PB.all.find(p=>p.id==x.dataset.share);
   if(!confirm(`Add ${p.name} to the team playbook? Everyone on the team sees it; you and the backup IGL can change it.`))return;
   const r=await post("/api/playbook/team/share",{play:p});if(r.error){toast(r.error);return}toast(`${p.name} is in the team playbook`);playbook()});
@@ -655,7 +712,8 @@ async function inbox(){IB=await (await fetch("/api/inbox")).json();
  const VD=it=>it.status=="working"?'<span class="st pending">reading…</span>':it.status=="failed"?'<span class="st declined">failed</span>':"";
  $("ib-items").innerHTML=IB.items.map(it=>`<div class="ib-item"><h3>${it.url?`<button class="link" data-open="${E(it.url)}" style="padding:0;font-size:16px">${E(it.title)}</button>`:E(it.title)} ${VD(it)}
    <span class="sub" style="font-weight:400;font-size:12.5px">${E(fmtWhen(it.created))}${it.usage?` · ${it.drafts.length} draft${it.drafts.length==1?"":"s"} · $${it.usage.cost.toFixed(3)}`:""}</span>
-   <button class="link" data-ibdel="${E(it.id)}" style="margin-left:auto;font-size:12.5px">Remove</button></h3>
+   ${it.drafts.length||it.url?`<button class="link" data-ibsend="${E(it.id)}" style="margin-left:auto;font-size:12.5px">Send to the squad</button>`:""}
+   <button class="link" data-ibdel="${E(it.id)}" style="${it.drafts.length||it.url?"":"margin-left:auto;"}font-size:12.5px">Remove</button></h3>
   ${it.error?`<div class="sub" style="color:var(--neg)">${E(it.error)}</div>`:""}${it.skipped?`<div class="sub">${E(it.skipped)}</div>`:""}${it.cut?'<div class="sub">The guide was long, so only its first part was read.</div>':""}${it.video?'<div class="sub">Read from the video\'s transcript: each draft links to where it\'s explained.</div>':""}
   <div class="pb-grid" style="margin-top:10px">${it.drafts.map((d,i)=>{const done=d.state!="new";
    const scope=[d.side=="any"?"Either side":d.side=="attack"?"Attack":"Defense",d.map||"any map",d.site].filter(Boolean).join(" · ");
@@ -669,6 +727,10 @@ async function inbox(){IB=await (await fetch("/api/inbox")).json();
      <button class="link" data-ibedit="${E(it.id)}:${i}">Edit first</button><button class="link" data-ibdrop="${E(it.id)}:${i}">Discard</button>`}</div></div>`}).join("")}</div></div>`).join("")||
   '<div class="empty">Nothing here yet. Paste a guide link above.</div>';
  const ids=s=>{const [a,b,c]=s.split(":");return {item_id:a,index:+b,to:c}};
+ $("ib-items").querySelectorAll("[data-ibsend]").forEach(b=>b.onclick=()=>{const it=IB.items.find(i=>i.id==b.dataset.ibsend);
+  const plays=it.drafts.filter(d=>d.state!="discarded");
+  sendOpen("Send "+it.title,`${plays.length} draft play${plays.length==1?"":"s"} go with it${it.url?", and the guide's link":""}: whoever gets it can add them to their own plays.`,
+   {kind:"guide",source:{title:it.title,url:it.url||null},plays})});
  $("ib-items").querySelectorAll("[data-ibadd]").forEach(b=>b.onclick=async()=>{const r=await post("/api/inbox/add",ids(b.dataset.ibadd));
   if(r.error){toast(r.error);return}toast(ids(b.dataset.ibadd).to=="team"?`${r.name} is in the team playbook`:`${r.name} added to your plays`);inbox();playbook()});
  $("ib-items").querySelectorAll("[data-ibdrop]").forEach(b=>b.onclick=async()=>{await post("/api/inbox/discard",ids(b.dataset.ibdrop));inbox()});
@@ -689,10 +751,23 @@ function changes(cur,sug){if(!cur||!sug)return"";return FIELDS.map(([k,l])=>{con
 async function pbTalk(id){pbTalkId=id;const t=await (await fetch("/api/playbook/thread?play="+encodeURIComponent(id))).json();
  if(!t.play){toast("That play isn't in the team playbook any more");return}
  $("pb-t-title").textContent="Comments on "+t.play.name;$("pb-t-sub").textContent=`Team play by ${t.play.by||"the IGL"}. Anyone on the team can comment or suggest a change; ${t.editor?"you and the other IGL decide":"the IGL decides"} on suggestions.`;
- $("pb-t-list").innerHTML=t.comments.length?t.comments.map(c=>`<div class="talk"><div class="who"><b>${E(c.by)}</b> · ${E(fmtWhen(c.t))}${c.suggestion?`<span class="st ${E(c.status)}">${c.status=="pending"?"suggested change":E(c.status)}</span>`:""}${c.decided_by&&c.status!="pending"?` <span class="sub">by ${E(c.decided_by)}</span>`:""}</div>
+ $("pb-t-list").innerHTML=t.comments.length?t.comments.map(c=>{const mine=c.by_pid==t.me_pid;return `<div class="talk${c.done?" done":""}"><div class="who"><b>${E(c.by)}</b> · ${E(fmtWhen(c.t))}${c.edited?' <span class="sub">(edited)</span>':""}${c.done?` <span class="st accepted">done</span> <span class="sub">by ${E(c.done_by)}</span>`:""}${c.suggestion?`<span class="st ${E(c.status)}">${c.status=="pending"?"suggested change":E(c.status)}</span>`:""}${c.decided_by&&c.status!="pending"?` <span class="sub">by ${E(c.decided_by)}</span>`:""}</div>
   ${c.text?`<div style="margin-top:4px">${E(c.text)}</div>`:""}${c.suggestion?`<div class="chg">${changes(c.before||t.play,c.suggestion)}</div>`:""}
-  ${c.suggestion&&c.status=="pending"&&t.editor?`<div class="btns" style="margin-top:6px"><button class="b primary" data-dec="accepted" data-cid="${E(c.id)}">Accept the change</button><button class="b" data-dec="declined" data-cid="${E(c.id)}">Decline</button></div>`:""}</div>`).join(""):
+  ${c.suggestion&&c.status=="pending"&&t.editor?`<div class="btns" style="margin-top:6px"><button class="b primary" data-dec="accepted" data-cid="${E(c.id)}">Accept the change</button><button class="b" data-dec="declined" data-cid="${E(c.id)}">Decline</button></div>`:""}
+  ${mine||t.editor?`<div class="talk-acts">${mine?`<button class="link" data-cedit="${E(c.id)}">Edit</button>`:""}${t.editor?`<button class="link" data-cmark="${c.done?"open":"done"}" data-cid="${E(c.id)}">${c.done?"Reopen":"Mark done"}</button>`:""}<button class="link" data-cdel="${E(c.id)}">Delete</button></div>`:""}</div>`}).join(""):
   '<div class="sub">No comments yet.</div>';
+ const byId=Object.fromEntries(t.comments.map(c=>[c.id,c]));
+ $("pb-t-list").querySelectorAll("[data-cedit]").forEach(b=>b.onclick=()=>{const c=byId[b.dataset.cedit],box=b.closest(".talk");
+  box.querySelector(".talk-acts").outerHTML=`<div class="talk-edit"><textarea rows="3" maxlength="600">${E(c.text||"")}</textarea><div class="btns"><button class="b primary">Save</button><button class="b">Cancel</button></div></div>`;
+  const [save,cancel]=box.querySelectorAll(".talk-edit button");cancel.onclick=()=>pbTalk(id);
+  save.onclick=async()=>{const r=await post("/api/playbook/team/comment/edit",{id:c.id,text:box.querySelector("textarea").value});
+   if(r.error){$("pb-t-err").textContent=r.error;return}toast("Comment changed");pbTalk(id)}});
+ $("pb-t-list").querySelectorAll("[data-cdel]").forEach(b=>b.onclick=async()=>{const c=byId[b.dataset.cdel];
+  if(!confirm(c.by_pid==t.me_pid?"Delete your comment?":`Delete ${c.by}'s comment for everyone on the team?`))return;
+  const r=await post("/api/playbook/team/comment/delete",{id:c.id});if(r.error){$("pb-t-err").textContent=r.error;return}
+  toast("Comment deleted");pbTalk(id);playbook()});
+ $("pb-t-list").querySelectorAll("[data-cmark]").forEach(b=>b.onclick=async()=>{const r=await post("/api/playbook/team/comment/mark",{id:b.dataset.cid,state:b.dataset.cmark});
+  if(r.error){$("pb-t-err").textContent=r.error;return}toast(b.dataset.cmark=="done"?"Marked done":"Open again");pbTalk(id)});
  $("pb-t-list").querySelectorAll("[data-dec]").forEach(b=>b.onclick=async()=>{const r=await post("/api/playbook/team/decide",{id:b.dataset.cid,status:b.dataset.dec});
   if(r.error){$("pb-t-err").textContent=r.error;return}toast(b.dataset.dec=="accepted"?"Change made to the team play":"Suggestion declined");pbTalk(id);playbook()});
  $("pb-t-text").value="";$("pb-t-err").textContent="";$("pb-talk").classList.remove("hidden")}
@@ -737,7 +812,7 @@ $("pb-hidden-btn").onclick=async()=>{for(const p of PB.all.filter(p=>p.hidden))a
 function show(tab){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));clearInterval(scanTimer);
  if(tab=="settings")loadSettings();if(tab=="matches"&&$("m-detail").classList.contains("hidden"))matches();
- if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook")playbook();if(tab=="profile")profile();if(tab=="team")team()}
+ if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook"){pbFolder="favorites";playbook()}if(tab=="profile")profile();if(tab=="team")team();clearInterval(msgTimer);if(tab=="messages"){msgs();msgTimer=setInterval(()=>{if(!document.hidden)msgs()},30000)}}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab=="matches")backToList();show(b.dataset.tab)});
 $("pill").onclick=e=>{e.stopPropagation();$("panel").classList.toggle("hidden")};$("h-log").onclick=e=>{e.stopPropagation();$("panel").classList.remove("hidden")};
 document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel").classList.add("hidden")});
@@ -745,7 +820,8 @@ document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel
 const LABEL={off:"Recorder off",starting:"Starting…",waiting:"Waiting for Siege",recording:"Recording",finishing:"Saving the recording…"};
 const label=r=>r.state=="recording"&&r.mode=="match"?(r.in_match?"Recording a match":"Siege open, waiting for a match"):(LABEL[r.state]||r.state);
 let lastSaved=null;
-async function tick(){let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent=""}catch(e){$("conn").textContent="not connected";return}
+let lastLog="";
+async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent=""}catch(e){$("conn").textContent="not connected";return}
  const r=s.recorder,st=r.state,inm=st=="recording"&&(r.mode!="match"||r.in_match);
  const dot=inm?"rec":st=="waiting"||st=="recording"||st=="starting"?"wait":"";
  $("pill-dot").className="dot "+dot;$("pill-text").textContent=label(r)+(inm&&r.elapsed_s!=null&&r.mode!="match"?" · "+hms(r.elapsed_s):"");
@@ -757,7 +833,8 @@ async function tick(){let s;try{s=await (await fetch("/api/status",{cache:"no-st
  const on=st!="off";$("watch").disabled=on;$("now").disabled=on;$("stop").disabled=!on||st=="finishing";
  const busy=s.scans.filter(j=>!j.done),q=busy.filter(j=>j.queued).length;
  $("h-foot").textContent=[`${s.disk_free_gb} GB free`,busy.length?(q==busy.length?`${q} scan${q>1?"s":""} waiting for Siege to close`:`scanning ${busy.find(j=>!j.queued).video}`):"Scans: all caught up"].join(" · ");
- $("log").textContent=s.log.join("\n")||"nothing yet";
+ const mn=s.messages_unread||0;$("nav-msg-n").textContent=mn;$("nav-msg-n").classList.toggle("hidden",!mn);
+ const lg=s.log.join("\n")||"nothing yet";if(lg!=lastLog){lastLog=lg;$("log").textContent=lg}
  const newest=s.recordings[0]&&s.recordings[0].name;if(lastSaved&&newest&&newest!=lastSaved)toast("Recording saved: "+newest);lastSaved=newest||lastSaved}
 $("watch").onclick=()=>post("/api/recorder/start",{now:false}).then(tick);
 $("now").onclick=()=>post("/api/recorder/start",{now:true}).then(tick);
@@ -916,7 +993,7 @@ async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status
  $("s-monitor").innerHTML=`<option value="">The one Siege is on (main if unsure)</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
  $("s-monitor").value=s.monitor??"";
  $("s-window_monitor").innerHTML=`<option value="">Main monitor</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
- $("s-window_monitor").value=s.window_monitor??"";$("s-window_start").value=s.window_start||"normal";
+ $("s-window_monitor").value=s.window_monitor??"";$("s-window_start").value=s.window_start||"normal";$("s-notify_messages").checked=s.notify_messages!==false;
  $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
@@ -938,7 +1015,8 @@ async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phon
   '<div class="sub">No phones yet.</div>';
  $("s-snapshot_folder").value=sn.folder||"";$("sn-drive").disabled=!sn.suggested;$("sn-drive").title=sn.suggested?sn.suggested:"Google Drive for desktop wasn't found";
  $("sn-now").disabled=!sn.folder;
- $("sn-status").innerHTML=sn.error?`<span style="color:var(--neg)">Last try failed: ${E(sn.error)}</span>`:sn.made?`Last saved ${E(fmtWhen(sn.made))}: ${E(sn.path)}`:sn.folder?"Not saved yet: it saves after your next match, or press Save a snapshot now.":""}
+ $("sn-status").innerHTML=(sn.error?`<span style="color:var(--neg)">Last try failed: ${E(sn.error)}</span>`:sn.made?`Last saved ${E(fmtWhen(sn.made))}: ${E(sn.path)}`:sn.folder?"Not saved yet: it saves after your next match, or press Save a snapshot now.":"")+
+  (sn.folder&&!sn.team_folder?`<div class="sub" style="margin-top:6px">This folder has no team roster or releases in it. If you're in a squad, choose the shared team folder instead.</div>`:"")}
 function fmtWhen(iso){if(!iso)return"–";const d=new Date(iso);return isNaN(d)?iso:d.toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}
 $("save-phone").onclick=async()=>{await post("/api/settings",{phone:$("s-phone").checked,phone_transcripts:$("s-phone_transcripts").checked});
  $("saved-phone").textContent="Saved";setTimeout(()=>$("saved-phone").textContent="",2000);phoneSettings()};
@@ -950,7 +1028,8 @@ document.addEventListener("change",async e=>{const c=e.target.closest("[data-cal
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-unpair]");if(!b)return;
  await post("/api/phone/remove",{id:b.dataset.unpair});toast("Phone removed: it can't open your stats any more");phoneSettings()});
 $("sn-drive").onclick=async()=>{const sn=await (await fetch("/api/snapshot")).json();if(sn.suggested)$("s-snapshot_folder").value=sn.suggested};
-$("save-snap").onclick=async()=>{await post("/api/settings",{snapshot_folder:$("s-snapshot_folder").value||null});
+$("save-snap").onclick=async()=>{const r=await post("/api/settings",{snapshot_folder:$("s-snapshot_folder").value||null});
+ if(r.error){$("sn-status").innerHTML=`<span style="color:var(--neg)">Not saved: ${E(r.error)}</span>`;return}
  $("saved-snap").textContent="Saved";setTimeout(()=>$("saved-snap").textContent="",2000);setTimeout(phoneSettings,1500)};
 $("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=await post("/api/snapshot/now");
  $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
@@ -960,6 +1039,8 @@ $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-
 $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,fps:+$("s-fps").value,
  quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
+$("save-msg").onclick=async()=>{const r=await post("/api/settings",{notify_messages:$("s-notify_messages").checked});
+ $("saved-msg").textContent=r.error?r.error:"Saved";setTimeout(()=>$("saved-msg").textContent="",2000)};
 $("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monitor:$("s-window_monitor").value||null,window_start:$("s-window_start").value});
  $("saved-win").textContent=r.error?r.error:"saved: applies next time the app starts";setTimeout(()=>$("saved-win").textContent="",3500)};
 
@@ -1056,7 +1137,7 @@ function renderIntel(d){renderPlaylist(d);
  $("d-tstats").innerHTML=ts.length?`<table class="tbl"><thead><tr><th>Your team this match</th><th class="n">Kills</th><th class="n">Deaths</th><th class="n">Assists</th><th class="n">Headshots</th></tr></thead><tbody>${
   ts.map(p=>`<tr><td><b>${E(p.name)}</b></td><td class="n">${p.kills??""}</td><td class="n">${p.deaths??""}</td><td class="n">${p.assists??""}</td><td class="n">${p.headshotPercentage!=null?Math.round(p.headshotPercentage)+"%":""}</td></tr>`).join("")}</tbody></table>`:"";
  if(d.stats&&d.stats.team.length){$("d-tstats").classList.add("hidden");$("d-team-wrap").classList.add("hidden")}}
-function backToList(){const v=$("d-video");v.pause();$("m-detail").classList.add("hidden");$("m-head").classList.remove("hidden");mView(mv)}
+function backToList(){const v=$("d-video");v.pause();v.removeAttribute("src");v.load();$("m-detail").classList.add("hidden");$("m-head").classList.remove("hidden");mView(mv)}
 let mv="list";
 function mView(v){mv=v;document.querySelectorAll("#m-view button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
  $("m-list").classList.toggle("hidden",v!="list");$("m-hist").classList.toggle("hidden",v!="hist");if(v=="hist")historyView()}
@@ -1146,7 +1227,7 @@ window.addEventListener("message",ev=>{if(ev.origin!==location.origin||ev.source
 
 // ---- scans ----
 const picked=new Set();let scanTimer=null;
-async function scans(){let d;try{d=await (await fetch("/api/scans",{cache:"no-store"})).json()}catch(e){return}
+async function scans(){if(document.hidden)return;let d;try{d=await (await fetch("/api/scans",{cache:"no-store"})).json()}catch(e){return}
  $("sc-note").textContent=d.held?"Siege is open: queued scans wait until you close it (Settings can change that).":d.auto_scan?"New recordings are scanned automatically.":"";
  const names=new Set(d.recordings.map(r=>r.name));[...picked].forEach(n=>{if(!names.has(n))picked.delete(n)});
  $("sc-rows").innerHTML=d.recordings.map(r=>{const busy=r.status=="scanning"||r.status=="queued";
@@ -1179,12 +1260,94 @@ $("del-go").onclick=async()=>{const r=await post("/api/scans/delete",{names:[...
   (r.skipped&&r.skipped.length?` · left: ${r.skipped.join(", ")}`:""))};
 $("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...picked]});picked.clear();scans();toast(`Queued ${r.queued}`)};
 
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
 tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000);
+// ---- team messages (r6playbook.messages) ----
+let MS=null,msgTimer=null,msgThread="all",msgReply=null,sendBody=null;
+const toBoxes=(el,members,pick)=>{el.innerHTML=`<label><input type="checkbox" data-to="team" ${!pick||!pick.length?"checked":""}> Whole team</label>`+
+ members.map(m=>`<label><input type="checkbox" data-to="${E(m.profile_id)}" ${pick&&pick.includes(m.profile_id)?"checked":""}> ${E(m.name)}</label>`).join("");
+ el.querySelectorAll("input").forEach(c=>c.onchange=()=>{if(c.dataset.to=="team"&&c.checked)el.querySelectorAll("input:not([data-to=team])").forEach(x=>x.checked=false);
+  else if(c.checked)el.querySelector("[data-to=team]").checked=false;
+  if(![...el.querySelectorAll("input")].some(x=>x.checked))el.querySelector("[data-to=team]").checked=true})};
+const toPicked=el=>el.querySelector("[data-to=team]").checked?null:[...el.querySelectorAll("input:checked")].map(x=>x.dataset.to);
+function msgPlay(p){const scope=[p.side=="any"?"Either side":p.side=="attack"?"Attack":p.side=="defense"?"Defense":"",p.map||"any map",p.site].filter(Boolean).join(" · ");
+ return `<div><b>${E(p.name)}</b> <span class="sub">${E(scope)}</span></div>${p.summary?`<div class="sub" style="margin-top:2px">${E(p.summary)}</div>`:""}
+  ${(p.steps||[]).length?`<details><summary class="sub" style="cursor:pointer">Steps</summary><ol style="margin:4px 0;padding-left:18px">${p.steps.map(x=>`<li>${E(x)}</li>`).join("")}</ol></details>`:""}`}
+function msgAtt(m){
+ if(m.kind=="plan"&&m.play)return `<div class="att">${msgPlay(m.play)}<div class="row"><button class="b" data-madd="${E(m.id)}:play">Add to my plays</button>${m.team_play_id?'<span class="sub">A team play: it\'s in your Playbook already</span>':""}</div></div>`;
+ if(m.kind=="guide")return `<div class="att"><div>${m.source&&m.source.url?`<button class="link" data-open="${E(m.source.url)}" style="padding:0">${E(m.source.title)}</button>`:`<b>${E((m.source||{}).title||"Guide")}</b>`}</div>
+  ${(m.plays||[]).map((p,i)=>`<div style="margin-top:8px">${msgPlay(p)}<div class="row"><button class="b" data-madd="${E(m.id)}:${i}">Add to my plays</button></div></div>`).join("")}</div>`;
+ if(m.kind=="link"&&m.url)return `<div class="att"><button class="link" data-open="${E(m.url)}" style="padding:0">${E(m.title||m.url)}</button>${m.title?`<div class="sub">${E(m.url)}</div>`:""}</div>`;
+ return ""}
+async function msgs(){MS=await (await fetch("/api/messages",{cache:"no-store"})).json();
+ const on=MS.on&&MS.member;$("msg-wrap").classList.toggle("hidden",!on);
+ $("msg-setup").innerHTML=!MS.on?`<div class="limited"><div><b>Set up the team first</b>Messages go through the team folder: choose it in Settings, Phone, and set up the roster in the Team tab.</div></div>`:
+  !MS.member?`<div class="limited"><div><b>You're not on the roster yet</b>Ask the IGL to add you in the Team tab (Roster). Your player is known after your first match with the app.</div></div>`:"";
+ if(!on)return;
+ const names=Object.fromEntries(MS.members.map(m=>[m.profile_id,m.name]));
+ const inThread=(m,t)=>t=="all"||(t=="team"?!(m.to&&m.to.length):(m.to||[]).includes(t)&&m.by_pid==MS.me_pid||m.by_pid==t&&(m.to||[]).includes(MS.me_pid));
+ const threads=[["all","Everything"],["team","Whole team"],...MS.members.map(m=>[m.profile_id,m.name])];
+ $("msg-threads").innerHTML=threads.map(([k,l])=>{const n=MS.messages.filter(m=>m.unread&&inThread(m,k)).length;
+  return `<button data-mth="${E(k)}" class="${k==msgThread?"on":""}"><span>${E(l)}</span>${n?`<span class="nav-n">${n}</span>`:""}</button>`}).join("");
+ $("msg-threads").querySelectorAll("[data-mth]").forEach(b=>b.onclick=()=>{msgThread=b.dataset.mth;msgReply=null;msgs()});
+ const L=MS.messages.filter(m=>inThread(m,msgThread)),byId=Object.fromEntries(MS.messages.map(m=>[m.id,m]));
+ $("msg-list").innerHTML=L.map(m=>{const mine=m.by_pid==MS.me_pid,re=m.reply_to&&byId[m.reply_to];
+  return `<div class="msg${m.unread?" unread":""}"><div class="who"><b>${E(m.by)}</b>${m.to&&m.to.length?` → ${E(m.to_names.join(", "))}`:" → whole team"} · ${E(fmtWhen(m.t))}${m.edited?' <span class="sub">(edited)</span>':""}</div>
+   ${re?`<div class="re">↪ ${E(re.by)}: ${E((re.text||(re.play||{}).name||(re.source||{}).title||re.title||re.url||"").slice(0,90))}</div>`:""}
+   ${m.text?`<div class="body">${E(m.text)}</div>`:""}${msgAtt(m)}
+   <div class="msg-acts"><button class="link" data-mreply="${E(m.id)}">Reply</button>${mine?`<button class="link" data-medit="${E(m.id)}">Edit</button>`:""}${mine||MS.editor?`<button class="link" data-mdel="${E(m.id)}">Delete</button>`:""}</div></div>`}).join("")||
+  '<div class="empty">No messages here yet.</div>';
+ $("msg-list").scrollTop=$("msg-list").scrollHeight;
+ const pick=msgReply?(msgReply.to&&msgReply.to.length?[...new Set([msgReply.by_pid,...msgReply.to])].filter(x=>x!=MS.me_pid):null):
+  msgThread!="all"&&msgThread!="team"?[msgThread]:null;
+ if(!$("msg-to").dataset.keep)toBoxes($("msg-to"),MS.members,pick);
+ $("msg-reply").innerHTML=msgReply?`Replying to <b>${E(msgReply.by)}</b> <button class="link" id="msg-noreply">Cancel</button>`:"";
+ if($("msg-noreply"))$("msg-noreply").onclick=()=>{msgReply=null;msgs()};
+ $("msg-list").querySelectorAll("[data-mreply]").forEach(b=>b.onclick=()=>{msgReply=byId[b.dataset.mreply];delete $("msg-to").dataset.keep;msgs();$("msg-text").focus()});
+ $("msg-list").querySelectorAll("[data-madd]").forEach(b=>b.onclick=async()=>{const [id,i]=b.dataset.madd.split(":"),m=byId[id];
+  const play=i=="play"?m.play:m.plays[+i];const r=await post("/api/playbook/save",{play:{...play,id:""}});
+  if(r.error){toast(r.error);return}toast(`${play.name} is in your plays`);b.disabled=true;b.textContent="Added"});
+ $("msg-list").querySelectorAll("[data-medit]").forEach(b=>b.onclick=()=>{const m=byId[b.dataset.medit],box=b.closest(".msg");
+  box.querySelector(".msg-acts").outerHTML=`<div class="talk-edit"><textarea rows="3" maxlength="2000">${E(m.text||"")}</textarea><div class="btns"><button class="b primary">Save</button><button class="b">Cancel</button></div></div>`;
+  const [save,cancel]=box.querySelectorAll(".talk-edit button");cancel.onclick=()=>msgs();
+  save.onclick=async()=>{const r=await post("/api/messages/edit",{id:m.id,text:box.querySelector("textarea").value});
+   if(r.error){$("msg-err").textContent=r.error;return}toast("Message changed");msgs()}});
+ $("msg-list").querySelectorAll("[data-mdel]").forEach(b=>b.onclick=async()=>{const m=byId[b.dataset.mdel];
+  if(!confirm(m.by_pid==MS.me_pid?"Delete your message for everyone?":`Delete ${m.by}'s message for everyone on the team?`))return;
+  const r=await post("/api/messages/delete",{id:m.id});if(r.error){toast(r.error);return}toast("Message deleted");msgs()});
+ const seen=L.filter(m=>m.unread).map(m=>m.id);
+ if(seen.length&&!document.hidden){const r=await post("/api/messages/read",{ids:seen});const n=r.unread||0;$("nav-msg-n").textContent=n;$("nav-msg-n").classList.toggle("hidden",!n)}}
+$("msg-to").addEventListener("change",()=>$("msg-to").dataset.keep="1");
+$("msg-send").onclick=async()=>{const text=$("msg-text").value.trim(),url=$("msg-url").value.trim();
+ const body={kind:url?"link":"text",text,url:url||undefined,to:toPicked($("msg-to")),reply_to:msgReply?msgReply.id:null};
+ const r=await post("/api/messages/send",body);if(r.error){$("msg-err").textContent=r.error;return}
+ $("msg-err").textContent="";$("msg-text").value="";$("msg-url").value="";msgReply=null;delete $("msg-to").dataset.keep;msgs()};
+async function sendOpen(title,sub,body){const m=MS&&MS.on?MS:await (await fetch("/api/messages",{cache:"no-store"})).json();MS=m;
+ if(!m.on||!m.member){toast(!m.on?"Set up the team folder and roster first (Team tab)":"You're not on the team's roster yet");return}
+ sendBody=body;$("sm-title").textContent=title;$("sm-sub").textContent=sub;toBoxes($("sm-to"),m.members,null);
+ $("sm-text").value="";$("sm-err").textContent="";$("sm-modal").classList.remove("hidden")}
+$("sm-cancel").onclick=()=>$("sm-modal").classList.add("hidden");
+$("sm-go").onclick=async()=>{const r=await post("/api/messages/send",{...sendBody,text:$("sm-text").value,to:toPicked($("sm-to"))});
+ if(r.error){$("sm-err").textContent=r.error;return}$("sm-modal").classList.add("hidden");toast("Sent: it arrives within a minute or two")};
 // ---- updates (r6playbook.updates): a newer installer in the team folder's Releases ----
+let updTimer=null;
 async function checkUpdate(){let u;try{u=await (await fetch("/api/update",{cache:"no-store"})).json()}catch(e){return}
  $("s-version").textContent="Version "+u.current;
- $("update").classList.toggle("hidden",!u.available);
- if(u.available)$("update").innerHTML=`<div><b>Update available: ${E(u.available)}</b>${u.notes?E(u.notes)+" ":""}Close R6 Playbook, then run the new installer: your matches and settings stay. <button class="link" id="upd-open">Show the installer</button></div>`;
- if($("upd-open"))$("upd-open").onclick=()=>post("/api/update/open")}
-checkUpdate();setInterval(checkUpdate,30*60*1000);
+ const st=(u.update||{}).state||"none",show=!!u.available||!!u.error;
+ $("update").classList.toggle("hidden",!show);clearTimeout(updTimer);
+ if(u.error)$("update").innerHTML=`<div><b>Update refused</b>${E(u.error)}</div>`;
+ else if(u.available){const notes=u.notes?E(u.notes)+" ":"";
+  if(st=="ready")$("update").innerHTML=`<div><b>R6 Playbook ${E(u.available)} is ready</b>${notes}It installs in a minute and the app starts again by itself. Your matches, settings and recordings stay.
+   ${u.blocked?`<span class="sub">(${E(u.blocked)})</span>`:""} <button class="b primary" id="upd-go" ${u.blocked?"disabled":""}>Install now</button></div>`;
+  else if(st=="downloading"){const d=u.update,pc=d.total?Math.floor(100*d.done/d.total):0;
+   $("update").innerHTML=`<div><b>Getting R6 Playbook ${E(u.available)}: ${pc}%</b>${notes}Copying it from the team folder and checking it. It pauses while Siege is running.</div>`;updTimer=setTimeout(checkUpdate,3000)}
+  else if(st=="installing")$("update").innerHTML=`<div><b>Installing ${E(u.available)}</b>The app closes now and starts again when the update is done.</div>`;
+  else if(st=="error")$("update").innerHTML=`<div><b>Update ${E(u.available)}</b>${E(u.update.error||"")} <button class="link" id="upd-retry">Try again</button> <button class="link" id="upd-open">Show the installer</button></div>`;
+  else $("update").innerHTML=`<div><b>Update available: ${E(u.available)}</b>${notes}${u.blocked?"It downloads once Siege is closed.":"Getting it ready…"} <button class="link" id="upd-open">Show the installer</button></div>`,
+   (!u.blocked&&(post("/api/update/check"),updTimer=setTimeout(checkUpdate,3000)));}
+ if($("upd-open"))$("upd-open").onclick=()=>post("/api/update/open");
+ if($("upd-retry"))$("upd-retry").onclick=async()=>{await post("/api/update/check");setTimeout(checkUpdate,1500)};
+ if($("upd-go"))$("upd-go").onclick=async()=>{if(!confirm(`Install R6 Playbook ${u.available} now? The app closes, updates and opens again.`))return;
+  const r=await post("/api/update/install");if(r.error){toast(r.error);checkUpdate();return}checkUpdate()}}
+checkUpdate();setInterval(checkUpdate,10*60*1000);
 </script></body></html>

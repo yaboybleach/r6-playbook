@@ -467,12 +467,11 @@ def test_window_settings_choose_the_monitor_and_how_it_opens(service, monkeypatc
     s = service.save_settings({"window_start": "sideways", "window_monitor": "2"})
     assert s["window_start"] == "normal" and s["window_monitor"] == 2
     assert service.save_settings({"window_start": "tray", "window_monitor": ""})["window_monitor"] is None
-    monkeypatch.setattr(main, "window_screen", lambda n: f"screen {n}" if n else None)
     assert main.window_options({"window_start": "minimized", "window_monitor": 2}, tray=True) == \
-        {"screen": "screen 2", "minimized": True, "hidden": False}
+        {"monitor": 2, "minimized": True, "hidden": False}
     assert main.window_options({"window_start": "tray"}, tray=True)["hidden"] is True
     assert main.window_options({"window_start": "tray"}, tray=False) == \
-        {"screen": None, "minimized": True, "hidden": False}            # no tray icon: never hidden for good
+        {"monitor": None, "minimized": True, "hidden": False}           # no tray icon: never hidden for good
 
 
 def test_window_screen_matches_the_recorders_monitor_numbers(monkeypatch):
@@ -709,3 +708,15 @@ def test_data_moves_from_out_once(tmp_path):
     got = [r[0] for r in sqlite3.connect(new / "history.db").execute("SELECT prefix FROM matches ORDER BY id")]
     assert got == [str(new / "recorded" / "m"), "E:/elsewhere/x"]
     assert not paths.migrate(old, new, log=lambda *_: None)              # only once
+
+
+def test_playbook_folders_and_stars(service):
+    v = service.playbook("Bank", "attack")
+    assert v["plays"] and all(p["folder"] == "basic" and p["fav"] is False for p in v["plays"])
+    first = v["plays"][0]["id"]
+    assert service.play_favorite({"id": first, "on": True})["favorites"] == [first]
+    v = service.playbook("Bank", "attack")
+    assert [p["id"] for p in v["plays"] if p["fav"]] == [first]
+    with pytest.raises(ValueError):
+        service.play_favorite({"id": "p-nope", "on": True})
+    assert service.play_favorite({"id": first, "on": False})["favorites"] == []

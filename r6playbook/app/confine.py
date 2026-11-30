@@ -12,6 +12,7 @@ import ctypes.wintypes as w
 import sys
 
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
+JOB_OBJECT_LIMIT_BREAKAWAY_OK = 0x0800
 JobObjectExtendedLimitInformation = 9
 
 _job = None                     # kept open for the app's whole life: closing it ends the job
@@ -53,7 +54,9 @@ def confine_children() -> bool:
     if not job:
         return False
     info = _Extended()
-    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    # breakaway allowed only for a process started with CREATE_BREAKAWAY_FROM_JOB: the update's
+    # installer (r6playbook.updates.install), which has to keep running after the app quits
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_BREAKAWAY_OK
     if not k32.SetInformationJobObject(job, JobObjectExtendedLimitInformation, ctypes.byref(info), ctypes.sizeof(info)):
         k32.CloseHandle(job)
         return False

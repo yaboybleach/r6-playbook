@@ -43,9 +43,42 @@ def find_google_drive() -> Path | None:
     return None
 
 
+def is_team_folder(folder: Path) -> bool:
+    """A shared team folder: it has the roster (team.json) or the releases (Releases/latest.json)."""
+    try:
+        return (Path(folder) / "team.json").is_file() or (Path(folder) / "Releases" / "latest.json").is_file()
+    except OSError:
+        return False
+
+
+def find_team_folders(drive: Path | None = None) -> list[Path]:
+    """Team folders Drive for desktop has on this PC: in My Drive (a shared folder shows up there
+    once you've added a shortcut to it) and in Shared drives, one level down."""
+    drive = drive or find_google_drive()
+    if not drive:
+        return []
+    roots = [drive, drive.parent / "Shared drives"]
+    roots += [c for c in _subdirs(drive.parent / "Shared drives")]
+    out = []
+    for r in roots:
+        out += [c for c in _subdirs(r) if is_team_folder(c)]
+    return out
+
+
+def _subdirs(folder: Path) -> list[Path]:
+    try:
+        return sorted(c for c in Path(folder).iterdir() if c.is_dir())
+    except OSError:
+        return []
+
+
 def suggested_folder() -> Path | None:
+    """The team folder when Drive has one on this PC, else a new 'R6 Playbook' folder in My Drive."""
     d = find_google_drive()
-    return d / DRIVE_DIR if d else None
+    if not d:
+        return None
+    teams = find_team_folders(d)
+    return teams[0] if teams else d / DRIVE_DIR
 
 
 def player_name(reps: list[dict]) -> str | None:

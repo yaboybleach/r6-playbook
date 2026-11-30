@@ -40,6 +40,7 @@ DEFAULTS = {
     "phone_port": 8767,
     "phone_transcripts": False,             # False: callouts show as "Callout at 1:57" on phones
     "snapshot_folder": None,                # None: no snapshots (r6playbook.snapshot); else e.g. Google Drive
+    "notify_messages": True,                # Windows notifications for new team messages (never while Siege runs)
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
@@ -67,7 +68,7 @@ def clean_settings(new: dict, old: dict) -> dict:
             continue
         if k == "mode":
             s[k] = v if v in ("match", "session") else "match"
-        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts"):
+        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages"):
             s[k] = bool(v)
         elif k == "fps":
             s[k] = 30 if int(v) <= 30 else 60
@@ -86,7 +87,7 @@ def clean_settings(new: dict, old: dict) -> dict:
         elif k == "window_monitor":
             s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
         elif k in ("replay_folder", "snapshot_folder"):
-            s[k] = (str(v).strip() or None) if v else None
+            s[k] = (str(v).strip().strip('"').strip() or None) if v else None     # "Copy as path" adds quotes
         elif k == "phone_port":
             try:
                 s[k] = min(65535, max(1024, int(v)))
@@ -114,6 +115,19 @@ class Service:
         self.play_calls = Path(playbook_dir) / "play_calls.json" if playbook_dir else playbook.CALLS
         from .. import inbox as _inbox
         self.inbox_store = Path(playbook_dir) / "play_inbox.json" if playbook_dir else _inbox.STORE
+        self.messages_read = Path(playbook_dir) / "messages_read.json" if playbook_dir else _data("messages_read.json")
+        self.unread_messages = 0
+        self.notify_fn = None                   # (title, text): the tray's Windows notification (r6playbook.app.main)
+        self.open_window = None                 # shows the window (a second start of the app asks for it)
+        self._msg_notified: set = set()
+        self._msg_held: list = []
+        self._msg_stop = threading.Event()
+        self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
+        self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
+        self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
+        self._upd_stop = threading.Event()
+        self._upd_lock = threading.Lock()
+        self._upd_notified = None
         self.settings_path = Path(settings_path)
         self.replay_store = Path(replay_store or replays.STORE)
         self._replay_stop = threading.Event()
@@ -144,7 +158,9 @@ class Service:
         with self.lock:
             was_off = self.settings.get("callouts") == "off"
             before = dict(self.settings)
-            self.settings = clean_settings(new, self.settings)
+            cleaned = clean_settings(new, self.settings)
+            self._check_snapshot_folder(cleaned.get("snapshot_folder"), before.get("snapshot_folder"))
+            self.settings = cleaned
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
             self.settings_path.write_text(json.dumps(self.settings, indent=1), encoding="utf-8")
             out = dict(self.settings)
@@ -178,7 +194,7 @@ class Service:
                 fp = snapshot.fingerprint(self)
                 if not force and fp == self._snap_fp:
                     return self.snapshot_info
-                if not Path(folder).exists() and not Path(folder).parent.exists():
+                if not Path(folder).is_dir():         # never made here: a wrong path would make a stray folder in Drive
                     raise OSError(f"{folder} isn't there (is Google Drive running?)")
                 f = snapshot.write(Path(folder), snapshot.build(self))
                 self._snap_fp = fp
@@ -188,9 +204,26 @@ class Service:
                 self.snapshot_info = {**self.snapshot_info, "error": f"{type(e).__name__}: {e}"}
         return self.snapshot_info
 
+    def _check_snapshot_folder(self, folder: str | None, before: str | None) -> None:
+        """A new snapshot folder must be there already, except the app's own suggestion in My Drive
+        (made now). A typed path that's a little off would otherwise make a new folder in Drive
+        next to the team folder."""
+        from .. import snapshot
+        if not folder or folder == before or Path(folder).is_dir():
+            return
+        sug = snapshot.suggested_folder()
+        if sug and Path(folder) == sug and sug.parent.is_dir():
+            sug.mkdir(exist_ok=True)
+            return
+        raise ValueError(f"{folder} isn't there. In File Explorer, open the team folder (Google Drive, My Drive, "
+                         "then the shared folder: add a shortcut to it in My Drive first) and copy the path from "
+                         "the address bar.")
+
     def snapshot_status(self) -> dict:
         from .. import snapshot
-        return {**self.snapshot_info, "folder": self.settings.get("snapshot_folder"),
+        folder = self.settings.get("snapshot_folder")
+        return {**self.snapshot_info, "folder": folder,
+                "team_folder": bool(folder) and snapshot.is_team_folder(Path(folder)),
                 "suggested": str(snapshot.suggested_folder() or "") or None}
 
     # --- recorder ---------------------------------------------------------------------------
@@ -916,6 +949,107 @@ class Service:
         ctx = self._team_or_fail()
         return teamplay.decide(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""), str(body.get("status") or ""))
 
+    def play_favorite(self, body: dict) -> dict:
+        """Star or unstar a play (the Favorites folder)."""
+        from .. import playbook
+        play_id = str(body.get("id") or "")
+        known = {p["id"] for p in self._play_uses()[0]}
+        if body.get("on") and play_id not in known:
+            raise playbook.PlaybookError("no such play")
+        return {"favorites": playbook.set_favorite(play_id, bool(body.get("on")), self.play_store)}
+
+    def team_play_comment_edit(self, body: dict) -> dict:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.edit_comment(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""), body.get("text") or "")
+
+    def team_play_comment_delete(self, body: dict) -> bool:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.delete_comment(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""))
+
+    def team_play_comment_mark(self, body: dict) -> dict:
+        from .. import teamplay
+        ctx = self._team_or_fail()
+        return teamplay.mark(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""), str(body.get("state") or ""))
+
+    # --- team messages (r6playbook.messages) -------------------------------------------------
+    def messages_view(self) -> dict:
+        from .. import messages
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            return {"on": False, "messages": [], "unread": 0, "members": []}
+        return {"on": True, **messages.teamview(ctx["folder"], ctx["team"], ctx["me"], self.messages_read)}
+
+    def message_send(self, body: dict) -> dict:
+        from .. import messages
+        ctx = self._team_or_fail()
+        return messages.send(ctx["folder"], ctx["team"], ctx["me"], body)
+
+    def message_edit(self, body: dict) -> dict:
+        from .. import messages
+        ctx = self._team_or_fail()
+        return messages.edit(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""), body.get("text") or "")
+
+    def message_delete(self, body: dict) -> bool:
+        from .. import messages
+        ctx = self._team_or_fail()
+        return messages.delete(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""))
+
+    def messages_mark_read(self, ids) -> int:
+        from .. import messages
+        messages.mark_read(self.messages_read, [str(i) for i in ids or []])
+        return self.check_messages(notify=False)
+
+    def check_messages(self, notify: bool = True) -> int:
+        """Count unread messages and notify new ones: never while Siege is running (they're
+        held, then summed up in one notification once it closes). Returns the unread count."""
+        from .. import messages
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            n, new = 0, []
+        else:
+            unread = messages.unread(messages.visible(ctx["folder"], ctx["team"], ctx["me"]),
+                                     messages.read_ids(self.messages_read), ctx["me"])
+            n = len(unread)
+            new = [m for m in unread if m["id"] not in self._msg_notified]
+            self._msg_notified |= {m["id"] for m in new}
+        changed = n != self.unread_messages
+        self.unread_messages = n
+        if notify and new and self.settings.get("notify_messages", True):
+            self._msg_held += new
+        if self._msg_held and not self._game_running():
+            held, self._msg_held = self._msg_held, []
+            if self.notify_fn:
+                try:
+                    self.notify_fn(*message_note(held))
+                except Exception as e:      # noqa: BLE001 - a notification is never worth an error
+                    self._log(f"notification: {e}")
+        if changed:
+            for f in list(self.listeners):
+                try:
+                    f()
+                except Exception:           # noqa: BLE001
+                    pass
+        return n
+
+    def watch_messages(self, every: float = 30.0) -> threading.Thread:
+        def loop():
+            first = True
+            while not self._msg_stop.is_set():
+                try:
+                    self.check_messages(notify=not first)   # what was already there at start: counted, not notified
+                except Exception as e:              # noqa: BLE001 - try again next time
+                    self._log(f"messages: {type(e).__name__}: {e}")
+                first = False
+                self._msg_stop.wait(every)
+        t = threading.Thread(target=loop, name="r6playbook-messages", daemon=True)
+        t.start()
+        return t
+
+    def stop_watching_messages(self) -> None:
+        self._msg_stop.set()
+
     def team_play_thread(self, play_id: str) -> dict:
         from .. import teamplay
         ctx = self._team_ctx()
@@ -923,7 +1057,7 @@ class Service:
             return {"comments": [], "play": None}
         play = next((p for p in teamplay.plays(ctx["folder"], ctx["team"]) if p["id"] == play_id), None)
         return {"play": play, "comments": teamplay.thread(ctx["folder"], ctx["team"], play_id),
-                "editor": ctx["editor"], "me": (ctx["me"] or {}).get("name")}
+                "editor": ctx["editor"], "me": (ctx["me"] or {}).get("name"), "me_pid": (ctx["me"] or {}).get("profile_id")}
 
     def playbook(self, map_name: str | None = None, side: str | None = None, site: str | None = None) -> dict:
         """The Playbook tab: the plays that fit a map and side with their record, the calls to
@@ -965,6 +1099,9 @@ class Service:
                 return r["t"]
             return datetime.fromisoformat(r["when"]).timestamp() if r["when"] else 0
         recent.sort(key=at, reverse=True)
+        fav = set(playbook.favorites(self.play_store))
+        for p in b["plays"]:
+            p["folder"], p["fav"] = playbook.folder(p), p["id"] in fav
         return {**b, "team": team_info, "maps": ranked + [m for m in MAP_NAMES if m not in ranked],
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
@@ -1076,9 +1213,99 @@ class Service:
 
     # --- Team ------------------------------------------------------------------------------
     def update_info(self) -> dict:
-        """A newer installer in the team folder's Releases (r6playbook.updates)."""
+        """A newer, signed release in the team folder's Releases (r6playbook.updates), how far
+        the app has got with it, and why it can't install right now (if it can't)."""
         from .. import updates
-        return updates.check(self.team_folder())
+        info = updates.check(self.team_folder())
+        info.pop("latest", None)
+        st = dict(self.update_state)
+        if info["available"] and st.get("version") != info["available"]:
+            st = {"state": "none"}
+        return {**info, "update": st, "blocked": self.update_blocked()}
+
+    def update_blocked(self) -> str | None:
+        if self._game_running():
+            return "close Siege first"
+        if self.state in ("recording", "finishing"):
+            return "a recording is being saved: stop recording first" if self.state == "recording" else "a recording is being saved"
+        return None
+
+    def prepare_update(self) -> dict:
+        """Copy a newer signed installer out of Drive and check it (never while Siege runs: it
+        pauses and starts over next time). Notifies once when it's ready."""
+        from .. import updates
+        if not self._upd_lock.acquire(blocking=False):
+            return self.update_state
+        try:
+            info = updates.check(self.team_folder())
+            if info.get("error"):
+                self.update_state = {"state": "error", "error": info["error"]}
+                return self.update_state
+            latest = info.get("latest")
+            if not latest:
+                return self.update_state
+            v = latest["version"]
+            if not updates.is_prepared(latest, self.updates_dir):
+                if self._game_running():
+                    return self.update_state
+                self.update_state = {"state": "downloading", "version": v, "done": 0, "total": latest.get("size")}
+
+                def progress(done, total):
+                    self.update_state = {"state": "downloading", "version": v, "done": done, "total": total}
+                try:
+                    updates.prepare(Path(info["installer"]), latest, self.updates_dir, progress=progress,
+                                    should_stop=lambda: self._game_running() or self._upd_stop.is_set(), pause=0.01)
+                except updates.UpdateError as e:
+                    self.update_state = {"state": "none"} if str(e) == "paused" else {"state": "error", "version": v, "error": str(e)}
+                    return self.update_state
+                except OSError as e:
+                    self.update_state = {"state": "error", "version": v, "error": f"couldn't copy the update: {e}"}
+                    return self.update_state
+            self.update_state = {"state": "ready", "version": v, "notes": info.get("notes") or ""}
+            if self._upd_notified != v and self.notify_fn and not self._game_running():
+                self._upd_notified = v
+                try:
+                    self.notify_fn(f"R6 Playbook {v} is ready", "Open the app and press Install now. Your matches and settings stay.")
+                except Exception:           # noqa: BLE001
+                    pass
+            return self.update_state
+        finally:
+            self._upd_lock.release()
+
+    def install_update(self) -> dict:
+        """Hand over to the checked installer and quit (the installer restarts the app)."""
+        from .. import updates
+        why = self.update_blocked()
+        if why:
+            raise ValueError(f"not now: {why}")
+        info = updates.check(self.team_folder())
+        latest = info.get("latest")
+        if not latest or not updates.is_prepared(latest, self.updates_dir):
+            raise ValueError("the update isn't downloaded yet")
+        if self.quit_fn is None:
+            raise ValueError("the app can't hand over to the installer from here: run it from the Releases folder")
+        updates.install(updates.prepared_path(latest, self.updates_dir), latest, self.updates_dir)
+        self.update_state = {"state": "installing", "version": latest["version"]}
+        self._log(f"installing {latest['version']}: the app restarts when it's done")
+        threading.Timer(1.0, self.quit_fn).start()        # let the page get its answer first
+        return self.update_state
+
+    def watch_updates(self, every: float = 1800.0, first: float = 20.0) -> threading.Thread:
+        def loop():
+            self._upd_stop.wait(first)
+            while not self._upd_stop.is_set():
+                try:
+                    self.prepare_update()
+                except Exception as e:              # noqa: BLE001 - try again next time
+                    self._log(f"update: {type(e).__name__}: {e}")
+                wait = 300.0 if self.update_state.get("state") in ("none", "error") and self._game_running() else every
+                self._upd_stop.wait(wait)
+        t = threading.Thread(target=loop, name="r6playbook-updates", daemon=True)
+        t.start()
+        return t
+
+    def stop_watching_updates(self) -> None:
+        self._upd_stop.set()
 
     def team_folder(self) -> Path | None:
         """The shared team folder: where snapshots go (Google Drive)."""
@@ -1258,7 +1485,21 @@ class Service:
         disk = shutil.disk_usage(replays if replays.exists() else replays.anchor or ROOT)
         return {"recorder": {"state": state, **info}, "game_running": game_running(),
                 "disk_free_gb": round(disk.free / 1e9, 1), "recordings": recordings(replays),
-                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time()}
+                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time(),
+                "messages_unread": self.unread_messages}
+
+
+def message_note(msgs: list[dict]) -> tuple[str, str]:
+    """A Windows notification for new messages: (title, text)."""
+    what = {"plan": "sent a play", "guide": "sent a guide", "link": "sent a link"}
+    if len(msgs) == 1:
+        m = msgs[0]
+        body = m.get("text") or (m.get("play") or {}).get("name") or (m.get("source") or {}).get("title") \
+            or m.get("title") or m.get("url") or ""
+        title = f"{m.get('by') or 'A teammate'} {what.get(m.get('kind'), 'sent a message')}"
+        return title, body[:200]
+    who = list(dict.fromkeys(m.get("by") or "?" for m in msgs))
+    return f"{len(msgs)} new team messages", "From " + ", ".join(who[:4]) + ("…" if len(who) > 4 else "")
 
 
 def _json(path: Path) -> dict:

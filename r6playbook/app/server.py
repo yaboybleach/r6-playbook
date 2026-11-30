@@ -82,6 +82,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(200, service.team_view())
                 except Exception as e:      # noqa: BLE001
                     return self._send(500, {"error": f"{type(e).__name__}: {e}"})
+            if path == "/api/messages":
+                return self._send(200, service.messages_view())
             if path == "/api/snapshot":
                 return self._send(200, service.snapshot_status())
             if path == "/api/playbook":
@@ -211,6 +213,26 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (InboxError, PlaybookError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
+            if path.startswith("/api/messages"):
+                try:
+                    if path == "/api/messages/send":
+                        return self._send(200, service.message_send(body))
+                    if path == "/api/messages/edit":
+                        return self._send(200, service.message_edit(body))
+                    if path == "/api/messages/delete":
+                        return self._send(200, {"removed": service.message_delete(body)})
+                    if path == "/api/messages/read":
+                        return self._send(200, {"unread": service.messages_mark_read(body.get("ids") or [])})
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(404, {"error": "not found"})
+            if path == "/api/window/open":                # the app started again: show this copy's window
+                opener = getattr(service, "open_window", None)
+                if opener:
+                    opener()
+                return self._send(200, {"shown": bool(opener)})
             if path == "/api/open":
                 import re as _re
                 import webbrowser
@@ -226,6 +248,14 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(403, {"error": str(e)})
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
+            if path == "/api/update/install":
+                try:
+                    return self._send(200, service.install_update())
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+            if path == "/api/update/check":
+                threading.Thread(target=service.prepare_update, daemon=True).start()
+                return self._send(200, {"ok": True})
             if path == "/api/update/open":           # show the installer in Explorer (only the one latest.json names)
                 info = service.update_info()
                 if not info.get("installer"):
@@ -263,6 +293,14 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                         return self._send(200, service.team_play_comment(body))
                     if path == "/api/playbook/team/decide":
                         return self._send(200, service.team_play_decide(body))
+                    if path == "/api/playbook/favorite":
+                        return self._send(200, service.play_favorite(body))
+                    if path == "/api/playbook/team/comment/edit":
+                        return self._send(200, service.team_play_comment_edit(body))
+                    if path == "/api/playbook/team/comment/delete":
+                        return self._send(200, {"removed": service.team_play_comment_delete(body)})
+                    if path == "/api/playbook/team/comment/mark":
+                        return self._send(200, service.team_play_comment_mark(body))
                 except PermissionError as e:
                     return self._send(403, {"error": str(e)})
                 except (PlaybookError, ValueError) as e:

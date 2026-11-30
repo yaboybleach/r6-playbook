@@ -5,7 +5,10 @@ Releases (Google Drive), where the players' apps see the update (r6playbook.upda
     python tools/build.py              # build only: test the installer before anyone gets it
     python tools/build.py --publish    # then hand it to the team
 
-Needs: the dev venv (pip install -e .[dev]), Inno Setup 6 (ISCC.exe), the models exported to
+latest.json is signed with the release key (tools/release_key.py), and holds the installer's
+size and SHA-256: the app's updater only takes a release that checks out (r6playbook.updates).
+
+Needs: the release key, the dev venv (pip install -e .[dev]), Inno Setup 6 (ISCC.exe), the models exported to
 ONNX (r6playbook/models/hud.onnx, players.onnx), r6playbook/bin/r6-dissect.exe
 (tools/build_dissect.py), Tesseract installed, and the faster-whisper small.en model in the
 Hugging Face cache (any transcription run downloads it).
@@ -45,7 +48,7 @@ PKG = ROOT / "r6playbook"
 EXCLUDE = ["torch", "torchvision", "torchaudio", "ultralytics", "transformers", "onnx", "onnxslim", "matplotlib",
            "pandas", "scipy", "sympy", "IPython", "jupyter", "notebook", "tkinter", "polars", "tensorboard",
            "huggingface_hub.inference", "pytest"]
-COLLECT_ALL = ["webview", "faster_whisper", "ctranslate2", "onnxruntime", "tesserocr", "segno", "av",
+COLLECT_ALL = ["cryptography", "webview", "faster_whisper", "ctranslate2", "onnxruntime", "tesserocr", "segno", "av",
                "nvidia.cublas", "tokenizers"]          # cuBLAS: whisper on NVIDIA cards (CTranslate2 brings its own cuDNN loader; the cuDNN and NVRTC packages are never loaded)
 
 THIRD_PARTY = """R6 Playbook {v} is free software under the GNU Affero General Public License,
@@ -81,7 +84,16 @@ def check() -> list[str]:
         missing.append(f"the faster-whisper {WHISPER} model in the Hugging Face cache")
     if not iscc():
         missing.append("Inno Setup 6 (ISCC.exe)")
+    if not release_key_ok():
+        missing.append("the release signing key that matches the app (python tools/release_key.py)")
     return missing
+
+
+def release_key_ok() -> bool:
+    sys.path.insert(0, str(ROOT / "tools"))
+    import release_key
+    p = release_key.private_path()
+    return p.exists() and release_key.PUBLIC.exists() and release_key.public_of(p.read_bytes()) == release_key.PUBLIC.read_bytes()
 
 
 def iscc() -> Path | None:
@@ -204,9 +216,17 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{{app}}\{{#AppExe}}"; Description: "Open R6 Playbook"; Flags: nowait postinstall skipifsilent
+; the app's updater runs this installer with /SILENT /RELAUNCH=1: start the new version when done
+Filename: "{{app}}\{{#AppExe}}"; Flags: nowait runasoriginaluser; Check: Relaunch
 
 [Messages]
 FinishedLabel=R6 Playbook is installed. Your matches, settings and recordings stay where they are when you update or uninstall.
+
+[Code]
+function Relaunch(): Boolean;
+begin
+  Result := WizardSilent() and (ExpandConstant('{{param:RELAUNCH|0}}') = '1');
+end;
 """
 
 
@@ -239,9 +259,17 @@ def source_zip() -> Path:
 
 
 def latest(inst: Path, src: Path, notes: str) -> Path:
+    """latest.json, signed: the updater checks the signature, then the installer's size and hash."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import release_key
+    from r6playbook import updates
+    meta = {"version": __version__, "installer": inst.name, "source": src.name, "notes": notes,
+            "date": date.today().isoformat(), "size": inst.stat().st_size, "sha256": updates.sha256(inst)}
+    meta["signature"] = updates.sign(meta, release_key.private_path().read_bytes())
+    if not updates.verify(meta):
+        raise SystemExit("the signature doesn't check out against the app's public key")
     p = RELEASE / "latest.json"
-    p.write_text(json.dumps({"version": __version__, "installer": inst.name, "source": src.name,
-                             "notes": notes, "date": date.today().isoformat()}, indent=1), encoding="utf-8")
+    p.write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return p
 
 
@@ -262,6 +290,9 @@ def publish() -> None:
         raise SystemExit("no team folder: set it in the app (Settings, Phone, snapshot folder)")
     files = {p.name: p for p in RELEASE.iterdir()}
     meta = json.loads(files["latest.json"].read_text(encoding="utf-8"))
+    from r6playbook import updates
+    if not updates.verify(meta) or updates.sha256(files[meta["installer"]]) != meta.get("sha256"):
+        raise SystemExit("latest.json isn't signed, or the installer changed since the build: build again")
     dest = folder / "Releases"
     dest.mkdir(exist_ok=True)
     for name in (meta["installer"], meta["source"]):

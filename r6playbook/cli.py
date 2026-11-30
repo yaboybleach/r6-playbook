@@ -43,7 +43,11 @@ def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None):
 def cmd_scan(a):
     from .progress import Progress
     prog = Progress(a.progress, "starting")
-    src = VideoSource(a.video, a.fps, a.start, a.end)
+    try:
+        src = VideoSource(a.video, a.fps, a.start, a.end)
+    except OSError as e:
+        print(f"scan failed: {e}")
+        raise SystemExit(2) from None
     if a.layout:
         layout = load_layout(a.layout)
     else:
@@ -626,6 +630,12 @@ def cmd_app(a):
     os._exit(0)                         # the recorder's threads and video process are done by now
 
 
+def cmd_window(a):
+    """The app's window, in its own process (r6playbook.app.window): the app starts it."""
+    from .app.window import run
+    run(a.url, minimized=a.minimized, monitor=a.monitor)
+
+
 def cmd_tips(a):
     """Refresh the match history from analysed folders, then the tips (r6playbook.tips)."""
     from . import history, tips
@@ -768,6 +778,11 @@ def main(argv=None):
     ap_.add_argument("--no-window", action="store_true", help="no window: the page at http://localhost:8766 and the tray")
     ap_.add_argument("--no-tray", action="store_true", help="no tray icon: closing the window quits")
     ap_.set_defaults(func=cmd_app)
+    wp = sub.add_parser("window", help="the app's window on its own (the app starts it)")
+    wp.add_argument("url")
+    wp.add_argument("--minimized", action="store_true")
+    wp.add_argument("--monitor", type=int)
+    wp.set_defaults(func=cmd_window)
     tp = sub.add_parser("tips", help="strategy tips from your match history (your own numbers, no AI model)")
     tp.add_argument("folders", nargs="*", default=[],
                     help="analysed output folders to add or refresh (whole matches only, not clips)")

@@ -179,6 +179,41 @@ def remove(play_id: str, store: Path = STORE) -> bool:
         return True
 
 
+FOLDERS = ("favorites", "basic", "imported", "all")
+
+
+def folder(play: dict) -> str:
+    """Where a play is filed in the Playbook tab: "basic" (the starter plays that come with the
+    app), "imported" (from the play inbox: it keeps its guide as its source), else "mine" or
+    "team" (shown under All). Favorites are separate: any play can be starred."""
+    if play.get("origin") == "starter":
+        return "basic"
+    if play.get("source"):
+        return "imported"
+    return "team" if play.get("origin") == "team" else "mine"
+
+
+def favorites(store: Path = STORE) -> list[str]:
+    """The ids of your starred plays (yours, starters and team plays alike), on this PC only."""
+    return list(_read(store, {}).get("favorites") or [])
+
+
+def set_favorite(play_id: str, on: bool, store: Path = STORE) -> list[str]:
+    """Star (on) or unstar a play. Returns the favourites."""
+    load(store)
+    play_id = str(play_id or "")
+    if not play_id:
+        raise PlaybookError("which play?")
+    with _lock:
+        data = _read(store, {"version": 1, "plays": []})
+        fav = [x for x in data.get("favorites") or [] if x != play_id]
+        if on:
+            fav.append(play_id)
+        data["favorites"] = fav
+        _write(store, data)
+        return fav
+
+
 def removed_names(store: Path = STORE) -> dict:
     return _read(store, {}).get("removed_names", {})
 

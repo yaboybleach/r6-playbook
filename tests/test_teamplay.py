@@ -113,3 +113,46 @@ def test_service_team_playbook(tmp_path):
     s.team_play_comment({"play_id": tp["id"], "text": "good call"})
     assert s.team_play_thread(tp["id"])["comments"][0]["text"] == "good call"
     assert s.team_view()["talk"]["recent"][0]["play"] == "Bank Split"
+
+
+def test_commenter_edits_and_deletes_own_comment(folder):
+    p = teamplay.publish(folder, T(folder), IGL, {"name": "Garage Hold", "side": "defense"})
+    c = teamplay.comment(folder, T(folder), MEMBER, p["id"], "Smoke shoud go vault")
+    e = teamplay.edit_comment(folder, T(folder), MEMBER, c["id"], "  Smoke should go   vault ")
+    assert e["text"] == "Smoke should go vault" and e["edited"]
+    got = teamplay.thread(folder, T(folder), p["id"])
+    assert [x["text"] for x in got] == ["Smoke should go vault"] and got[0]["edited"]
+    with pytest.raises(PermissionError):                       # someone else's: no, not even the IGL
+        teamplay.edit_comment(folder, T(folder), IGL, c["id"], "changed by the IGL")
+    with pytest.raises(teamplay.TeamPlayError):
+        teamplay.edit_comment(folder, T(folder), MEMBER, c["id"], "   ")
+    with pytest.raises(PermissionError):                       # a member can't delete another's comment
+        mine = teamplay.comment(folder, T(folder), BACKUP, p["id"], "agree")
+        teamplay.delete_comment(folder, T(folder), MEMBER, mine["id"])
+    assert teamplay.delete_comment(folder, T(folder), MEMBER, c["id"])
+    assert [x["text"] for x in teamplay.thread(folder, T(folder), p["id"])] == ["agree"]
+
+
+def test_igl_deletes_and_marks_done(folder):
+    p = teamplay.publish(folder, T(folder), IGL, {"name": "Garage Hold", "side": "defense"})
+    a = teamplay.comment(folder, T(folder), MEMBER, p["id"], "spam")
+    b = teamplay.comment(folder, T(folder), MEMBER, p["id"], "we need a rotate hole")
+    assert teamplay.delete_comment(folder, T(folder), IGL, a["id"])   # by a mark in the IGL's own file
+    assert any(x["id"] == a["id"] for x in json.loads((folder / "player-p-shadow" / "comments.json").read_text())["comments"])
+    assert [x["id"] for x in teamplay.thread(folder, T(folder), p["id"])] == [b["id"]]
+    d = teamplay.mark(folder, T(folder), IGL, b["id"], "done")
+    assert d["done"] and d["done_by"] == "Yak"
+    got = teamplay.thread(folder, T(folder), p["id"])[0]
+    assert got["done"] and got["done_by"] == "Yak"
+    teamplay.mark(folder, T(folder), BACKUP, b["id"], "open")           # the newest mark wins
+    assert not teamplay.thread(folder, T(folder), p["id"])[0]["done"]
+    with pytest.raises(PermissionError):
+        teamplay.mark(folder, T(folder), MEMBER, b["id"], "done")
+    with pytest.raises(teamplay.TeamPlayError):
+        teamplay.mark(folder, T(folder), IGL, "k-nope", "done")
+    # a member can't fake an IGL mark from their own file
+    f = folder / "player-p-shadow" / "comments.json"
+    data = json.loads(f.read_text())
+    data["marks"] = {b["id"]: {"state": "deleted", "t": "2099"}}
+    f.write_text(json.dumps(data))
+    assert [x["id"] for x in teamplay.thread(folder, T(folder), p["id"])] == [b["id"]]

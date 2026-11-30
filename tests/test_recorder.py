@@ -146,3 +146,88 @@ def test_old_pieces_are_deleted_and_finish_takes_the_rest(tmp_path):
     out = recorder.finish(folder, log=lambda *_: None)
     assert out.name == "R6Playbook_11-27-2026_21-00-00.mp4" and out.exists()
     assert not folder.exists()                                 # pieces cleaned up
+
+
+def test_video_keeps_recording_when_the_capture_is_lost(tmp_path):
+    """Windows takes Desktop Duplication away (the game leaves fullscreen, a resolution change):
+    the capture is opened again, at a new size, and the video carries on at its first size.
+    An error used to end the process with a traceback (an error dialog in the installed app)."""
+    av = pytest.importorskip("av")
+    from r6playbook.capture import video
+    sizes = iter(["160x120", "320x200"])
+    graphs = []
+
+    class Lost:
+        """The first graph: a few frames, then the error ddagrab gives when access is lost."""
+        def __init__(self, g):
+            self.g, self.n = g, 0
+
+        def pull(self):
+            self.n += 1
+            if self.n > 15:
+                raise av.error.ExternalError(-542398533, "Generic error in an external library")
+            return self.g.pull()
+
+    def open_fn():
+        g = video.open_graph(0, 10, f"testsrc=size={next(sizes)}:rate=10:duration=2")
+        graphs.append(g)
+        return Lost(g) if len(graphs) == 1 else g
+
+    folder = tmp_path / "s"
+    folder.mkdir()
+    video.run(str(folder), 0, 10, threading.Event(), str(folder / "video.json"), encoder="libx264",
+              segment_s=60, open_fn=open_fn)
+    st = json.loads((folder / "video.json").read_text())
+    assert len(graphs) == 2 and st["lost"] == 1 and "error" not in st and st["frames"] >= 30
+    with av.open(str(folder / "video_00000.mkv")) as c:
+        frames = list(c.decode(video=0))
+    assert len(frames) == st["frames"] and {(f.width, f.height) for f in frames} == {(160, 120)}
+    ts = [f.time for f in frames]
+    assert ts == sorted(ts) and len(set(ts)) == len(ts)
+
+
+def test_video_error_never_escapes(tmp_path):
+    av = pytest.importorskip("av")
+    from r6playbook.capture import video
+
+    class Broken:
+        def pull(self):
+            raise RuntimeError("something unexpected")
+
+    folder = tmp_path / "s"
+    folder.mkdir()
+    video.run(str(folder), 0, 10, threading.Event(), str(folder / "video.json"), encoder="libx264",
+              open_fn=Broken)
+    st = json.loads((folder / "video.json").read_text())
+    assert st["error"] == "RuntimeError: something unexpected" and st["frames"] == 0
+
+
+def test_a_failed_save_leaves_no_broken_mp4(tmp_path, monkeypatch):
+    """A save that fails half way used to leave a broken .mp4 in the recordings folder, which
+    the app then tried to scan ("could not open video")."""
+    folder = _record_pieces(tmp_path / "session_x")
+    out = tmp_path / "R6Playbook_x.mp4"
+    real = recorder.read_track
+    calls = []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) > 40:
+            raise OSError("disk full")
+        return real(*a, **k)
+    monkeypatch.setattr(recorder, "read_track", flaky)
+    with pytest.raises(OSError, match="disk full"):
+        recorder.build(folder, out, log=lambda *_: None)
+    monkeypatch.setattr(recorder, "read_track", real)
+    assert not list(tmp_path.glob("R6Playbook_x.mp4*"))
+    recorder.build(folder, out, 1.0, 3.0, log=lambda *_: None)
+    assert out.is_file() and not list(tmp_path.glob("*.part"))
+
+
+def test_scanning_a_damaged_file_says_so(tmp_path, capsys):
+    from r6playbook import cli
+    bad = tmp_path / "R6Playbook_bad.mp4"
+    bad.write_bytes(b"\0" * 1000)
+    with pytest.raises(SystemExit) as e:
+        cli.main(["scan", str(bad), "--out", str(tmp_path / "scan" / "x")])
+    assert e.value.code == 2 and "damaged or wasn't saved completely" in capsys.readouterr().out
