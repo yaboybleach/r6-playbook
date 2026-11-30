@@ -19,9 +19,17 @@ Built (the user's picks of 2026-11-30):
   Numpad 1-9 call the starred plays, 0 takes back, . switches side (only while Siege runs by
   default); tones instead of anything on screen. Tray: Call play menu. Play caller window.
 - Team tab: Weekly report, Film room, Practice focus (r6playbook/teamroom.py).
+- Phones watch recordings (permission "watch"): a 720p HLS stream made on request on NVENC
+  (r6playbook/phonevideo.py), tap a fight or moment to jump to it.
+- Fixes: a numpad take-back waits for a call still being saved; history knows a scan by its file
+  name (a copied or moved scans folder no longer doubles matches); phone tests mock Tailscale (1.3).
 
-Not started: scrim mode (explained to the user first, waiting on their answer); the rest of
-sections 1-4 below.
+Already there before beta 3: 2.2 (phones call plays, the "call" permission) and 3.4 (scans run at
+below-normal priority).
+
+Not started: scrim mode (explained to the user first, waiting on their answer); 1.4-1.9, 2.3,
+2.4 (reorder/skip; the ETA is done), 2.5 (side/mode/squad filters, paging), 2.6, 2.7, 3.3, 3.5-3.8,
+and the optional features in section 4 other than the three Team tab ones.
 
 Beta 3 is the first version that reaches players through the in-app updater ("Install now"), so the
 release itself is the end-to-end test of the updater. Everything below keeps the standing rules: no
