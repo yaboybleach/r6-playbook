@@ -104,8 +104,12 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, devices_fn())
             if path == "/api/matches":
                 return self._send(200, service.matches())
+            if path == "/api/scrims":
+                return self._send(200, service.scrims_view())
             if path == "/api/history":
-                return self._send(200, service.match_history())
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                return self._send(200, service.match_history(q.get("scope") or "ranked"))
             if path == "/api/scans":
                 return self._send(200, service.scan_list())
             if path == "/api/home":
@@ -364,6 +368,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (PlaybookError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
+            if path == "/api/scrim":
+                try:
+                    return self._send(200, service.scrim_set(body))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/settings":
                 try:
                     return self._send(200, service.save_settings(body))

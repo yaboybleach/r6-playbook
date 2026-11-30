@@ -139,6 +139,7 @@ class Service:
         self.open_caller = None                 # opens the play caller window (main.py)
         self._call_lock = threading.RLock()     # a take-back waits for a call still being saved
         self.gpu_path = Path(playbook_dir) / "gpu.json" if playbook_dir else _data("gpu.json")
+        self.scrim_store = Path(playbook_dir) / "scrims.json" if playbook_dir else _data("scrims.json")
         self._gpu_proc = None
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
@@ -684,9 +685,13 @@ class Service:
             finally:
                 con.close()
         linked, alone = self._links(rows)
+        from .. import scrims
+        store = scrims.load(self.scrim_store)
         out = []
         for m in rows:
             meta = _json(Path(m["prefix"] + "_meta.json"))
+            rep = linked.get(m["id"])
+            sc = scrims.tag(rep["key"] if rep else "scan:" + Path(m["prefix"]).name, (rep or {}).get("match_type"), store)
             out.append({"id": m["id"], "name": Path(m["prefix"]).name, "map": map_title(m["map"]),
                         "played": m["played"],
                         "at": (linked[m["id"]]["started"][:16] if m["id"] in linked
@@ -696,9 +701,12 @@ class Service:
                         "video": bool(m["video"] and Path(m["video"]).exists()),
                         "report": Path(m["prefix"] + "_report.html").exists(),
                         "result": _result(linked.get(m["id"])), "limited": False,
-                        "stats": _stats_line(linked.get(m["id"]))})
+                        "stats": _stats_line(linked.get(m["id"])), "scrim": sc["on"], "opponent": sc["opponent"],
+                        "scrim_key": sc["key"]})
         for r in alone:
-            out.append({**_replay_row(r), "stats": _stats_line(r)})
+            sc = scrims.tag(r["key"], r.get("match_type"), store)
+            out.append({**_replay_row(r), "stats": _stats_line(r), "scrim": sc["on"], "opponent": sc["opponent"],
+                        "scrim_key": r["key"]})
         return sorted(out, key=lambda m: m["at"] or "", reverse=True)
 
     def match_detail(self, match_id: int, mode: str | None = None) -> dict | None:
@@ -710,8 +718,11 @@ class Service:
         mode = mode or self.settings.get("callouts", "full")
         intel = _intel(rep, prefix)
         called = self.round_plays(rep, [m])
+        from .. import scrims
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
                 "map_link": stratbook(m["map"]),
+                "scrim": scrims.tag(rep["key"] if rep else "scan:" + Path(prefix).name, (rep or {}).get("match_type"),
+                                    scrims.load(self.scrim_store)),
                 "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode,
                                                         (rep or {}).get("match_type")),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
@@ -907,7 +918,9 @@ class Service:
         row = _replay_row(r)
         intel = _intel(r, None)
         called = self.round_plays(r)
+        from .. import scrims
         return {**row, "map_link": stratbook(row["map"]), "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
+                "scrim": scrims.tag(r["key"], r.get("match_type"), scrims.load(self.scrim_store)),
                 "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
                 "stats": match_stats.detail(r, self._player_names(), self._impact_ctx()),
@@ -930,15 +943,53 @@ class Service:
             names[me["profile_id"]] = mine
         return names
 
-    def match_history(self) -> dict:
-        """The History view of the Matches tab (r6playbook.match_stats), from the match reports only."""
-        from .. import replays
-        reps = replays.stored(self.replay_store)
+    def match_history(self, scope: str = "ranked") -> dict:
+        """The History view of the Matches tab (r6playbook.match_stats), from the match reports only.
+        scope: "ranked" leaves scrims out (the default), "scrims" only them, "all" everything."""
+        from .. import replays, scrims
+        every = replays.stored(self.replay_store)
+        ctx = self._impact_ctx(every)
+        keys = scrims.keys_on(every, scrims.load(self.scrim_store))
+        scope = scope if scope in ("ranked", "scrims", "all") else "ranked"
+        reps = [r for r in every if scope == "all" or (r["key"] in keys) == (scope == "scrims")]
         names = self._player_names()
         from .. import team
         me = team.me_of(reps)
         pid = (me or {}).get("profile_id")
-        return match_stats.history(reps, names.get(pid), pid, names, self._impact_ctx(reps))
+        h = match_stats.history(reps, names.get(pid), pid, names, ctx)
+        h.update({"scope": scope, "scrims": len(keys), "total": len(every)})
+        return h
+
+    def scrims_view(self) -> dict:
+        """The Scrims view: per opponent, with your Impact in each match."""
+        from .. import replays, scrims
+        reps = replays.stored(self.replay_store)
+        ctx = self._impact_ctx(reps)
+        from .. import impact
+        mine = {k: impact.rate(l, ctx["base"])["rating"] for k, ls in ctx["lines"].items() for l in ls if l["me"]}
+        return {"opponents": scrims.opponents(reps, scrims.load(self.scrim_store), mine),
+                "ranked_default": "Matches that aren't Ranked start as scrims."}
+
+    def scrim_set(self, body: dict) -> dict:
+        from .. import scrims
+        return scrims.set_tag(str(body.get("key") or ""), {k: body[k] for k in ("scrim", "opponent", "note") if k in body},
+                              self.scrim_store)
+
+    def _scrim_prefixes(self) -> set[str]:
+        """Scanned matches (their history prefixes) that are scrims: Tips leave them out."""
+        from .. import history, replays, scrims
+        if not self.db.exists():
+            return set()
+        con = history.connect(self.db)
+        try:
+            rows = history.matches(con)
+        finally:
+            con.close()
+        linked, _ = self._links(rows)
+        store = scrims.load(self.scrim_store)
+        return {m["prefix"] for m in rows
+                if scrims.tag(linked[m["id"]]["key"] if m["id"] in linked else "scan:" + Path(m["prefix"]).name,
+                              (linked.get(m["id"]) or {}).get("match_type"), store)["on"]}
 
     def _impact_ctx(self, reps: list[dict] | None = None) -> dict:
         """Impact lines of every stored match and their baseline (r6playbook.impact), worked
@@ -1012,6 +1063,10 @@ class Service:
         gone = {**playbook.removed_names(self.play_store),
                 **(teamplay.names(ctx["folder"], ctx["team"]) if ctx["on"] else {})}
         uses = playbook.uses(plays, clicks, reps, self._voice_calls(plays), gone)
+        from .. import scrims
+        keys = scrims.keys_on(reps, scrims.load(self.scrim_store))
+        self._scrim_uses = [u for u in uses if u.get("match") in keys]
+        uses = [u for u in uses if u.get("match") not in keys]                 # records count ranked only
         return plays, uses, reps, clicks
 
     def _team_records(self, ctx: dict, team_ids: set, own_uses: list[dict]) -> dict:
@@ -1233,6 +1288,7 @@ class Service:
                 "map_link": stratbook(b.get("map")),
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
+                "scrim_records": self._scrim_records(),
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
                                                "aliases", "origin", "hidden", "by", "updated", "operators", "source")} for p in plays]}
 
@@ -1414,12 +1470,23 @@ class Service:
                         "gap": abs(rec["shrunk"] - base["rate"]) * rec["n"]})
         return sorted(out, key=lambda x: -x["gap"])[:top]
 
+    def _scrim_records(self) -> dict:
+        """{play id: {"won", "called"}}: how each play went in scrims (kept out of its record)."""
+        out: dict = {}
+        for u in getattr(self, "_scrim_uses", []):
+            r = out.setdefault(u["play_id"], {"won": 0, "called": 0})
+            r["called"] += 1
+            r["won"] += bool(u.get("won"))
+        return out
+
     def tips(self) -> dict:
         """The Tips tab and Home's tip, for your profile."""
         from .. import profile, replays
         saved = profile.load(self.profile_path)
         eff = profile.effective(saved, profile.detect(replays.stored(self.replay_store)))
-        out = tips_summary(self.db, ops=self._fight_roles(), profile=eff)
+        skip = self._scrim_prefixes()
+        out = tips_summary(self.db, ops=self._fight_roles(), profile=eff, skip=skip)
+        out["scrims_left_out"] = len(skip)
         out["profile"] = {"team": eff["team"], "team_name": profile.TEAM_ROLES[eff["team"]],
                           **{s: profile.role_name(s, eff[s]) for s in profile.SIDES},
                           "auto": {s: saved[s] == "auto" for s in profile.SIDES}}
@@ -2303,7 +2370,8 @@ def recordings(folder: Path, n: int = 8) -> list[dict]:
              "saved": datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec="minutes")} for f in files]
 
 
-def tips_summary(db: Path = DB, top: int = 3, ops: dict | None = None, profile: dict | None = None) -> dict:
+def tips_summary(db: Path = DB, top: int = 3, ops: dict | None = None, profile: dict | None = None,
+                 skip: set | None = None) -> dict:
     """The top tips and watched patterns from the match history (r6playbook.tips), for the page.
     ops: {(match prefix, round): (side, operator, roles)}; profile: role ids to rank tips for."""
     if not db.exists():
@@ -2311,7 +2379,7 @@ def tips_summary(db: Path = DB, top: int = 3, ops: dict | None = None, profile: 
     from .. import history, tips
     con = history.connect(db)
     try:
-        rows = history.fights(con)
+        rows = [r for r in history.fights(con) if r.get("_match") not in (skip or set())]     # scrims left out
         for r in rows:
             side, op, roles = (ops or {}).get((r.get("_match"), str(r.get("round"))), (None, None, None))
             if op and side == r.get("side"):

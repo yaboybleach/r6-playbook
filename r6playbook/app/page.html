@@ -34,6 +34,9 @@ h2:first-child{margin-top:0}h2 small{letter-spacing:0;text-transform:none;font-w
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px}
 .sub{color:var(--mut);font-size:13px}.dim{color:var(--dim)}
 .hidden{display:none!important}
+.tagx.scrim{background:rgba(90,169,255,.16);color:var(--def)}
+.scrimbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13.5px}
+.scrimbar input[type=text]{width:200px}
 .imp{display:inline-block;min-width:44px;text-align:center;padding:2px 7px;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
 .imp.hi{background:rgba(61,220,151,.18);color:var(--pos)}.imp.mid{background:rgba(255,181,71,.16);color:var(--acc)}.imp.lo{background:rgba(255,107,91,.18);color:var(--neg)}
 .imp-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px;padding:8px 4px;font-size:13px}
@@ -469,9 +472,10 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
 
 <section id="matches" class="hidden">
- <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px" id="m-head"><div class="subtabs" id="m-view" style="margin:0"><button data-v="list" class="on">All matches</button><button data-v="hist">History &amp; trends</button></div>
+ <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px" id="m-head"><div class="subtabs" id="m-view" style="margin:0"><button data-v="list" class="on">All matches</button><button data-v="hist">History &amp; trends</button><button data-v="scrims">Scrims</button></div>
   <button class="b" id="m-refresh" style="margin-left:auto">Look for new scans</button></div>
  <div id="m-hist" class="hidden">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><div class="subtabs" id="hs-scope" style="margin:0"><button data-sc="ranked" class="on">Without scrims</button><button data-sc="scrims">Scrims only</button><button data-sc="all">Everything</button></div></div>
   <div class="sub" id="hs-note" style="margin-bottom:12px"></div>
   <h2 style="margin-top:0">Impact rating <small>1.00 = an average player in your matches · modelled on SiegeGG's pro rating</small></h2>
   <div class="tm-tiles" id="hs-imp-tiles"></div>
@@ -496,6 +500,10 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Operator</th><th>Side</th><th class="n">Rounds</th><th>Rounds won</th><th class="n">K/D</th><th class="n">Kills / round</th><th class="n">HS %</th><th>Openings</th></tr></thead><tbody id="hs-ops"></tbody></table></div>
   <div class="foot"><span>From the game's own match reports only (the Match Replay files), read on this PC. K/D, headshots and opening duels need a report's round data; matches without it still count for wins.</span></div>
  </div>
+ <div id="m-scrims" class="hidden">
+  <div class="sub" style="margin-bottom:12px">Scrims stay out of History &amp; trends, Tips and your plays' records. Matches that aren't Ranked start as scrims; open a match to change it or to name the other team.</div>
+  <div id="sc-list"></div>
+ </div>
  <div id="m-list">
   <div class="toolbar"><input type="search" id="m-search" placeholder="Search map, date, operator, Ranked, won…">
    <select id="m-map" title="Map"><option value="">All maps</option></select>
@@ -503,7 +511,8 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
     <option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
    <select id="m-show" title="Show"><option value="all">All matches</option><option value="recorded">Recorded</option>
     <option value="limited">Limited (no recording)</option><option value="won">Won</option><option value="lost">Lost</option>
-    <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option></select>
+    <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option>
+    <option value="scrim">Scrims</option><option value="noscrim">Not scrims</option></select>
    <select id="m-sort" title="Sort by"><option value="recent">Most recent</option><option value="oldest">Oldest first</option>
     <option value="map">Map (A–Z)</option><option value="result">Result (wins first)</option>
     <option value="rounds">Rounds (most first)</option><option value="kd">K/D (highest first)</option><option value="score">Score (highest first)</option></select>
@@ -513,7 +522,10 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <div class="empty" id="m-empty"></div></div></div>
  <div id="m-detail" class="hidden">
   <div class="dhead"><button class="b" id="m-back">&larr; All matches</button>
-   <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div></div>
+   <div><div class="big" id="d-title"></div><div class="sub" id="d-sub"></div>
+     <div class="scrimbar hidden" id="d-scrim"><label class="check" style="margin:0" title="Scrims stay out of History & trends, Tips and your plays' records"><input type="checkbox" id="d-scrim-on"><span>Scrim</span></label>
+      <span class="sub" id="d-scrim-auto"></span><input type="text" id="d-scrim-opp" placeholder="Other team" maxlength="60" title="Who you played">
+      <input type="text" id="d-scrim-note" placeholder="Note (what you practised, how it went)" maxlength="500" style="width:280px"><button class="b" id="d-scrim-save">Save</button></div></div>
    <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
   <div class="limited hidden" id="d-limited"><div><b>Limited Match Data</b>
    <span class="sub">There's no recording of this match, so this is only what the game's match report holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
@@ -751,6 +763,7 @@ function renderPlays(){const F=FOLDERS.some(([k])=>k==pbFolder)?pbFolder:"favori
    ${recLine(p.here,"On "+PB.map,b)}${p.all.n>p.here.n?`<div class="recd">All maps: ${PCT(p.all.rate)} over ${RN(p.all.n)}</div>`:""}
    ${best?`<div class="recd">By site: ${best}</div>`:""}
    ${p.team_rec&&p.team_rec.n?`<div class="recd">Team record on ${E(PB.map)}: <b>${PCT(p.team_rec.rate)}</b> over ${RN(p.team_rec.n)} (${p.team_rec.won} won)</div>`:""}
+   ${(PB.scrim_records||{})[p.id]?`<div class="recd">In scrims: <b>${PB.scrim_records[p.id].won} of ${PB.scrim_records[p.id].called}</b> won <span class="dim">(kept out of the record above)</span></div>`:""}
    <div class="acts"><button class="b primary" data-call="${E(p.id)}">Call</button>${p.origin!="team"||PB.team.editor?`<button class="b" data-edit="${E(p.id)}">Edit</button>`:`<button class="b" data-suggest="${E(p.id)}">Suggest a change</button>`}
     ${p.origin=="team"?`<button class="link" data-talk="${E(p.id)}">Comments${p.talk&&p.talk.comments?" ("+p.talk.comments+")":""}${PB.team.editor&&p.talk&&p.talk.pending?` <span class="badge igl">${p.talk.pending} to review</span>`:""}</button>`:
      (PB.team.editor?`<button class="link" data-share="${E(p.id)}" title="Add this play to the team playbook">Share with team</button>`:"")}
@@ -1209,8 +1222,9 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
   if(show=="recorded"&&m.limited)return false;if(show=="limited"&&!m.limited)return false;
   if(show=="won"&&r.won!==true)return false;if(show=="lost"&&r.won!==false)return false;
   if(["Ranked","Unranked","Quick Match"].includes(show)&&r.match_type!==show)return false;
+  if(show=="scrim"&&!m.scrim)return false;if(show=="noscrim"&&m.scrim)return false;
   if(!q)return true;
-  const hay=[m.map,m.played,when(m.at),m.name,r.match_type,r.won===true?"won win":r.won===false?"lost loss":"",
+  const hay=[m.map,m.played,when(m.at),m.name,r.match_type,m.scrim?"scrim "+(m.opponent||""):"",r.won===true?"won win":r.won===false?"lost loss":"",
    m.limited?"limited":"recorded",m.sides,...((m.stats||{}).operators||[])].join(" ").toLowerCase();
   return q.split(/\s+/).every(w=>hay.includes(w))});
  const at=m=>m.at||m.played||"",num=(v,d)=>v==null?d:v;
@@ -1224,7 +1238,7 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
  $("m-count").textContent=ms.length==allMatches.length?`${ms.length} matches`:`${ms.length} of ${allMatches.length}`;
  const grouped=$("m-group").checked&&(sort=="recent"||sort=="oldest"),shownIn={};ms.forEach(m=>shownIn[m.session]=(shownIn[m.session]||0)+1);
  let lastS=null;
- $("m-rows").innerHTML=ms.map(m=>{const h=grouped&&m.session!==lastS?sessHead(m.session,shownIn[m.session]):"";lastS=m.session;return h+`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}${m.stats&&m.stats.operators.length?`<div class="ops-s">${E(m.stats.operators.join(", "))}</div>`:""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
+ $("m-rows").innerHTML=ms.map(m=>{const h=grouped&&m.session!==lastS?sessHead(m.session,shownIn[m.session]):"";lastS=m.session;return h+`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}${m.scrim?`<span class="tagx scrim">SCRIM${m.opponent?" · "+E(m.opponent):""}</span>`:""}${m.stats&&m.stats.operators.length?`<div class="ops-s">${E(m.stats.operators.join(", "))}</div>`:""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
   ${STATCELLS(m)}<td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`}).join("");
  $("m-empty").textContent=ms.length?"":allMatches.length?"No match fits that search.":"No matches yet. Recordings appear here once they're scanned.";
  document.querySelectorAll("#m-rows tr[data-id]").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
@@ -1237,6 +1251,7 @@ function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEa
 let current=null;
 async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;$("d-film").classList.toggle("hidden",!d.video||!!d.limited);
  $("m-list").classList.add("hidden");$("m-hist").classList.add("hidden");$("m-head").classList.add("hidden");$("m-detail").classList.remove("hidden");renderStats(d);$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
+ renderScrim(d);
  $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`+(d.map_link?` <button class="link" data-open="${E(d.map_link)}" style="font-size:13px;font-weight:500;vertical-align:middle" title="This map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>`:"");
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
  ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
@@ -1298,7 +1313,11 @@ function renderIntel(d){renderPlaylist(d);
 function backToList(){const v=$("d-video");v.pause();v.removeAttribute("src");v.load();$("m-detail").classList.add("hidden");$("m-head").classList.remove("hidden");mView(mv)}
 let mv="list";
 function mView(v){mv=v;document.querySelectorAll("#m-view button").forEach(b=>b.classList.toggle("on",b.dataset.v==v));
- $("m-list").classList.toggle("hidden",v!="list");$("m-hist").classList.toggle("hidden",v!="hist");if(v=="hist")historyView()}
+ $("m-list").classList.toggle("hidden",v!="list");$("m-hist").classList.toggle("hidden",v!="hist");$("m-scrims").classList.toggle("hidden",v!="scrims");
+ if(v=="hist")historyView();if(v=="scrims")scrimsView()}
+let HSC=localStorage.getItem("hsScope")||"ranked";
+document.querySelectorAll("#hs-scope button").forEach(b=>{b.classList.toggle("on",b.dataset.sc==HSC);b.onclick=()=>{HSC=b.dataset.sc;localStorage.setItem("hsScope",HSC);
+ document.querySelectorAll("#hs-scope button").forEach(x=>x.classList.toggle("on",x===b));historyView()}});
 document.querySelectorAll("#m-view button").forEach(b=>b.onclick=()=>mView(b.dataset.v));
 // ---- match history (r6playbook.match_stats): from the game's match reports only ----
 const PC=x=>x==null?"–":Math.round(100*x)+"%";
@@ -1335,8 +1354,10 @@ function barChart(vals,opt){const W=560,H=150,L=34,B=10,T=8,n=vals.length;
 const rolling=(xs,n,f)=>xs.map((_,i)=>f(xs.slice(Math.max(0,i-n+1),i+1)));
 const sumOf=(w,k)=>w.reduce((a,x)=>a+(x[k]||0),0);
 let HS=null;
-async function historyView(){HS=await (await fetch("/api/history",{cache:"no-store"})).json();const t=HS.trends,all=t.windows[t.windows.length-1];
- $("hs-note").textContent=`${HS.matches.length} match${HS.matches.length==1?"":"es"} in the history`+(HS.missing_intel?` · ${HS.missing_intel} without round data (they count for wins and rounds only)`:"")+` · ${HS.me}`;
+async function historyView(){HS=await (await fetch("/api/history?scope="+encodeURIComponent(HSC),{cache:"no-store"})).json();const t=HS.trends;
+ if(!t.windows.length){$("hs-note").textContent=HSC=="scrims"?"No scrims yet.":"No matches here yet.";["hs-imp-tiles","hs-imp","hs-imp-maps","hs-imp-squad","hs-windows","hs-kd","hs-hs","hs-open","hs-wr","hs-maps","hs-modes","hs-ops"].forEach(x=>$(x).innerHTML="");return}
+ const all=t.windows[t.windows.length-1];
+ $("hs-note").textContent=`${HS.matches.length} match${HS.matches.length==1?"":"es"}`+(HS.scope=="ranked"&&HS.scrims?` (${HS.scrims} scrim${HS.scrims==1?"":"s"} left out)`:HS.scope=="scrims"?" (scrims only)":"")+(HS.missing_intel?` · ${HS.missing_intel} without round data (they count for wins and rounds only)`:"")+` · ${HS.me}`;
  $("hs-windows").innerHTML=t.windows.map(w=>{const b=w.label=="all"?null:all;return `<tr><td><b>${w.label=="all"?"All matches":"Last "+w.label.slice(5)}</b></td><td class="n">${w.matches}</td>
   <td>${HB(w.win_rate,`${w.wins} won, ${w.losses} lost`,b?cmp(w.win_rate,b.win_rate,1):"")}</td><td class="n"><b>${KD(w.kd)}</b>${b?cmp(w.kd,b.kd):""}</td><td class="n">${KDA(w)}</td>
   <td class="n">${PC(w.hs_pct)}${b?cmp(w.hs_pct,b.hs_pct,1):""}</td><td>${HB(w.opening_rate,`${w.opening_won} won, ${w.opening_lost} lost`,`<span class="sub">${w.opening_won}–${w.opening_lost}</span>`+(b?cmp(w.opening_rate,b.opening_rate,1):""))}</td>
@@ -1370,6 +1391,25 @@ const IMP=v=>v==null?'<span class="dim">–</span>':`<span class="imp ${v>=1.1?"
 const IMPN={kpr:"Kills per round",kost:"KOST",srv:"Survival",opening:"Opening duels",multi:"Multikills",obj:"Plants and defuses",trade:"Trades",clutch:"Clutches"};
 function impParts(p){const xs=Object.entries(p.impact_parts||{}).sort((a,b)=>b[1]-a[1]);
  return `<div class="imp-parts">${xs.map(([k,v])=>`<div><span class="${v>0.005?"pos":v<-0.005?"neg":"zero"}">${v>=0?"+":""}${v.toFixed(2)}</span> <span class="sub">${IMPN[k]||k}</span></div>`).join("")}</div>`}
+let SCRIM=null;
+function renderScrim(d){SCRIM=d.scrim||null;$("d-scrim").classList.toggle("hidden",!SCRIM||!SCRIM.key);if(!SCRIM)return;
+ $("d-scrim-on").checked=SCRIM.on;$("d-scrim-opp").value=SCRIM.opponent||"";$("d-scrim-note").value=SCRIM.note||"";
+ $("d-scrim-auto").textContent=SCRIM.auto?(SCRIM.on?"(not Ranked: a scrim by default)":"(Ranked)"):"";
+ $("d-scrim-opp").classList.toggle("hidden",!SCRIM.on);$("d-scrim-note").classList.toggle("hidden",!SCRIM.on);$("d-scrim-save").classList.toggle("hidden",!SCRIM.on)}
+async function saveScrim(body){if(!SCRIM)return;const r=await post("/api/scrim",{key:SCRIM.key,...body});if(r&&r.error){toast(r.error);return}
+ Object.assign(SCRIM,{on:"scrim" in body?body.scrim:SCRIM.on,auto:"scrim" in body?false:SCRIM.auto,opponent:body.opponent??SCRIM.opponent,note:body.note??SCRIM.note});
+ renderScrim({scrim:SCRIM});const m=allMatches.find(x=>String(x.id)===String(current&&current.id));if(m){m.scrim=SCRIM.on;m.opponent=SCRIM.opponent}}
+$("d-scrim-on").onchange=()=>{saveScrim({scrim:$("d-scrim-on").checked});toast($("d-scrim-on").checked?"Marked as a scrim: it stays out of your ranked numbers":"Counts in your ranked numbers again")};
+$("d-scrim-save").onclick=()=>{saveScrim({opponent:$("d-scrim-opp").value,note:$("d-scrim-note").value});toast("Saved")};
+async function scrimsView(){$("sc-list").innerHTML='<div class="sub">loading…</div>';const S=await (await fetch("/api/scrims",{cache:"no-store"})).json();
+ const res=m=>m.won==null?'<span class="dim">–</span>':`${WL(m.won)}${m.final?` <span class="sub">${m.final.join("–")}</span>`:""}`;
+ $("sc-list").innerHTML=S.opponents.length?S.opponents.map(g=>`<div class="card" style="margin-bottom:12px"><div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap">
+   <h2 style="margin:0">${E(g.opponent)}</h2><span class="sub">${g.played} scrim${g.played==1?"":"s"} · <b style="color:var(--ink)">${g.won}–${g.lost}</b> · rounds won ${g.round_rate==null?"–":g.round_rate+"%"} (${g.rounds_won} of ${g.rounds})</span>
+   <span style="margin-left:auto" class="sub">your Impact ${IMP(g.impact)}</span></div>
+   <div class="sub" style="margin:6px 0 8px">${g.maps.map(x=>`${E(x.map)} ${x.won}–${x.played-x.won}`).join(" · ")}</div>
+   <table class="tbl"><tbody>${g.matches.map(m=>`<tr class="click" data-sk="${E(m.key)}"><td>${E(when(m.started))}</td><td><b>${E(m.map||"?")}</b> <span class="sub">${E(m.mode||"")}</span></td><td>${res(m)}</td><td>${IMP(m.impact)}</td><td class="sub">${E(m.note||"")}</td></tr>`).join("")}</tbody></table></div>`).join("")
+  :'<div class="card"><div class="sub">No scrims yet. Matches that aren\'t Ranked show here, and you can mark any match as a scrim from its page.</div></div>';
+ document.querySelectorAll("#sc-list tr[data-sk]").forEach(tr=>tr.onclick=()=>{const m=allMatches.find(x=>x.scrim_key===tr.dataset.sk||x.id==="r"+tr.dataset.sk);mView("list");openMatch(m?m.id:"r"+tr.dataset.sk)})}
 const BOMB=r=>[r.plant?`planted${r.plant.by?" by "+r.plant.by:""}`:"",r.defuse?`defused${r.defuse.by?" by "+r.defuse.by:""}`:""].filter(Boolean).join(", ");
 function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!S);if(!S)return;const L=S.line;
  const tile=(v,l,wide)=>`<div class="stat"${wide?' style="grid-column:span 2"':""}><div class="v num">${v}</div><div class="l">${l}</div></div>`;
