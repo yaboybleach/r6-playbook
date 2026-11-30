@@ -56,3 +56,21 @@ def test_window_closed_by_itself_is_reported():
     w.open()                                              # opens again from the tray: a new process
     assert w.alive() or w.proc.poll() is not None
     w.close()
+
+
+def test_window_geometry_is_kept(tmp_path):
+    from r6playbook.app import window as w
+    p = tmp_path / "window.json"
+    screens = [(0, 0, 2560, 1440)]
+    assert w.load_geometry(p, None, screens) is None                                   # nothing saved
+    w.save_geometry(p, {"x": 100, "y": 50, "width": 1300, "height": 900, "maximized": False}, None)
+    assert w.load_geometry(p, None, screens) == {"x": 100, "y": 50, "width": 1300, "height": 900, "maximized": False}
+    assert w.load_geometry(p, 2, screens) is None                                      # monitor setting changed
+    w.save_geometry(p, {"x": 3000, "y": 50, "width": 1300, "height": 900}, None)       # on a monitor that's gone
+    assert w.load_geometry(p, None, screens) is None
+    assert w.load_geometry(p, None, screens + [(2560, 0, 1920, 1080)])["x"] == 3000
+    w.save_geometry(p, {"x": 10, "y": 10, "width": 200, "height": 100}, None)          # too small: the minimum
+    g = w.load_geometry(p, None, screens)
+    assert (g["width"], g["height"]) == (w.MIN_W, w.MIN_H)
+    p.write_text("not json")
+    assert w.load_geometry(p, None, screens) is None

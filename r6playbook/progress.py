@@ -16,8 +16,9 @@ from pathlib import Path
 
 WRITE_S = 1.0
 # share of the whole scan each stage takes (roughly, from scan timings)
-STAGES = {"starting": (0.0, 0.02), "reading": (0.02, 0.80), "drones": (0.80, 0.82), "fights": (0.82, 0.92),
-          "motion": (0.92, 0.94), "listening": (0.94, 0.99), "analysis": (0.99, 1.0)}
+# (measured on a 24-min match: reading 62%, fight re-reads 12%, listening 18%)
+STAGES = {"starting": (0.0, 0.03), "reading": (0.03, 0.65), "drones": (0.65, 0.67), "fights": (0.67, 0.79),
+          "motion": (0.79, 0.81), "listening": (0.81, 0.98), "analysis": (0.98, 1.0)}
 LABELS = {"starting": "starting", "reading": "reading the HUD", "drones": "checking drone views",
           "fights": "re-reading fights", "motion": "reading motion", "listening": "listening for callouts", "analysis": "scoring plays"}
 
@@ -90,3 +91,45 @@ def clear(path: str) -> None:
             f.unlink()
         except OSError:
             pass
+
+
+# ---- how long scans take: the Scans tab's ETA ----------------------------------------------------
+
+DEFAULT_RATE = 0.3          # seconds of scanning per second of video, before this PC has timed a scan
+TIMING = "_timing.json"     # next to a scan's other files: {"video_s", "scan_s", "jobs", "at"}
+
+
+def save_timing(out: str, video_s: float, scan_s: float, jobs: int) -> None:
+    if video_s > 60:
+        _write(out + TIMING, {"video_s": round(video_s, 1), "scan_s": round(scan_s, 1), "jobs": jobs,
+                              "at": time.time()})
+
+
+def scan_rate(folder, last: int = 5, jobs: int | None = None) -> float:
+    """Seconds per second of video: the median of the last few timed scans on this PC (with the
+    same number of parts when there are enough of those)."""
+    rows = []
+    for f in Path(folder).glob("*" + TIMING):
+        try:
+            t = json.loads(f.read_text(encoding="utf-8"))
+            if float(t["video_s"]) > 60 and float(t["scan_s"]) > 0:
+                rows.append(t)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if jobs is not None and sum(1 for t in rows if t.get("jobs") == jobs) >= 2:
+        rows = [t for t in rows if t.get("jobs") == jobs]
+    rows = sorted(rows, key=lambda t: t.get("at", 0))[-last:]
+    if not rows:
+        return DEFAULT_RATE
+    rates = sorted(float(t["scan_s"]) / float(t["video_s"]) for t in rows)
+    return rates[len(rates) // 2]
+
+
+def remaining(video_s: float, elapsed: float, percent: float, rate: float) -> float:
+    """Seconds left on a running scan: the past scans' pace at first, its own pace as it goes."""
+    expected = max(0.0, rate * video_s - elapsed)
+    if percent < 5 or elapsed < 20:
+        return expected
+    own = elapsed * (100 - percent) / percent
+    w = min(1.0, percent / 60)
+    return max(0.0, w * own + (1 - w) * expected)

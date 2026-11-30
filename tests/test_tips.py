@@ -63,3 +63,29 @@ def test_history_replaces_a_reanalysed_match(tmp_path):
     rows = history.fights(con)
     assert len(rows) == 2 and history.match_count(con) == 1
     assert rows[0]["_map"] == "villa" and rows[0]["_played"] == "2026-11-21"
+
+
+def test_history_knows_a_scan_by_its_file_name(tmp_path):
+    """A copied or moved scans folder doesn't add its matches a second time."""
+    import os
+    import shutil
+    name = "2026-11-27_20-02 House"
+    a, b, c = tmp_path / "a", tmp_path / "b", tmp_path / "c"
+    a.mkdir()
+    (a / (name + "_meta.json")).write_text(json.dumps({"video": f"v/{name}.mp4", "map": "house"}))
+    (a / (name + "_fights.csv")).write_text("round,outcome\n1,won\n")
+    con = history.connect(tmp_path / "h.db")
+    history.ingest(con, str(a / name))
+    shutil.copytree(a, b)                                     # a copy, the original still there
+    assert not history.stale(con, str(b / name))
+    assert history.matches(con)[0]["prefix"] == str(a / name)
+    shutil.move(str(a), str(c))                               # moved: the row follows it
+    assert not history.stale(con, str(c / name))
+    assert history.match_count(con) == 1 and history.matches(con)[0]["prefix"] == str(c / name)
+    f = c / (name + "_fights.csv")
+    f.write_text("round,outcome\n1,won\n2,died\n")            # rescanned there: replaced, still one
+    t = f.stat().st_mtime + 5
+    os.utime(f, (t, t))
+    assert history.stale(con, str(c / name))
+    history.ingest(con, str(c / name))
+    assert history.match_count(con) == 1 and len(history.fights(con)) == 2

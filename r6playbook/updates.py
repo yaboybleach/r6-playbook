@@ -183,14 +183,87 @@ def install_cmd(installer: Path, log: Path) -> list[str]:
     return [str(installer), "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RELAUNCH=1", f"/LOG={log}"]
 
 
-def install(installer: Path, latest: dict, updates_dir: Path, popen=subprocess.Popen) -> subprocess.Popen:
+def install(installer: Path, latest: dict, updates_dir: Path, popen=subprocess.Popen,
+            current: str | None = None) -> subprocess.Popen:
     """Check the copy once more and start it, outside the app's process job so it keeps running
-    after the app quits. The caller quits the app next."""
+    after the app quits. The caller quits the app next. pending.json remembers what was started,
+    so the next start of the app can tell whether it worked (outcome())."""
     installer = Path(installer)
     if not installer.is_file() or sha256(installer) != str(latest.get("sha256") or "").lower():
         raise UpdateError("the downloaded update doesn't match the signed release: it'll be fetched again")
     flags = 0
     if sys.platform == "win32":
         flags = CREATE_BREAKAWAY_FROM_JOB | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    return popen(install_cmd(installer, Path(updates_dir) / "install.log"), creationflags=flags, close_fds=True,
-                 cwd=str(installer.parent))
+    log = Path(updates_dir) / "install.log"
+    log.unlink(missing_ok=True)                 # this install's log only
+    _write_json(Path(updates_dir) / PENDING, {"from": current or __version__, "to": latest.get("version"),
+                                              "started": time.time(), "installer": installer.name,
+                                              "notes": str(latest.get("notes") or "")[:500]})
+    return popen(install_cmd(installer, log), creationflags=flags, close_fds=True, cwd=str(installer.parent))
+
+
+# ---- 4. after the restart: did it work? -----------------------------------------------------------
+
+PENDING = "pending.json"            # written by install(), read by the next start
+LAST = "last_update.json"           # the outcome, once its banner was seen
+STILL_RUNNING_S = 600               # no finished log yet and younger than this: still installing
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def install_log_result(log: Path) -> tuple[str, str]:
+    """('ok' | 'failed' | 'running', why) from Inno Setup's /LOG file."""
+    try:
+        text = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "running", ""
+    if "Installation process succeeded" in text:
+        return "ok", ""
+    lines = [ln.split(" ", 2)[-1].strip() for ln in text.splitlines() if ln.strip()]
+    bad = [ln for ln in lines if re.search(r"error|failed|fatal|abort|denied|in use|rolling back", ln, re.I)]
+    if "Log closed." in text or bad:
+        why = bad[0] if bad else "the installer stopped before it finished"
+        return "failed", why[:200]
+    return "running", ""
+
+
+def outcome(updates_dir: Path, current: str = __version__, now: float | None = None) -> dict | None:
+    """What happened to the last "Install now", for the page's banner, or None if nothing to say:
+    {"state": "updated" | "failed" | "installing", "from", "to", "notes", "why"}.
+    An update that worked also deletes its installer copy (1.3 GB); one that failed keeps it, so
+    Install now can run it again without copying it out of Drive."""
+    updates_dir = Path(updates_dir)
+    try:
+        p = json.loads((updates_dir / PENDING).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(p, dict) or not p.get("to"):
+        return None
+    out = {"from": p.get("from"), "to": p.get("to"), "notes": p.get("notes") or "", "why": ""}
+    if version_key(current) >= version_key(str(p["to"])):
+        if p.get("installer"):                  # that installer only: a newer one may be waiting
+            (updates_dir / Path(str(p["installer"])).name).unlink(missing_ok=True)
+        return {**out, "state": "updated"}
+    state, why = install_log_result(updates_dir / "install.log")
+    age = (now or time.time()) - float(p.get("started") or 0)
+    if state == "running" and age < STILL_RUNNING_S:
+        return {**out, "state": "installing"}
+    if state == "ok":       # the installer says it worked, but this is still the old version
+        why = "the installer finished, but this is still the old version: run the installer from the Releases folder"
+    return {**out, "state": "failed", "why": why or "the installer didn't finish (it may have been closed)"}
+
+
+def dismiss(updates_dir: Path) -> None:
+    """The outcome's banner was seen: keep it as last_update.json and forget the pending install."""
+    updates_dir = Path(updates_dir)
+    p = updates_dir / PENDING
+    if p.exists():
+        try:
+            os.replace(p, updates_dir / LAST)
+        except OSError:
+            p.unlink(missing_ok=True)

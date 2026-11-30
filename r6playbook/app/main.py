@@ -91,6 +91,11 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         k = service.resume_scans()
         if k:
             service._log(f"{k} recording{'s' if k != 1 else ''} still to scan: queued")
+        if service.gpu_status()["stale"] and not service._game_running():     # new install or version
+            try:
+                service.gpu_recheck()
+            except (OSError, ValueError) as e:
+                service._log(f"graphics card check: {e}")
     threading.Thread(target=first_sync, name="r6playbook-sync", daemon=True).start()
     service.watch_replays()             # Siege's match replays: every finished match, recorded or not
     service.watch_messages()            # team messages: the unread count and notifications
@@ -103,7 +108,9 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     quitting = threading.Event()
     service.quit_fn = lambda: threading.Thread(target=quit_app, name="r6playbook-quit", daemon=True).start()
     win = None
+    caller_win = None
     icon = None
+    hk = None
 
     def quit_app(*_):
         if quitting.is_set():
@@ -114,6 +121,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         service.stop_watching_messages()
         service.stop_watching_updates()
         service.phone.stop()
+        if hk is not None:
+            hk.stop()
         service.stop_recorder(wait=120)
         n = service.stop_scans()
         if n:
@@ -122,22 +131,59 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
             icon.stop()
         if win is not None:
             win.close()
+        if caller_win is not None:
+            caller_win.close()
         srv.shutdown()
         instance.release()
+
+    def show(*_):
+        if win is not None:
+            win.url, win.monitor = url, service.settings.get("window_monitor")
+            win.open()
+
+    def open_caller(*_):
+        if caller_win is not None:
+            caller_win.open()
+
+    def tray_call(slot):
+        try:
+            c = service.caller_call(n=slot, source="tray")
+            if icon is not None and not service._game_running() and getattr(icon, "HAS_NOTIFICATION", True):
+                icon.notify(f"{c['play']} ({c['side']})", "Play called")
+        except (ValueError, OSError) as e:
+            service._log(f"call: {e}")
 
     if tray:
         import pystray
 
-        def show(*_):
-            if win is not None:
-                win.url, win.monitor = url, service.settings.get("window_monitor")
-                win.open()
+        def call_menu():                # rebuilt with the menu (on each change): the slots follow your stars
+            try:
+                v = service.caller_view()
+            except Exception as e:      # noqa: BLE001 - a menu that can't be built mustn't break the tray
+                return [pystray.MenuItem(f"Can't list plays: {type(e).__name__}", None, enabled=False)]
+            side = v["side"]
+            items = [pystray.MenuItem("Attack", lambda *_: service.caller_side("attack"), radio=True,
+                                      checked=lambda i: service.settings.get("caller_side", "attack") == "attack"),
+                     pystray.MenuItem("Defense", lambda *_: service.caller_side("defense"), radio=True,
+                                      checked=lambda i: service.settings.get("caller_side") == "defense"),
+                     pystray.Menu.SEPARATOR]
+            slots = v["slots"][side]
+            if not slots:
+                items.append(pystray.MenuItem("Star plays in the Playbook to list them here", None, enabled=False))
+            for p in slots:
+                items.append(pystray.MenuItem(f"{p['n']}  {p['name']}", (lambda n: lambda *_: tray_call(n))(p["n"])))
+            if v["last"]:
+                items += [pystray.Menu.SEPARATOR,
+                          pystray.MenuItem(f"Take back: {v['last']['play']}", lambda *_: service.caller_undo())]
+            items += [pystray.Menu.SEPARATOR, pystray.MenuItem("Open the play caller", open_caller, visible=window)]
+            return items
 
         def rec_on(item):
             return service.running
 
         icon = pystray.Icon("r6playbook", icon_image(service.state), TRAY_TEXT.get(service.state, TITLE), menu=pystray.Menu(
             pystray.MenuItem(f"Open {TITLE}", show, default=True, visible=window),
+            pystray.MenuItem("Call play", pystray.Menu(call_menu)),
             pystray.MenuItem("Watch for Siege", lambda *_: service.start_recorder(now=False), enabled=lambda i: not service.running),
             pystray.MenuItem("Record now", lambda *_: service.start_recorder(now=True), enabled=lambda i: not service.running),
             pystray.MenuItem("Stop recording", lambda *_: service.stop_recorder(), enabled=rec_on),
@@ -166,8 +212,45 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         win = WindowProcess(url, opts["monitor"], game_running=service._game_running, on_exit=window_closed,
                             log=service._log)
         service.open_window = lambda: win.open()        # a second start asks for the window (r6playbook.app.single)
+        caller_win = WindowProcess(url + "?view=caller", None, game_running=service._game_running, log=service._log,
+                                   kind="caller")
+        service.open_caller = lambda: caller_win.open()
         if not opts["hidden"]:
             win.open(minimized=opts["minimized"])
+
+    def on_key(name):                   # a hotkey (r6playbook.app.hotkeys); a tone says it worked
+        from .hotkeys import beep
+        sound = (lambda k: beep(k)) if service.settings.get("call_sound", True) else (lambda k: None)
+        if name == "record":
+            if service.running:
+                service.stop_recorder()
+                sound("off")
+            else:
+                service.start_recorder(now=True)
+                sound("on")
+        elif name == "window":
+            show()
+        elif name == "caller":
+            open_caller()
+        elif name == "scan":
+            r = service.scan_toggle()
+            sound({"stopped": "off", "started": "on"}.get(r, "error"))
+        elif name == "side":
+            sound(service.caller_side())
+        elif name == "undo":
+            sound("back" if service.caller_undo() else "error")
+        elif name.startswith("slot"):
+            try:
+                service.caller_call(n=int(name[4:]), source="hotkey")
+                sound("ok")
+            except (ValueError, OSError) as e:
+                service._log(f"call: {e}")
+                sound("error")
+
+    from .hotkeys import Hotkeys
+    hk = Hotkeys(on_key, numpad_on=service.numpad_wanted, log=service._log)
+    hk.start(service.hotkey_bindings())
+    service.hotkeys = hk
     try:
         quitting.wait()
     except KeyboardInterrupt:

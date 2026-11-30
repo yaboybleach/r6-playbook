@@ -214,6 +214,16 @@ def set_favorite(play_id: str, on: bool, store: Path = STORE) -> list[str]:
         return fav
 
 
+def set_favorites(ids: list[str], store: Path = STORE) -> list[str]:
+    """The starred plays in this order (slot n of the play caller is the n-th that fits the side)."""
+    load(store)
+    with _lock:
+        data = _read(store, {"version": 1, "plays": []})
+        data["favorites"] = list(dict.fromkeys(str(i) for i in ids if i))
+        _write(store, data)
+        return data["favorites"]
+
+
 def removed_names(store: Path = STORE) -> dict:
     return _read(store, {}).get("removed_names", {})
 
@@ -230,7 +240,7 @@ def calls(path: Path = CALLS) -> list[dict]:
     return _read(path, {"calls": []})["calls"]
 
 
-CALL_SOURCES = ("click", "phone")
+CALL_SOURCES = ("click", "phone", "hotkey", "tray")
 
 
 def call(play_id: str, map_name: str = "", side: str = "", site: str = "", t: float | None = None,

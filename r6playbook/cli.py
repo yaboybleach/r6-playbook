@@ -42,6 +42,7 @@ def write_csv(path: Path, rows: list[dict], fields: list[str] | None = None):
 
 def cmd_scan(a):
     from .progress import Progress
+    started = time.time()
     prog = Progress(a.progress, "starting")
     try:
         src = VideoSource(a.video, a.fps, a.start, a.end)
@@ -62,7 +63,7 @@ def cmd_scan(a):
     from .reader import load_hud_model
     model = None if a.no_hud_model else load_hud_model()
     if model is not None:
-        print("HUD model: pop-ups and kill feed read by the trained detector")
+        print(f"HUD model: pop-ups and kill feed read by the trained detector (on {model.device})")
     reader, rows, t0 = FrameReader(layout, use_ocr, model), [], time.time()
     if a.jobs > 1:
         from .reader import scan_parallel
@@ -100,6 +101,9 @@ def cmd_scan(a):
     prog.set("analysis")
     analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,
                     callouts_on=not a.no_listen)
+    if a.out:                               # for the app's ETA (r6playbook.progress.scan_rate)
+        from .progress import save_timing
+        save_timing(a.out, (a.end if a.end is not None else src.duration) - a.start, time.time() - started, a.jobs)
     if a.progress:
         from .progress import clear
         clear(a.progress)                   # done: the app sees the scan's files instead
@@ -633,7 +637,18 @@ def cmd_app(a):
 def cmd_window(a):
     """The app's window, in its own process (r6playbook.app.window): the app starts it."""
     from .app.window import run
-    run(a.url, minimized=a.minimized, monitor=a.monitor)
+    run(a.url, minimized=a.minimized, monitor=a.monitor, kind=a.kind)
+
+
+def cmd_gpu_check(a):
+    """What the HUD model and voice transcription run on (r6playbook.gpu), as JSON."""
+    import json as _json
+
+    from . import gpu
+    c = gpu.check()
+    if a.out:
+        gpu.save(Path(a.out), c)
+    print(_json.dumps(c, indent=1))
 
 
 def cmd_tips(a):
@@ -782,7 +797,11 @@ def main(argv=None):
     wp.add_argument("url")
     wp.add_argument("--minimized", action="store_true")
     wp.add_argument("--monitor", type=int)
+    wp.add_argument("--kind", choices=("main", "caller"), default="main")
     wp.set_defaults(func=cmd_window)
+    gc = sub.add_parser("gpu-check", help="which parts of a scan run on the graphics card")
+    gc.add_argument("--out", help="also save the answer to this JSON file")
+    gc.set_defaults(func=cmd_gpu_check)
     tp = sub.add_parser("tips", help="strategy tips from your match history (your own numbers, no AI model)")
     tp.add_argument("folders", nargs="*", default=[],
                     help="analysed output folders to add or refresh (whole matches only, not clips)")

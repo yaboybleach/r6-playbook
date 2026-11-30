@@ -41,6 +41,10 @@ DEFAULTS = {
     "phone_transcripts": False,             # False: callouts show as "Callout at 1:57" on phones
     "snapshot_folder": None,                # None: no snapshots (r6playbook.snapshot); else e.g. Google Drive
     "notify_messages": True,                # Windows notifications for new team messages (never while Siege runs)
+    "hotkeys": None,                        # {action: "Ctrl+Alt+R" or "" (off)}; None: the defaults (app.hotkeys)
+    "numpad_calls": "game",                 # numpad play keys: "game" (while Siege runs), "always", "off"
+    "call_sound": True,                     # a short tone for keys pressed in game
+    "caller_side": "attack",                # the side the numpad calls plays for (Numpad . switches)
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
@@ -88,6 +92,15 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = None if v in (None, "", 0, "0") else max(1, int(v))
         elif k in ("replay_folder", "snapshot_folder"):
             s[k] = (str(v).strip().strip('"').strip() or None) if v else None     # "Copy as path" adds quotes
+        elif k == "hotkeys":
+            from .hotkeys import clean
+            s[k] = clean(v)
+        elif k == "numpad_calls":
+            s[k] = v if v in ("game", "always", "off") else "game"
+        elif k == "call_sound":
+            s[k] = bool(v)
+        elif k == "caller_side":
+            s[k] = v if v in ("attack", "defense") else "attack"
         elif k == "phone_port":
             try:
                 s[k] = min(65535, max(1024, int(v)))
@@ -122,6 +135,11 @@ class Service:
         self._msg_notified: set = set()
         self._msg_held: list = []
         self._msg_stop = threading.Event()
+        self.hotkeys = None                     # r6playbook.app.hotkeys.Hotkeys, set by the app (main.py)
+        self.open_caller = None                 # opens the play caller window (main.py)
+        self._call_lock = threading.RLock()     # a take-back waits for a call still being saved
+        self.gpu_path = Path(playbook_dir) / "gpu.json" if playbook_dir else _data("gpu.json")
+        self._gpu_proc = None
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
@@ -146,10 +164,11 @@ class Service:
         self._record_fn = record_fn
         self._default_scan_cmd = scan_cmd is None
         self._scan_cmd = scan_cmd or (lambda video, out: cli_cmd("scan", video,
-                                                          "--out", out, "--jobs", "2",
+                                                          "--out", out, "--jobs", str(self.scan_jobs()),
                                                           "--progress", out + "_progress.json"))
         self.listeners: list = []            # called with no arguments when the state changes
         self.waiting_scans: list[str] = []
+        self._scan_now = False
         self._scheduler = None
         self._game_running = game_running
 
@@ -166,6 +185,11 @@ class Service:
             out = dict(self.settings)
         if was_off != (out.get("callouts") == "off"):     # scores with or without callout points
             threading.Thread(target=self.reanalyse, name="r6playbook-rescore", daemon=True).start()
+        hk = self.hotkeys
+        if hk is not None and before.get("hotkeys") != out.get("hotkeys"):
+            hk.rebind(self.hotkey_bindings())
+        if hk is not None and before.get("numpad_calls") != out.get("numpad_calls"):
+            hk.recheck_numpad()
         if (before.get("phone"), before.get("phone_port")) != (out.get("phone"), out.get("phone_port")):
             self.phone.apply(out["phone"], out["phone_port"])
         if out.get("snapshot_folder") and out.get("snapshot_folder") != before.get("snapshot_folder"):
@@ -310,17 +334,28 @@ class Service:
             self._scheduler = threading.Thread(target=self._run_scans, name="r6playbook-scans", daemon=True)
             self._scheduler.start()
 
+    def scan_jobs(self) -> int:
+        """Parts a scan reads at once: a quarter of the CPU's threads, 2 to 6 (6 parts read a
+        24-min match about a third faster than 2 on a 24-thread CPU; more barely helps). Only 2
+        while Siege runs (a scan that's allowed to run during games stays light)."""
+        import os
+        if self._game_running():
+            return 2
+        return max(2, min(6, (os.cpu_count() or 8) // 4))
+
     def _run_scans(self):
         while True:
             with self.lock:
                 if not self.waiting_scans:
                     return
                 busy = any(j["proc"].poll() is None for j in self.scans)
-            if busy or (not self.settings.get("scan_while_playing") and self._game_running()):
-                time.sleep(SCAN_POLL_S)
+            if busy or (not self.settings.get("scan_while_playing") and not self._scan_now and self._game_running()):
+                time.sleep(SCAN_POLL_S if not busy else 2.0)
                 continue
             with self.lock:
                 video = self.waiting_scans.pop(0)
+                if not self.waiting_scans:
+                    self._scan_now = False      # "scan now" covers the queue it started
             self.scan(video)
 
     def scan(self, video: str) -> dict:
@@ -371,7 +406,24 @@ class Service:
             if m["video"]:
                 by_video.setdefault(str(Path(m["video"]).resolve()), []).append(m["id"])
         playing = self._game_running()
-        held = playing and not self.settings.get("scan_while_playing")
+        held = playing and not self.settings.get("scan_while_playing") and not self._scan_now
+        from ..progress import remaining, scan_rate
+        rate = scan_rate(self.scans_dir, jobs=self.scan_jobs())
+        with self.lock:
+            started = {str(Path(j["video"]).resolve()): j.get("started") for j in self.scans if j["proc"].poll() is None}
+        ahead = 0.0                             # seconds of scanning before the next queued one starts
+        etas = {}
+        for key in running:
+            p = overall(running[key].get("progress") or "") or {"percent": 0}
+            try:
+                el = (datetime.now() - datetime.fromisoformat(started[key])).total_seconds()
+            except (KeyError, TypeError, ValueError):
+                el = 0.0
+            etas[key] = remaining(self._duration(key), el, p.get("percent") or 0, rate)
+            ahead += etas[key]
+        for key in waiting:
+            etas[key] = ahead + rate * self._duration(key)      # finished by then
+            ahead = etas[key]
         out = []
         for f in files:
             key, pre = str(f.resolve()), str(self.scans_dir / f.stem)
@@ -382,9 +434,11 @@ class Service:
                 item["status"] = "scanning"
                 item["progress"] = overall(running[key].get("progress") or pre + "_progress.json") or \
                     {"stage": "starting", "percent": 0}
+                item["eta_s"] = round(etas.get(key, 0))
             elif key in waiting:
                 item["status"] = "queued"
                 item["place"] = waiting.index(key) + 1
+                item["eta_s"] = round(etas.get(key, 0))         # done this long after scanning resumes
             elif Path(pre + "_fights.csv").exists() or Path(pre + "_m1_fights.csv").exists():
                 item["status"] = "scanned"
             elif Path(pre + "_scan.failed").exists():
@@ -394,7 +448,8 @@ class Service:
                 item["status"] = "not scanned"
             out.append(item)
         return {"recordings": out, "siege_open": playing, "held": held,
-                "auto_scan": bool(self.settings.get("auto_scan"))}
+                "auto_scan": bool(self.settings.get("auto_scan")), "queue_s": round(ahead),
+                "rate": round(rate, 3), "jobs": self.scan_jobs()}
 
     def _replay(self, name: str) -> Path | None:
         """A recording in the replays folder by file name (nothing outside it)."""
@@ -566,6 +621,25 @@ class Service:
             if not done and not skipped:
                 out.append(str(f))
         return out
+
+    def scan_toggle(self) -> str:
+        """The Start / stop scans hotkey: stop the running and queued scans, or else scan every
+        recording that hasn't been scanned, now, even if Siege is open (you asked: it uses 2 parts
+        then, so it stays light). "stopped", "started" or "none"."""
+        with self.lock:
+            busy = any(j["proc"].poll() is None for j in self.scans) or bool(self.waiting_scans)
+        if busy:
+            n = self.stop_scans()
+            self._scan_now = False
+            self._log(f"scans stopped by hotkey ({n} running)")
+            return "stopped"
+        todo = self.unscanned()
+        if not todo:
+            return "none"
+        self._scan_now = True
+        for v in todo:
+            self.queue_scan(v)
+        return "started"
 
     def resume_scans(self) -> int:
         """Queue the recordings whose scan never finished (e.g. stopped when the app closed)."""
@@ -956,7 +1030,19 @@ class Service:
         known = {p["id"] for p in self._play_uses()[0]}
         if body.get("on") and play_id not in known:
             raise playbook.PlaybookError("no such play")
-        return {"favorites": playbook.set_favorite(play_id, bool(body.get("on")), self.play_store)}
+        fav = playbook.set_favorite(play_id, bool(body.get("on")), self.play_store)
+        self._set(self.state, self.info)         # the tray's Call play menu follows the stars
+        return {"favorites": fav}
+
+    def play_favorites_order(self, ids: list) -> list[str]:
+        """Reorder the starred plays (the numpad slots follow this order)."""
+        from .. import playbook
+        cur = playbook.favorites(self.play_store)
+        want = [str(i) for i in ids if str(i) in cur]
+        order = list(dict.fromkeys(want + cur))
+        playbook.set_favorites(order, self.play_store)
+        self._set(self.state, self.info)
+        return order
 
     def team_play_comment_edit(self, body: dict) -> dict:
         from .. import teamplay
@@ -1109,6 +1195,7 @@ class Service:
                                                "aliases", "origin", "hidden", "by", "updated", "operators", "source")} for p in plays]}
 
     def play_call(self, body: dict, source: str = "click") -> dict:
+        """A call from the Playbook, the phone, a numpad key ("hotkey") or the tray."""
         from .. import playbook
         from .. import teamplay
         ctx = self._team_ctx()
@@ -1116,6 +1203,92 @@ class Service:
         return playbook.call(str(body.get("play_id") or ""), body.get("map") or "", body.get("side") or "",
                              body.get("site") or "", path=self.play_calls, store=self.play_store, extra=extra,
                              source=source)
+
+    # --- the play caller: numpad keys, the tray's Call play menu, the caller window --------------
+    CALLER_SLOTS = 9
+    UNDO_S = 180                            # Numpad 0 takes back a call this recent
+
+    def caller_slots(self) -> dict:
+        """{"attack": [...], "defense": [...]}: your starred plays (Favorites, in the order you
+        starred them) that fit each side, up to 9: slot n is Numpad n."""
+        from .. import playbook, teamplay
+        ctx = self._team_ctx()
+        plays = playbook.load(self.play_store) + (teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else [])
+        by_id = {p["id"]: p for p in plays if not p.get("hidden")}
+        favs = [by_id[i] for i in playbook.favorites(self.play_store) if i in by_id]
+        out = {}
+        for side in ("attack", "defense"):
+            fit = [p for p in favs if p.get("side") in ("any", None, side)][:self.CALLER_SLOTS]
+            out[side] = [{"n": i + 1, "id": p["id"], "name": p["name"], "kind": p.get("kind"), "map": p.get("map"),
+                          "site": p.get("site")} for i, p in enumerate(fit)]
+        return out
+
+    def hotkey_bindings(self) -> dict:
+        from .hotkeys import clean
+        return clean(self.settings.get("hotkeys"))
+
+    def hotkeys_view(self) -> dict:
+        from .hotkeys import ACTIONS, NUMPAD
+        st = self.hotkeys.status() if self.hotkeys else {}
+        b = self.hotkey_bindings()
+        return {"actions": [{"name": k, "label": lab, "combo": b.get(k, ""), "default": d,
+                             "status": st.get(k) if b.get(k) else "off"} for k, (lab, d) in ACTIONS.items()],
+                "numpad": self.settings.get("numpad_calls") or "game", "numpad_keys": NUMPAD,
+                "numpad_held": st.get("numpad") == "held", "sound": bool(self.settings.get("call_sound")),
+                "running": self.hotkeys is not None, "slots": self.caller_slots()}
+
+    def numpad_wanted(self) -> bool:
+        mode = self.settings.get("numpad_calls") or "game"
+        return mode == "always" or (mode == "game" and self._game_running())
+
+    def caller_view(self) -> dict:
+        last = getattr(self, "_last_call", None)
+        if last and time.time() - last["t"] > self.UNDO_S:
+            last = None
+        hk = getattr(self, "hotkeys", None)
+        return {"side": self.settings.get("caller_side") or "attack", "slots": self.caller_slots(), "last": last,
+                "numpad": self.settings.get("numpad_calls") or "game", "sound": bool(self.settings.get("call_sound")),
+                "game": self._game_running(), "keys": hk.status() if hk else {}}
+
+    def caller_call(self, n: int | None = None, play_id: str | None = None, source: str = "hotkey") -> dict:
+        """Call a play by its slot (Numpad n, for the caller's side) or by id."""
+        side = self.settings.get("caller_side") or "attack"
+        if play_id is None:
+            slots = self.caller_slots()[side]
+            if not n or n > len(slots):
+                raise ValueError(f"no play in slot {n} for {side}: star plays in the Playbook to fill the slots")
+            play = slots[n - 1]
+        else:
+            play = next((p for sd in self.caller_slots().values() for p in sd if p["id"] == play_id), None) \
+                or {"id": play_id, "name": play_id}
+        with self._call_lock:
+            c = self.play_call({"play_id": play["id"], "side": side, "map": play.get("map") or "",
+                                "site": play.get("site") or ""}, source=source)
+            self._last_call = {"id": c["id"], "play": play["name"], "play_id": play["id"], "t": c["t"], "side": side,
+                               "source": source}
+        self._log(f"play called ({source}): {play['name']}")
+        self._set(self.state, self.info)
+        return self._last_call
+
+    def caller_undo(self) -> dict | None:
+        """Take back the last call, if it's recent (a key pressed by mistake)."""
+        with self._call_lock:
+            last = getattr(self, "_last_call", None)
+            if not last or time.time() - last["t"] > self.UNDO_S:
+                return None
+            self.play_uncall(last["id"])
+            self._last_call = None
+        self._log(f"call taken back: {last['play']}")
+        self._set(self.state, self.info)
+        return last
+
+    def caller_side(self, side: str | None = None) -> str:
+        """Set the caller's side; None switches it."""
+        cur = self.settings.get("caller_side") or "attack"
+        new = side if side in ("attack", "defense") else ("defense" if cur == "attack" else "attack")
+        self.save_settings({"caller_side": new})
+        self._set(self.state, self.info)
+        return new
 
     def play_uncall(self, call_id: str) -> bool:
         from .. import playbook
@@ -1221,7 +1394,32 @@ class Service:
         st = dict(self.update_state)
         if info["available"] and st.get("version") != info["available"]:
             st = {"state": "none"}
-        return {**info, "update": st, "blocked": self.update_blocked()}
+        return {**info, "update": st, "blocked": self.update_blocked(),
+                "last": updates.outcome(self.updates_dir)}
+
+    # --- the graphics card check (r6playbook.gpu) ---------------------------------------------
+    def gpu_status(self) -> dict:
+        from .. import gpu
+        c = gpu.load(self.gpu_path)
+        checking = self._gpu_proc is not None and self._gpu_proc.poll() is None
+        return {"check": c, "rows": gpu.summary(c), "checking": checking, "stale": gpu.stale(c)}
+
+    def gpu_recheck(self, starter=None) -> bool:
+        """Run the check again in its own process (never while Siege runs: it loads the model on
+        the graphics card)."""
+        from .. import gpu
+        if self._gpu_proc is not None and self._gpu_proc.poll() is None:
+            return False
+        if self._game_running():
+            raise ValueError("close Siege first: the check loads the HUD model on the graphics card")
+        self._gpu_proc = (starter or gpu.start_check)(self.gpu_path)
+        return True
+
+    def update_seen(self) -> bool:
+        """The "Updated to x" (or "didn't finish") banner was closed."""
+        from .. import updates
+        updates.dismiss(self.updates_dir)
+        return True
 
     def update_blocked(self) -> str | None:
         if self._game_running():
@@ -1284,7 +1482,8 @@ class Service:
             raise ValueError("the update isn't downloaded yet")
         if self.quit_fn is None:
             raise ValueError("the app can't hand over to the installer from here: run it from the Releases folder")
-        updates.install(updates.prepared_path(latest, self.updates_dir), latest, self.updates_dir)
+        updates.install(updates.prepared_path(latest, self.updates_dir), latest, self.updates_dir,
+                        current=info.get("current"))
         self.update_state = {"state": "installing", "version": latest["version"]}
         self._log(f"installing {latest['version']}: the app restarts when it's done")
         threading.Timer(1.0, self.quit_fn).start()        # let the page get its answer first
@@ -1328,6 +1527,132 @@ class Service:
                          "plays": len(teamplay.plays(ctx["folder"], ctx["team"])),
                          "recent": [{**c, "play": pn.get(c["play_id"], "?")} for c in talk[-6:][::-1]]}
         return v
+
+    # --- the Team tab's review tools (r6playbook.teamroom) -----------------------------------
+    def _gather(self) -> dict:
+        from .. import profile, replays, team
+        return team.gather(self.team_folder(), replays.stored(self.replay_store),
+                           profile.load(self.profile_path).get("name"))
+
+    def team_week(self, start: str | None = None) -> dict:
+        """The weekly squad report (a week from Monday `start`, default this week)."""
+        from datetime import date as _date
+
+        from .. import teamroom
+        ctx = self._team_ctx()
+        g = self._gather()
+        try:
+            day = _date.fromisoformat(start) if start else None
+        except ValueError:
+            day = None
+        uses = self._play_uses()[1]
+        w = teamroom.weekly(g, day, focus=teamroom.focus(ctx["folder"], ctx["team"]) if ctx["on"] else [],
+                            film=teamroom.film(ctx["folder"], ctx["team"]) if ctx["on"] else None, calls=uses)
+        if day is None and not w["week"]["matches"] and w["weeks"]:        # nothing yet this week: the last one played
+            w = teamroom.weekly(g, _date.fromisoformat(w["weeks"][0]),
+                                focus=teamroom.focus(ctx["folder"], ctx["team"]) if ctx["on"] else [],
+                                film=teamroom.film(ctx["folder"], ctx["team"]) if ctx["on"] else None, calls=uses)
+        w["can_send"] = bool(ctx["on"] and ctx["editor"])
+        w["team_name"] = (ctx["team"] or {}).get("name")
+        return w
+
+    def team_week_send(self, start: str | None = None) -> dict:
+        from .. import messages, teamroom
+        ctx = self._team_or_fail()
+        if not ctx["editor"]:
+            raise PermissionError("only the IGL or a backup IGL sends the weekly report")
+        w = self.team_week(start)
+        return messages.send(ctx["folder"], ctx["team"], ctx["me"],
+                             {"kind": "text", "text": teamroom.report_text(w, w.get("team_name"))})
+
+    def _recording_span(self, video: str) -> tuple[float, float] | None:
+        """(start, end) in epoch seconds of a recording: it ended when the file was last written,
+        and started its length before that."""
+        try:
+            end = Path(video).stat().st_mtime
+        except OSError:
+            return None
+        d = self._duration(video)
+        return (end - d, end) if d > 0 else None
+
+    def film_moment(self, match_id: int, t: float) -> dict:
+        """What the film room needs to know about a moment of one of your recorded matches:
+        when it happened (clock time), the game's match id, the map and the round."""
+        m = self._match(match_id)
+        if m is None or not m.get("video"):
+            raise ValueError("that match has no recording")
+        span = self._recording_span(m["video"])
+        if span is None:
+            raise ValueError("the recording isn't there")
+        rows = [(float(r["video_s"]), r.get("round")) for r in _csv(m["prefix"] + "_items.csv") if r.get("video_s")]
+        rows += [(float(p.get("fight_start_s") or p.get("start_s")), p.get("round")) for p in _csv(m["prefix"] + "_plays.csv")
+                 if p.get("fight_start_s") or p.get("start_s")]
+        before = [rd for s, rd in sorted(rows) if s <= t + 1]
+        rnd = int(before[-1]) if before and str(before[-1]).isdigit() else None
+        side = next((r.get("side") for r in _csv(m["prefix"] + "_rounds.csv") if str(r.get("round")) == str(rnd)), None)
+        rep = self._links([m])[0].get(m["id"]) or {}
+        return {"at": round(span[0] + float(t), 1), "match_id": rep.get("id") or "", "map": map_title(m["map"]),
+                "round": rnd, "side": side if side in ("attack", "defense") else None}
+
+    def _find_moment(self, at: float) -> dict | None:
+        """Your recorded match that has clock time `at` in it: {"match", "t"} for the player."""
+        for m in self._history_matches():
+            if m.get("video") and Path(m["video"]).exists():
+                span = self._recording_span(m["video"])
+                if span and span[0] - 5 <= at <= span[1] + 5:
+                    return {"match": m["id"], "t": round(max(0.0, at - span[0]), 1)}
+        return None
+
+    def team_film(self) -> dict:
+        from .. import teamroom
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            return {"on": False, "clips": []}
+        clips = teamroom.film(ctx["folder"], ctx["team"])
+        for c in clips:
+            c["watch"] = self._find_moment(float(c.get("at") or 0))
+            c["mine"] = bool(ctx["me"] and c.get("by_pid") == ctx["me"]["profile_id"])
+        return {"on": True, "clips": clips, "editor": ctx["editor"],
+                "me": (ctx["me"] or {}).get("profile_id")}
+
+    def film_action(self, action: str, body: dict):
+        from .. import teamroom
+        ctx = self._team_or_fail()
+        f, t, me = ctx["folder"], ctx["team"], ctx["me"]
+        if action == "add":
+            if body.get("match") is not None and body.get("t") is not None:
+                body = {**self.film_moment(int(body["match"]), float(body["t"])), **{k: body.get(k) for k in ("title", "note")}}
+            return teamroom.add_clip(f, t, me, body)
+        if action == "edit":
+            return teamroom.edit_clip(f, t, me, str(body.get("id") or ""), body)
+        if action == "delete":
+            return {"removed": teamroom.delete_clip(f, t, me, str(body.get("id") or ""))}
+        if action == "mark":
+            return teamroom.mark_clip(f, t, me, str(body.get("id") or ""), str(body.get("state") or ""))
+        if action == "comment":
+            return teamroom.comment_clip(f, t, me, str(body.get("id") or ""), body.get("text"))
+        if action == "uncomment":
+            return {"removed": teamroom.delete_comment(f, t, me, str(body.get("id") or ""))}
+        raise ValueError("unknown action")
+
+    def team_focus(self) -> dict:
+        from .. import teamroom
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            return {"on": False, "focus": [], "metrics": {}}
+        g = self._gather()
+        items = [{**f, **teamroom.progress(f, g["rounds"], g["names"])} for f in teamroom.focus(ctx["folder"], ctx["team"])]
+        return {"on": True, "focus": items, "editor": ctx["editor"],
+                "metrics": {k: {"what": v[0], "counts": v[1]} for k, v in teamroom.FOCUS_METRICS.items()}}
+
+    def focus_action(self, action: str, body: dict):
+        from .. import teamroom
+        ctx = self._team_or_fail()
+        if action == "set":
+            return teamroom.set_focus(ctx["folder"], ctx["team"], ctx["me"], body)
+        if action == "remove":
+            return {"removed": teamroom.remove_focus(ctx["folder"], ctx["team"], ctx["me"], str(body.get("id") or ""))}
+        raise ValueError("unknown action")
 
     def team_save(self, body: dict) -> dict:
         """The roster (IGL and backups only, or anyone while there's none)."""

@@ -184,6 +184,7 @@ iframe{width:100%;height:80vh;border:0;border-radius:var(--r);background:#fff}
 .res{font-weight:700}.res.w{color:var(--pos)}.res.l{color:var(--neg)}
 .rnd .op{font-size:12.5px;color:var(--mut);margin-top:2px}
 .team td.ops{color:var(--mut);font-size:13px}
+.sess-row td{background:var(--card2);padding-top:10px;padding-bottom:8px;border-top:1px solid var(--line2)}.sess-wl{margin-left:10px;font-weight:600}
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .toolbar input[type=search]{flex:1;min-width:200px;width:auto}.toolbar select{width:auto}
 /* team */
@@ -290,6 +291,23 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .cmp{font-size:12px;margin-left:4px}.cmp.up{color:var(--pos)}.cmp.dn{color:var(--neg)}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:900px){.charts{grid-template-columns:1fr}}
+.caller{display:none}body.caller-mode>header,body.caller-mode>main,body.caller-mode .panel{display:none!important}
+body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:100vh;box-sizing:border-box}
+.cl-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;align-content:start}
+.cl-btn{display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;text-align:left;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;color:var(--ink);cursor:pointer;font:inherit}
+.cl-btn:hover{border-color:var(--acc)}.cl-btn.called{border-color:var(--pos);background:color-mix(in srgb,var(--pos) 12%,var(--card))}
+.cl-n{grid-row:1/3;font-size:24px;font-weight:700;align-self:center}.cl-btn.atk .cl-n{color:var(--atk)}.cl-btn.def .cl-n{color:var(--def)}
+.cl-name{font-weight:600}.cl-sub{font-size:12px;color:var(--mut)}.cl-last{font-size:14px}.cl-foot{display:flex;justify-content:space-between;gap:8px;font-size:12.5px}
+.keycap{min-width:120px;font-family:ui-monospace,Consolas,monospace}.keycap.on{border-color:var(--acc);color:var(--acc)}
+.slot-row{display:flex;gap:8px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}.slot-n{width:22px;font-weight:700;text-align:center}.slot-name{flex:1}
+.slot-h{margin:6px 0;font-size:13px;text-transform:uppercase;letter-spacing:.06em}.slot-h.atk{color:var(--atk)}.slot-h.def{color:var(--def)}
+.pf-item{padding:6px 0}.pf-head{display:flex;gap:8px;align-items:baseline}.pf-val{margin-left:auto;font-weight:700;font-size:18px}
+.pf-bar{position:relative;height:8px;background:var(--bg2);border-radius:6px;margin:6px 0;overflow:visible}.pf-bar i{display:block;height:100%;border-radius:6px;background:var(--acc)}.pf-bar i.ok{background:var(--pos)}
+.pf-bar b{position:absolute;top:-4px;width:2px;height:16px;background:var(--ink)}.pf-players{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px}
+.fr-card{margin-bottom:12px}.fr-head{display:flex;gap:12px;align-items:flex-start}.fr-act{margin-left:auto}.fr-say{display:flex;gap:8px;margin-top:8px}.fr-say input{flex:1}
+#tm-tabs{margin:0 0 0 12px}
+.gpu-row{display:flex;gap:8px;align-items:baseline;padding:4px 0}.gpu-row .sub{flex:1}
+.gpu-dot{width:9px;height:9px;border-radius:50%;flex:none;background:var(--pos)}.gpu-dot.bad{background:var(--neg)}.gpu-dot.meh{background:#c8963d}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);padding:10px 16px;border-radius:12px;font-size:14px;z-index:40}
 </style></head><body>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
@@ -307,6 +325,9 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="eyebrow" style="margin-top:16px">Activity</div><div class="log" id="log"></div>
 </div>
 
+<div id="caller" class="caller"><div class="subtabs" id="cl-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
+ <div class="cl-grid" id="cl-grid"></div><div class="cl-last" id="cl-last"></div>
+ <div class="cl-foot"><span class="sub" id="cl-note"></span><button class="link" id="cl-open">Open R6 Playbook</button></div></div>
 <main>
 <div id="update" class="limited hidden"></div>
 <section id="home">
@@ -342,7 +363,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <select id="pb-map" title="Map"></select>
   <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
   <select id="pb-site" title="Site"></select>
-  <button class="b" id="pb-inbox-btn" style="margin-left:auto">Inbox</button><button class="b" id="pb-new">New play</button></div>
+  <button class="b" id="pb-caller-btn" style="margin-left:auto" title="A small window to call your starred plays (also Numpad 1-9 in game)">Play caller</button><button class="b" id="pb-inbox-btn">Inbox</button><button class="b" id="pb-new">New play</button></div>
  <div class="hidden" id="pb-inbox">
   <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Play inbox <small>turn a strategy guide into draft plays with Claude, then pick the ones worth keeping</small></h2>
    <div id="ib-key"></div>
@@ -399,8 +420,32 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 </section>
 <section id="team" class="hidden">
  <div class="pb-bar"><h2 style="margin:0" id="tm-name">Team</h2><span class="sub" id="tm-folder"></span>
+  <div class="subtabs" id="tm-tabs"><button data-tt="overview" class="on">Overview</button><button data-tt="week">Weekly report</button><button data-tt="film">Film room</button><button data-tt="focus">Practice focus</button></div>
   <button class="b" id="tm-roster" style="margin-left:auto">Roster</button></div>
  <div id="tm-setup"></div>
+ <div id="tt-week" class="hidden">
+  <div class="pb-bar"><button class="b" id="wk-prev">&larr;</button><h2 style="margin:0" id="wk-title">This week</h2><button class="b" id="wk-next">&rarr;</button>
+   <select id="wk-pick" title="Week"></select><button class="b primary hidden" id="wk-send" style="margin-left:auto">Send to the team</button></div>
+  <div class="tm-tiles" id="wk-tiles"></div>
+  <div class="grid2"><div><h2>Maps <small>3 rounds or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th>Rounds won</th></tr></thead><tbody id="wk-maps"></tbody></table></div>
+    <h2>Opening duels <small>who took the first fight of the round</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Rounds</th><th class="n">Won</th><th class="n">Lost</th></tr></thead><tbody id="wk-players"></tbody></table></div></div>
+   <div><h2>Practice focus this week</h2><div class="card" id="wk-focus"></div>
+    <h2>Plays called <small>your calls</small></h2><div class="card" id="wk-plays"></div>
+    <h2>Film room <small>moments added this week</small></h2><div class="card" id="wk-film"></div></div></div>
+  <div class="foot">Squad matches only (two or more of the roster on your team), from everyone's match reports. Changes are against the week before.</div>
+ </div>
+ <div id="tt-film" class="hidden">
+  <div class="pb-bar"><div class="subtabs" id="fr-show"><button data-fs="open" class="on">To review</button><button data-fs="reviewed">Reviewed</button><button data-fs="all">All</button></div>
+   <span class="sub" style="margin-left:auto">Add a moment from a match: open it in Matches and press <b>Add to film room</b> under the video.</span></div>
+  <div id="fr-list"></div>
+  <div class="foot">Only the moment's time, round and note go through the team folder, never video: each of you watches it in your own recording.</div>
+ </div>
+ <div id="tt-focus" class="hidden">
+  <div class="pb-bar"><span class="sub">What the whole squad is working on. The IGL or a backup sets it; progress comes from everyone's match reports.</span>
+   <button class="b primary hidden" id="pf-new" style="margin-left:auto">Set a focus</button></div>
+  <div id="pf-list"></div>
+ </div>
+ <div id="tt-overview">
  <div class="tm-tiles" id="tm-tiles"></div>
  <div class="tm-grid">
   <div><h2>Weak points <small>where the squad loses clearly more rounds than its usual</small></h2><div class="card" id="tm-weak"></div>
@@ -413,6 +458,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <h2>Lineups <small>which of you played together</small></h2>
  <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Squad</th><th>Matches</th><th>Rounds won</th></tr></thead><tbody id="tm-lineups"></tbody></table></div>
  <div class="foot">From the match reports of everyone whose snapshot is in the team folder, plus yours. A squad match has at least two roster members on your team. Weak points need 5 rounds on each side of the comparison and an 80% sure gap; fewer rounds show as watching.</div>
+ </div>
 </section>
 
 <section id="tips" class="hidden"><div class="card"><div id="tips-all">loading…</div></div></section>
@@ -439,13 +485,17 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <div class="foot"><span>From the game's own match reports only (the Match Replay files), read on this PC. K/D, headshots and opening duels need a report's round data; matches without it still count for wins.</span></div>
  </div>
  <div id="m-list">
-  <div class="toolbar"><input type="search" id="m-search" placeholder="Search map, date, Ranked, won…">
+  <div class="toolbar"><input type="search" id="m-search" placeholder="Search map, date, operator, Ranked, won…">
+   <select id="m-map" title="Map"><option value="">All maps</option></select>
+   <select id="m-when" title="When"><option value="">Any time</option><option value="session">Last session</option><option value="1">Today</option>
+    <option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
    <select id="m-show" title="Show"><option value="all">All matches</option><option value="recorded">Recorded</option>
     <option value="limited">Limited (no recording)</option><option value="won">Won</option><option value="lost">Lost</option>
     <option value="Ranked">Ranked</option><option value="Unranked">Unranked</option><option value="Quick Match">Quick Match</option></select>
    <select id="m-sort" title="Sort by"><option value="recent">Most recent</option><option value="oldest">Oldest first</option>
     <option value="map">Map (A–Z)</option><option value="result">Result (wins first)</option>
     <option value="rounds">Rounds (most first)</option><option value="kd">K/D (highest first)</option><option value="score">Score (highest first)</option></select>
+   <label class="check" style="margin:0" title="Group matches played less than 3 hours apart"><input type="checkbox" id="m-group" checked><span>Sessions</span></label>
    <span class="sub" id="m-count"></span></div>
   <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Played</th><th>Map</th><th>Result</th><th>Rounds won</th><th class="n">K – D – A</th><th class="n">K/D</th><th class="n">HS %</th><th class="n" title="Opening duels: first kill of the round was yours – you died first">Opening</th><th class="n">Score</th><th></th></tr></thead><tbody id="m-rows"></tbody></table>
   <div class="empty" id="m-empty"></div></div></div>
@@ -455,7 +505,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
    <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
   <div class="limited hidden" id="d-limited"><div><b>Limited Match Data</b>
    <span class="sub">There's no recording of this match, so this is only what the game's match report holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
-  <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div>
+  <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div><div class="btns" style="margin-top:6px"><button class="b" id="d-film" title="Share this moment with the squad: they watch it in their own recording">Add to film room</button></div>
    <div class="sub" style="margin:8px 4px 0">Click a row of the play list, or an event in the report, to jump to 15 s before it. The sound is the mix track.</div></div>
    <div class="card"><h2>Rounds <small id="d-filter"></small></h2><div class="drounds" id="d-rounds"></div></div></div>
   <div id="d-stats" class="hidden" style="margin-top:16px"><div class="hs-tiles" id="d-tiles"></div>
@@ -484,7 +534,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <div class="sub" style="margin-top:10px">Scans run one at a time, in the background. A scan reads the recording only: nothing on your screen.</div>
 </section>
 
-<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button><span class="sub" id="s-version" style="margin-left:auto;align-self:center"></span></div>
+<section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button><button data-st="hotkeys">Hotkeys</button><span class="sub" id="s-version" style="margin-left:auto;align-self:center"></span></div>
 <div id="st-phone" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Phone access</h2>
  <div class="sub">See your stats in your phone's browser from anywhere: last match, matches, tips, playbook and profile. View only, no video. It goes through Tailscale, a private network between your own devices; nothing passes through anyone else's server.</div>
  <div class="check"><input type="checkbox" id="s-phone"><span>Let paired phones view my stats</span></div>
@@ -514,12 +564,29 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
   <span class="sub">No callout recognition and no callout scoring. New scans skip listening; matches already scanned are re-scored without callout points.</span></span></label>
  <div class="btns"><button class="b primary" id="save-audio">Save</button><span class="sub" id="saved-audio"></span></div>
  <div class="sub" style="margin-top:10px">Showing changes at once. Turning callouts off or back on re-scores your matches in the background (a few seconds each); a match scanned while they were off needs a new scan to hear its callouts.</div></div></div>
+<div id="st-hotkeys" class="hidden"><div class="card" style="max-width:720px;margin-bottom:16px"><h2>Hotkeys</h2>
+ <div class="sub">These work anywhere, in game too. Click a key to change it, then press the new combo (Esc: keep the old one, Backspace: no key). A combo needs Ctrl, Alt, Shift or Win, so it doesn't stop a key working in games.</div>
+ <table class="tbl" style="margin-top:10px"><tbody id="hk-rows"></tbody></table>
+ <div class="sub" id="hk-err" style="color:var(--neg);margin-top:6px"></div></div>
+<div class="card" style="max-width:720px;margin-bottom:16px"><h2>Calling plays from the numpad</h2>
+ <div class="sub">Numpad <b>1</b>–<b>9</b> call the play in that slot for your side, <b>0</b> takes the last call back (within 3 minutes), <b>.</b> switches between attack and defense. A short tone tells you it worked: nothing shows over the game.</div>
+ <label>Numpad keys</label><select id="hk-numpad"><option value="game">Only while Siege is running</option><option value="always">Always (the numpad keys are the app's while it runs)</option><option value="off">Off</option></select>
+ <div class="check"><input type="checkbox" id="hk-sound"><span>Play a tone when a key is pressed in game</span></div>
+ <div class="btns"><button class="b primary" id="hk-save">Save</button><button class="b" id="hk-caller">Open the play caller</button><span class="sub" id="hk-saved"></span></div>
+ <div class="sub" id="hk-held" style="margin-top:6px"></div></div>
+<div class="card" style="max-width:720px"><h2>Slots <small>your starred plays, in this order</small></h2>
+ <div class="sub">Star plays in the Playbook to put them here. Plays for either side show on both lists. Use the arrows to change the order.</div>
+ <div class="grid2" style="margin-top:8px"><div><h3 class="slot-h atk">Attack</h3><div id="hk-slots-attack"></div></div><div><h3 class="slot-h def">Defense</h3><div id="hk-slots-defense"></div></div></div></div></div>
 <div id="st-general"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>App window</h2>
  <label>Open on</label><select id="s-window_monitor"></select>
  <label>When the app starts</label><select id="s-window_start"><option value="normal">Open the window</option>
   <option value="minimized">Minimized to the taskbar</option><option value="tray">Hidden in the tray (open it from the tray icon)</option></select>
  <div class="btns"><button class="b primary" id="save-win">Save</button><span class="sub" id="saved-win"></span></div>
  <div class="sub" style="margin-top:10px">Applies the next time the app starts.</div></div>
+<div class="card" style="max-width:640px;margin-bottom:16px"><h2>Graphics card <small id="gpu-name"></small></h2>
+ <div class="sub">Which parts of a scan run on the graphics card. Each part falls back to the CPU by itself when it can't use it.</div>
+ <div id="gpu-rows" style="margin-top:8px"></div>
+ <div class="btns"><button class="b" id="gpu-check">Check again</button><span class="sub" id="gpu-when"></span></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Team messages</h2>
  <div class="check"><input type="checkbox" id="s-notify_messages"><span>Windows notifications for new messages</span></div>
  <div class="sub" style="margin-top:6px">Never while Siege is running: messages that arrive during a session are summed up in one notification when Siege closes. The tray icon gets an orange dot either way.</div>
@@ -569,6 +636,20 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
  <textarea id="pb-t-text" maxlength="600" placeholder="Say what you think of this play" style="min-height:64px"></textarea>
  <div class="sub" id="pb-t-err" style="color:var(--neg);margin-top:6px"></div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="pb-t-close">Close</button><button class="b primary" id="pb-t-send">Comment</button></div></div></div>
+<div class="modal hidden" id="fr-modal"><div class="wide"><h3 id="fr-m-title">Add to the film room</h3>
+ <div class="sub" id="fr-m-sub"></div>
+ <label>Title</label><input type="text" id="fr-m-name" maxlength="80" placeholder="e.g. Late rotate to B">
+ <label>What to look at</label><textarea id="fr-m-note" maxlength="600" style="min-height:70px" placeholder="What happened, and what the squad should talk about"></textarea>
+ <div class="sub" id="fr-m-err" style="color:var(--neg);margin-top:6px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b" id="fr-m-cancel">Cancel</button><button class="b primary" id="fr-m-save">Add</button></div></div></div>
+<div class="modal hidden" id="pf-modal"><div class="wide"><h3 id="pf-m-title">Set a focus</h3>
+ <label>What to work on</label><select id="pf-m-metric"></select>
+ <div class="row2"><div><label>Target (% of those rounds)</label><input type="number" id="pf-m-target" min="1" max="100" value="55"></div>
+  <div><label>Title (optional)</label><input type="text" id="pf-m-name" maxlength="80"></div></div>
+ <div class="row2"><div><label>From</label><input type="date" id="pf-m-since"></div><div><label>Until (optional)</label><input type="date" id="pf-m-until"></div></div>
+ <label>How (the plan for getting there)</label><textarea id="pf-m-note" maxlength="600" style="min-height:60px" placeholder="e.g. Entry fragger trades with the second in; drone the first angle"></textarea>
+ <div class="sub" id="pf-m-err" style="color:var(--neg);margin-top:6px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b danger hidden" id="pf-m-del" style="margin-right:auto">Remove</button><button class="b" id="pf-m-cancel">Cancel</button><button class="b primary" id="pf-m-save">Save</button></div></div></div>
 <div class="modal hidden" id="pb-modal"><div class="wide"><h3 id="pb-m-title">New play</h3>
  <label>Name</label><input type="text" id="pb-m-name" maxlength="60" placeholder="e.g. Garage Hold">
  <div class="row2"><div><label>Side</label><select id="pb-m-side"><option value="attack">Attack</option><option value="defense">Defense</option><option value="any">Either side</option></select></div>
@@ -586,6 +667,7 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 </div></div>
 <script>
 const TOKEN="__TOKEN__";
+const CALLER=new URLSearchParams(location.search).get("view")=="caller";
 const JUMP_LEAD_S=15;   // a click on a play, a moment or a report event starts the video this long before it
 const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const $=id=>document.getElementById(id);
@@ -596,6 +678,7 @@ const P=n=>n==null?'<span class="zero">–</span>':`<span class="${n>0?"pos":n<0
 const PTS=n=>`<span class="pts ${n>0?"p":n<0?"n":"z"}">${sgn(n)}</span>`;
 const RES=r=>!r||r.won==null?"":`<span class="res ${r.won?"w":"l"}">${r.won?"Won":"Lost"} ${r.final?r.final.join("–"):""}</span>`;
 const WL=w=>w==null?"":`<span class="wl ${w?"w":"l"}">${w?"W":"L"}</span>`;
+const ETA=s=>s==null?"?":s<60?"under a minute":s<3600?Math.round(s/60)+" min":Math.floor(s/3600)+" h "+String(Math.round(s%3600/60)).padStart(2,"0")+" min";
 const SIDE=s=>s=="defense"?'<span class="side d">DEF</span>':s=="attack"?'<span class="side a">ATK</span>':'<span class="side">?</span>';
 function when(iso){if(!iso)return"";const d=new Date(iso),now=new Date(),t=d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
  const day=new Date(now.getFullYear(),now.getMonth(),now.getDate()),dd=new Date(d.getFullYear(),d.getMonth(),d.getDate()),diff=(day-dd)/864e5;
@@ -684,7 +767,7 @@ function renderRecent(){const R=PB.recent;
  $("pb-recent").innerHTML=R.map(r=>{const t=r.t?new Date(r.t*1000).toISOString():r.when;
   const where=r.pending?'<span class="sub">waiting for the match report</span>':`${E(r.map)} R${E(r.round)} ${SIDE(r.side)}${r.site?` <span class="sub">${E(r.site)}</span>`:""}`;
   const res=r.pending?"":r.won==null?'<span class="sub">no result</span>':`${WL(r.won)} <span class="sub">${r.score==.5?"½ (planted)":r.score}</span>`;
-  return `<tr><td>${E(when(t))}</td><td>${E(r.play)}</td><td>${where}</td><td>${res}</td><td class="sub">${r.source=="voice"?"Voice":r.source=="phone"?"Phone":"Click"}</td>
+  return `<tr><td>${E(when(t))}</td><td>${E(r.play)}</td><td>${where}</td><td>${res}</td><td class="sub">${r.source=="voice"?"Voice":r.source=="phone"?"Phone":r.source=="hotkey"?"Numpad":r.source=="tray"?"Tray":"Click"}</td>
    <td>${r.call_id?`<button class="link" data-un="${E(r.call_id)}" title="Remove this call from the record">Remove</button>`:""}</td></tr>`}).join("");
  $("pb-recent-empty").classList.toggle("hidden",R.length>0);
  $("pb-recent").querySelectorAll("[data-un]").forEach(x=>x.onclick=async()=>{await post("/api/playbook/uncall",{id:x.dataset.un});toast("Call removed");playbook()})}
@@ -812,7 +895,7 @@ $("pb-hidden-btn").onclick=async()=>{for(const p of PB.all.filter(p=>p.hidden))a
 function show(tab){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));clearInterval(scanTimer);
  if(tab=="settings")loadSettings();if(tab=="matches"&&$("m-detail").classList.contains("hidden"))matches();
- if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook"){pbFolder="favorites";playbook()}if(tab=="profile")profile();if(tab=="team")team();clearInterval(msgTimer);if(tab=="messages"){msgs();msgTimer=setInterval(()=>{if(!document.hidden)msgs()},30000)}}
+ if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook"){pbFolder="favorites";playbook()}if(tab=="profile")profile();if(tab=="team"){team();if(ttab!="overview")teamTab(ttab)}clearInterval(msgTimer);if(tab=="messages"){msgs();msgTimer=setInterval(()=>{if(!document.hidden)msgs()},30000)}}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{if(b.dataset.tab=="matches")backToList();show(b.dataset.tab)});
 $("pill").onclick=e=>{e.stopPropagation();$("panel").classList.toggle("hidden")};$("h-log").onclick=e=>{e.stopPropagation();$("panel").classList.remove("hidden")};
 document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel").classList.add("hidden")});
@@ -989,7 +1072,7 @@ async function tips(){try{const t=await (await fetch("/api/tips")).json();if(t.e
  catch(e){$("home-tips").textContent="couldn't read the match history";$("tips-all").textContent=String(e)}}
 
 // ---- settings ----
-async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status").then(r=>r.json()),fetch("/api/devices").then(r=>r.json())]);const s=st.settings;
+async function loadSettings(){gpuView();const [st,d]=await Promise.all([fetch("/api/status").then(r=>r.json()),fetch("/api/devices").then(r=>r.json())]);const s=st.settings;
  $("s-monitor").innerHTML=`<option value="">The one Siege is on (main if unsure)</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
  $("s-monitor").value=s.monitor??"";
  $("s-window_monitor").innerHTML=`<option value="">Main monitor</option>`+d.monitors.map(m=>`<option value="${m.number}">${m.number}: ${E(m.name)} ${E(m.size)}${m.main?" (main)":""}</option>`).join("");
@@ -999,7 +1082,39 @@ async function loadSettings(){const [st,d]=await Promise.all([fetch("/api/status
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
  document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"))}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
- ["general","audio","phone"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone")phoneSettings()});
+ ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone")phoneSettings();if(b.dataset.st=="hotkeys")hotkeys()});
+// ---- hotkeys (r6playbook.app.hotkeys) ----
+let HK=null,hkCapture=null;
+const HK_CODE=c=>{if(/^Key[A-Z]$/.test(c))return c.slice(3);if(/^Digit\d$/.test(c))return c.slice(5);if(/^F\d+$/.test(c))return c;if(/^Numpad\d$/.test(c))return c;
+ return {NumpadMultiply:"Numpad*",NumpadAdd:"NumpadPlus",NumpadSubtract:"Numpad-",NumpadDecimal:"Numpad.",NumpadDivide:"Numpad/",Pause:"Pause",ScrollLock:"ScrollLock",
+  Insert:"Insert",Delete:"Delete",Home:"Home",End:"End",PageUp:"PageUp",PageDown:"PageDown",ArrowUp:"Up",ArrowDown:"Down",ArrowLeft:"Left",ArrowRight:"Right",
+  Space:"Space",Backquote:"`",Minus:"-",Equal:"=",BracketLeft:"[",BracketRight:"]",Semicolon:";",Quote:"'",Comma:",",Period:".",Slash:"/",Backslash:"\\"}[c]||null};
+const HK_ST=s=>HK&&!HK.running?'<span class="sub">–</span>':s=="ok"?'<span class="pos">on</span>':s=="off"?'<span class="sub">off</span>':`<span class="neg">${E(s||"not set yet")}</span>`;
+async function hotkeys(){HK=await (await fetch("/api/hotkeys",{cache:"no-store"})).json();
+ $("hk-rows").innerHTML=HK.actions.map(a=>`<tr><td>${E(a.label)}</td><td><button class="b keycap" data-hk="${a.name}">${E(a.combo||"none")}</button></td><td>${HK_ST(a.status)}</td>
+  <td><button class="link" data-hk-def="${a.name}">${a.combo==a.default?"":"Default ("+E(a.default)+")"}</button></td></tr>`).join("");
+ $("hk-numpad").value=HK.numpad;$("hk-sound").checked=HK.sound;
+ $("hk-held").textContent=!HK.running?"Hotkeys start with the app (not running here).":HK.numpad_held?"The numpad keys are the app's right now.":HK.numpad=="off"?"":"The numpad keys aren't held right now"+(HK.numpad=="game"?": they are while Siege runs.":".");
+ ["attack","defense"].forEach(sd=>{const L=HK.slots[sd];$("hk-slots-"+sd).innerHTML=L.length?L.map((p,i)=>`<div class="slot-row"><span class="slot-n">${p.n}</span><span class="slot-name">${E(p.name)}${p.map?` <span class="sub">${E(p.map)}</span>`:""}</span>
+   <button class="link" data-up="${sd}:${i}" ${i?"":"disabled"} title="Up">▲</button><button class="link" data-down="${sd}:${i}" ${i<L.length-1?"":"disabled"} title="Down">▼</button></div>`).join(""):'<div class="sub">No starred plays for this side yet.</div>'});
+ document.querySelectorAll("[data-hk]").forEach(b=>b.onclick=()=>{if(hkCapture)hkCapture.textContent=hkCapture.dataset.old;hkCapture=b;b.dataset.old=b.textContent;b.textContent="Press keys…";b.classList.add("on")});
+ document.querySelectorAll("[data-hk-def]").forEach(b=>b.onclick=()=>{const a=HK.actions.find(x=>x.name==b.dataset.hkDef);hkSet(a.name,a.default)});
+ const move=async(sd,i,d)=>{const L=HK.slots[sd].map(p=>p.id);[L[i],L[i+d]]=[L[i+d],L[i]];await post("/api/caller/order",{ids:L});hotkeys()};
+ document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{const [sd,i]=b.dataset.up.split(":");move(sd,+i,-1)});
+ document.querySelectorAll("[data-down]").forEach(b=>b.onclick=()=>{const [sd,i]=b.dataset.down.split(":");move(sd,+i,1)})}
+async function hkSet(name,combo){const cur={};HK.actions.forEach(a=>cur[a.name]=a.combo);cur[name]=combo;
+ const r=await post("/api/settings",{hotkeys:cur});$("hk-err").textContent=r.error||(combo&&r.hotkeys&&r.hotkeys[name]!==combo?`${combo} can't be used: pick another (it may be taken by another action or the numpad keys).`:"");
+ setTimeout(hotkeys,400)}
+document.addEventListener("keydown",e=>{if(!hkCapture)return;e.preventDefault();e.stopPropagation();const b=hkCapture;
+ if(e.key=="Escape"){b.textContent=b.dataset.old;b.classList.remove("on");hkCapture=null;return}
+ if(e.key=="Backspace"||(e.key=="Delete"&&!e.ctrlKey&&!e.altKey)){hkCapture=null;b.classList.remove("on");hkSet(b.dataset.hk,"");return}
+ if(["Control","Alt","Shift","Meta"].includes(e.key)){b.textContent=[e.ctrlKey&&"Ctrl",e.altKey&&"Alt",e.shiftKey&&"Shift",e.metaKey&&"Win"].filter(Boolean).join("+")+"+…";return}
+ const k=HK_CODE(e.code);if(!k){b.textContent="That key can't be used";return}
+ const combo=[e.ctrlKey&&"Ctrl",e.altKey&&"Alt",e.shiftKey&&"Shift",e.metaKey&&"Win",k].filter(Boolean).join("+");
+ hkCapture=null;b.classList.remove("on");b.textContent=combo;hkSet(b.dataset.hk,combo)},true);
+$("hk-save").onclick=async()=>{const r=await post("/api/settings",{numpad_calls:$("hk-numpad").value,call_sound:$("hk-sound").checked});
+ $("hk-saved").textContent=r.error?r.error:"Saved";setTimeout(()=>$("hk-saved").textContent="",2000);setTimeout(hotkeys,600)};
+$("hk-caller").onclick=()=>post("/api/caller/open");
 // ---- phone access and snapshots ----
 async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phone").then(r=>r.json()),fetch("/api/snapshot").then(r=>r.json())]);
  $("s-phone").checked=ph.enabled;$("s-phone_transcripts").checked=ph.transcripts;
@@ -1039,6 +1154,14 @@ $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-
 $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,fps:+$("s-fps").value,
  quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};
+let gpuTimer=null;
+async function gpuView(){let g;try{g=await (await fetch("/api/gpu",{cache:"no-store"})).json()}catch(e){return}
+ const c=g.check;$("gpu-name").textContent=c&&c.adapter?c.adapter:"";clearTimeout(gpuTimer);
+ $("gpu-rows").innerHTML=g.rows.length?g.rows.map(r=>`<div class="gpu-row"><span class="gpu-dot ${r.ok?"ok":r.ok===false?"bad":"meh"}"></span><b>${E(r.part)}</b> <span class="sub">${E(r.text)}</span></div>`).join(""):
+  `<div class="sub">${g.checking?"Checking…":"Not checked yet."}</div>`;
+ $("gpu-when").textContent=g.checking?"checking…":c?"checked "+fmtWhen(c.checked):"";$("gpu-check").disabled=g.checking;
+ if(g.checking)gpuTimer=setTimeout(gpuView,3000)}
+$("gpu-check").onclick=async()=>{const r=await post("/api/gpu/check");if(r.error){toast(r.error);return}setTimeout(gpuView,500)};
 $("save-msg").onclick=async()=>{const r=await post("/api/settings",{notify_messages:$("s-notify_messages").checked});
  $("saved-msg").textContent=r.error?r.error:"Saved";setTimeout(()=>$("saved-msg").textContent="",2000)};
 $("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monitor:$("s-window_monitor").value||null,window_start:$("s-window_start").value});
@@ -1046,16 +1169,32 @@ $("save-win").onclick=async()=>{const r=await post("/api/settings",{window_monit
 
 // ---- matches ----
 let allMatches=[];
-async function matches(){allMatches=await (await fetch("/api/matches",{cache:"no-store"})).json();showMatches()}
-function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("m-show").value,sort=$("m-sort").value;
- const won=m=>m.result&&m.result.won;
+const SESSION_GAP_MS=3*3600*1000;   // as Home's session (r6playbook.app.service.SESSION_GAP_S)
+function sessions(list){const t=m=>new Date(m.at||m.played||0).getTime();const by=list.slice().sort((a,b)=>t(a)-t(b));let n=0,prev=null;
+ const S={};by.forEach(m=>{if(prev==null||t(m)-prev>SESSION_GAP_MS)n++;prev=t(m);m.session=n;(S[n]=S[n]||[]).push(m)});return S}
+let SESS={};
+async function matches(){allMatches=await (await fetch("/api/matches",{cache:"no-store"})).json();SESS=sessions(allMatches);
+ const maps=[...new Set(allMatches.map(m=>m.map).filter(Boolean))].sort(),cur=$("m-map").value||window._mMap||"";
+ $("m-map").innerHTML='<option value="">All maps</option>'+maps.map(x=>`<option ${x==cur?"selected":""}>${E(x)}</option>`).join("");showMatches()}
+function sessHead(n,shown){const L=SESS[n]||[],w=L.filter(m=>m.result&&m.result.won===true).length,l=L.filter(m=>m.result&&m.result.won===false).length;
+ const a=new Date(L[0].at||L[0].played),b=new Date(L[L.length-1].at||L[L.length-1].played);
+ const day=a.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"}),hm=d=>d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+ const kd=L.map(m=>m.stats).filter(Boolean),k=kd.reduce((x,s)=>x+(s.kills||0),0),d=kd.reduce((x,s)=>x+(s.deaths||0),0);
+ return `<tr class="sess-row"><td colspan="10"><b>${E(day)}</b> <span class="sub">${E(hm(a))}${L.length>1?"–"+E(hm(b)):""} · ${L.length} match${L.length>1?"es":""}${shown<L.length?` (${shown} shown)`:""}</span>
+  ${w+l?`<span class="sess-wl"><span class="pos">${w}W</span> – <span class="neg">${l}L</span></span>`:""}${kd.length?` <span class="sub">K/D ${d?(k/d).toFixed(2):k}</span>`:""}</td></tr>`}
+function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("m-show").value,sort=$("m-sort").value,map=$("m-map").value,wn=$("m-when").value;
+ const won=m=>m.result&&m.result.won;const last=Math.max(0,...Object.keys(SESS).map(Number)),now=Date.now();
  let ms=allMatches.filter(m=>{const r=m.result||{};
+  if(map&&m.map!==map)return false;
+  if(wn=="session"&&m.session!==last)return false;
+  if(wn&&wn!="session"){const t=new Date(m.at||m.played).getTime(),day=new Date();day.setHours(0,0,0,0);
+   if(wn=="1"?t<day.getTime():now-t>(+wn)*86400000)return false}
   if(show=="recorded"&&m.limited)return false;if(show=="limited"&&!m.limited)return false;
   if(show=="won"&&r.won!==true)return false;if(show=="lost"&&r.won!==false)return false;
   if(["Ranked","Unranked","Quick Match"].includes(show)&&r.match_type!==show)return false;
   if(!q)return true;
   const hay=[m.map,m.played,when(m.at),m.name,r.match_type,r.won===true?"won win":r.won===false?"lost loss":"",
-   m.limited?"limited":"recorded",m.sides].join(" ").toLowerCase();
+   m.limited?"limited":"recorded",m.sides,...((m.stats||{}).operators||[])].join(" ").toLowerCase();
   return q.split(/\s+/).every(w=>hay.includes(w))});
  const at=m=>m.at||m.played||"",num=(v,d)=>v==null?d:v;
  const by={recent:(a,b)=>at(b).localeCompare(at(a)),oldest:(a,b)=>at(a).localeCompare(at(b)),
@@ -1066,10 +1205,12 @@ function showMatches(){const q=$("m-search").value.trim().toLowerCase(),show=$("
   kd:(a,b)=>num((b.stats||{}).kd,-1)-num((a.stats||{}).kd,-1)||at(b).localeCompare(at(a))}[sort];
  ms=ms.slice().sort(by);
  $("m-count").textContent=ms.length==allMatches.length?`${ms.length} matches`:`${ms.length} of ${allMatches.length}`;
- $("m-rows").innerHTML=ms.map(m=>`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}${m.stats&&m.stats.operators.length?`<div class="ops-s">${E(m.stats.operators.join(", "))}</div>`:""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
-  ${STATCELLS(m)}<td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`).join("");
+ const grouped=$("m-group").checked&&(sort=="recent"||sort=="oldest"),shownIn={};ms.forEach(m=>shownIn[m.session]=(shownIn[m.session]||0)+1);
+ let lastS=null;
+ $("m-rows").innerHTML=ms.map(m=>{const h=grouped&&m.session!==lastS?sessHead(m.session,shownIn[m.session]):"";lastS=m.session;return h+`<tr class="click" data-id="${E(m.id)}"><td>${E(when(m.at)||m.played||"?")}</td><td><b>${E(m.map)}</b>${m.limited?'<span class="tagx">LIMITED</span>':""}${m.stats&&m.stats.operators.length?`<div class="ops-s">${E(m.stats.operators.join(", "))}</div>`:""}</td><td>${RES(m.result)}${m.result&&m.result.match_type?` <span class="sub">${E(m.result.match_type)}</span>`:""}</td>
+  ${STATCELLS(m)}<td class="n">${P(m.score)}</td><td class="sub">${m.video?"▶ video":""}</td></tr>`}).join("");
  $("m-empty").textContent=ms.length?"":allMatches.length?"No match fits that search.":"No matches yet. Recordings appear here once they're scanned.";
- document.querySelectorAll("#m-rows tr").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
+ document.querySelectorAll("#m-rows tr[data-id]").forEach(tr=>tr.onclick=()=>openMatch(tr.dataset.id))}
 function seek(t){const v=$("d-video");if(t==null||isNaN(t)||!v.src)return;const go=()=>{v.currentTime=Math.max(0,t-JUMP_LEAD_S);v.play();v.scrollIntoView({behavior:"smooth",block:"center"})};
  v.readyState>=1?go():v.addEventListener("loadedmetadata",go,{once:true})}
 function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEach(x=>x.classList.toggle("hidden",!!r&&x.dataset.r!==r));
@@ -1077,7 +1218,7 @@ function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEa
  $("d-filter").innerHTML=r?`round ${E(r)} only · <button class="link" id="d-all" style="font-size:13px">show all</button>`:"click one to see its plays";
  if($("d-all"))$("d-all").onclick=()=>filterRound(null)}
 let current=null;
-async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;
+async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;$("d-film").classList.toggle("hidden",!d.video||!!d.limited);
  $("m-list").classList.add("hidden");$("m-hist").classList.add("hidden");$("m-head").classList.add("hidden");$("m-detail").classList.remove("hidden");renderStats(d);$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
  $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`;
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
@@ -1220,7 +1361,10 @@ function renderStats(d){const S=d.stats;$("d-stats").classList.toggle("hidden",!
 }
 
 $("m-back").onclick=()=>{backToList();matches()};
-["m-search","m-show","m-sort"].forEach(x=>$(x).addEventListener("input",showMatches));
+["m-search","m-show","m-sort","m-map","m-when","m-group"].forEach(x=>$(x).addEventListener("input",()=>{mSave();showMatches()}));
+const mSave=()=>localStorage.setItem("mfilt",JSON.stringify({map:$("m-map").value,when:$("m-when").value,group:$("m-group").checked,show:$("m-show").value,sort:$("m-sort").value}));
+try{const f=JSON.parse(localStorage.getItem("mfilt")||"{}");if(f.when!=null)$("m-when").value=f.when;if(f.group!=null)$("m-group").checked=f.group;
+ if(f.show)$("m-show").value=f.show;if(f.sort)$("m-sort").value=f.sort;window._mMap=f.map||""}catch(e){}
 $("m-refresh").onclick=async()=>{const r=await post("/api/matches/refresh");await matches();tips();homeKey="";home();toast(r.added?`Added ${r.added} match${r.added>1?"es":""}`:"Nothing new")};
 window.addEventListener("message",ev=>{if(ev.origin!==location.origin||ev.source!==$("d-iframe").contentWindow)return;
  const t=ev.data&&ev.data.r6playbookSeek;if(typeof t==="number")seek(t)});
@@ -1228,11 +1372,12 @@ window.addEventListener("message",ev=>{if(ev.origin!==location.origin||ev.source
 // ---- scans ----
 const picked=new Set();let scanTimer=null;
 async function scans(){if(document.hidden)return;let d;try{d=await (await fetch("/api/scans",{cache:"no-store"})).json()}catch(e){return}
- $("sc-note").textContent=d.held?"Siege is open: queued scans wait until you close it (Settings can change that).":d.auto_scan?"New recordings are scanned automatically.":"";
+ $("sc-note").textContent=(d.held?"Siege is open: queued scans wait until you close it (Settings can change that).":d.auto_scan?"New recordings are scanned automatically.":"")+
+  (d.queue_s>0?` · All done in about ${ETA(d.queue_s)}${d.held?" once Siege closes":""}.`:"");
  const names=new Set(d.recordings.map(r=>r.name));[...picked].forEach(n=>{if(!names.has(n))picked.delete(n)});
  $("sc-rows").innerHTML=d.recordings.map(r=>{const busy=r.status=="scanning"||r.status=="queued";
-  const st=r.status=="scanning"?`scanning: ${E(r.progress.stage)} ${r.progress.percent}%<div class="bar"><i style="width:${r.progress.percent}%"></i></div>`:
-   r.status=="queued"?(d.held?"waiting for Siege to close":`queued (#${r.place})`):r.status=="failed"?`failed<div class="sub">${E(r.why)}</div>`:E(r.status);
+  const st=r.status=="scanning"?`scanning: ${E(r.progress.stage)} ${r.progress.percent}% <span class="sub">· ${ETA(r.eta_s)} left</span><div class="bar"><i style="width:${r.progress.percent}%"></i></div>`:
+   r.status=="queued"?(d.held?`waiting for Siege to close <span class="sub">· then about ${ETA(r.eta_s)}</span>`:`queued (#${r.place}) <span class="sub">· done in about ${ETA(r.eta_s)}</span>`):r.status=="failed"?`failed<div class="sub">${E(r.why)}</div>`:E(r.status);
   const act=busy?`<button class="link" data-cancel="${E(r.name)}">${r.status=="scanning"?"Stop":"Remove"}</button>`:
    r.matches.length?r.matches.map((id,i)=>`<button class="link" data-open="${id}">Open${r.matches.length>1?" match "+(i+1):" match"}</button>`).join(""):"";
   return `<tr><td><input type="checkbox" data-pick="${E(r.name)}" ${busy?"disabled":""} ${picked.has(r.name)?"checked":""}></td><td>${E(r.name)}</td>
@@ -1261,7 +1406,8 @@ $("del-go").onclick=async()=>{const r=await post("/api/scans/delete",{names:[...
 $("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...picked]});picked.clear();scans();toast(`Queued ${r.queued}`)};
 
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
-tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000);
+if(!CALLER){tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000)}
+$("pb-caller-btn").onclick=()=>post("/api/caller/open");
 // ---- team messages (r6playbook.messages) ----
 let MS=null,msgTimer=null,msgThread="all",msgReply=null,sendBody=null;
 const toBoxes=(el,members,pick)=>{el.innerHTML=`<label><input type="checkbox" data-to="team" ${!pick||!pick.length?"checked":""}> Whole team</label>`+
@@ -1329,13 +1475,93 @@ async function sendOpen(title,sub,body){const m=MS&&MS.on?MS:await (await fetch(
 $("sm-cancel").onclick=()=>$("sm-modal").classList.add("hidden");
 $("sm-go").onclick=async()=>{const r=await post("/api/messages/send",{...sendBody,text:$("sm-text").value,to:toPicked($("sm-to"))});
  if(r.error){$("sm-err").textContent=r.error;return}$("sm-modal").classList.add("hidden");toast("Sent: it arrives within a minute or two")};
+
+// ---- Team: weekly report, film room, practice focus (r6playbook.teamroom) ----
+let ttab="overview",WK=null,wkStart=null,FR=null,frShow="open",FO=null,pfEditing=null,frMoment=null;
+document.querySelectorAll("#tm-tabs button").forEach(b=>b.onclick=()=>teamTab(b.dataset.tt));
+function teamTab(t){ttab=t;document.querySelectorAll("#tm-tabs button").forEach(x=>x.classList.toggle("on",x.dataset.tt==t));
+ ["overview","week","film","focus"].forEach(x=>$("tt-"+x).classList.toggle("hidden",x!=t));
+ if(t=="week")week(wkStart);if(t=="film")filmRoom();if(t=="focus")focusView()}
+const WPCT=o=>o&&o.pct!=null?o.pct+"%":"–";
+const DELTA=(a,b)=>a&&b&&a.pct!=null&&b.pct!=null&&a.pct!=b.pct?`<span class="${a.pct>b.pct?"pos":"neg"}"> ${a.pct>b.pct?"▲":"▼"}${Math.abs(a.pct-b.pct)}</span>`:"";
+const DAY=iso=>new Date(iso+"T12:00:00").toLocaleDateString([],{day:"numeric",month:"short"});
+async function week(start){WK=await (await fetch("/api/team/week"+(start?"?start="+start:""),{cache:"no-store"})).json();wkStart=WK.start;
+ const x=WK.week,b=WK.before;
+ $("wk-title").textContent=(WK.this_week?"This week: ":"")+DAY(WK.start)+" – "+DAY(WK.end);
+ $("wk-next").disabled=!WK.next;$("wk-send").classList.toggle("hidden",!WK.can_send||!x.matches);
+ const opts=WK.weeks.includes(WK.start)?WK.weeks:[WK.start,...WK.weeks];
+ $("wk-pick").innerHTML=opts.map(w=>`<option value="${w}" ${w==WK.start?"selected":""}>Week of ${DAY(w)}</option>`).join("");
+ $("wk-tiles").innerHTML=[[`${x.won}–${x.lost}`,`matches won–lost (${x.matches}; week before ${b.won}–${b.lost})`],[WPCT(x.rounds)+DELTA(x.rounds,b.rounds),`rounds won (${x.rounds.n})`],
+  [WPCT(x.attack)+DELTA(x.attack,b.attack),`attack rounds won (${x.attack.n})`],[WPCT(x.defense)+DELTA(x.defense,b.defense),`defense rounds won (${x.defense.n})`],
+  [WPCT(x.opening)+DELTA(x.opening,b.opening),`opening duels won (${x.opening.n})`],[WPCT(x.plants)+DELTA(x.plants,b.plants),`attack rounds planted (${x.plants.n})`],
+  [WPCT(x.retakes)+DELTA(x.retakes,b.retakes),`retakes won (${x.retakes.n})`]]
+  .map(([v,k])=>`<div class="tm-tile"><div class="v">${v}</div><div class="k">${E(k)}</div></div>`).join("");
+ $("wk-maps").innerHTML=x.maps.map(m=>`<tr><td>${E(m.map)}${x.best_map&&m.map==x.best_map.map&&x.maps.length>1?' <span class="tagx">BEST</span>':""}${x.worst_map&&m.map==x.worst_map.map?' <span class="tagx">WORST</span>':""}</td><td>${WR(m.won,m.n)}</td></tr>`).join("")||'<tr><td colspan="2" class="sub">No map with 3 rounds this week.</td></tr>';
+ $("wk-players").innerHTML=x.players.map(p=>`<tr><td>${E(p.name)}</td><td class="n">${p.rounds}</td><td class="n">${p.first_kills}</td><td class="n">${p.first_deaths}</td></tr>`).join("")||'<tr><td colspan="4" class="sub">No squad rounds this week.</td></tr>';
+ $("wk-focus").innerHTML=(WK.focus||[]).length?WK.focus.map(f=>focusBar(f,true)).join(""):'<div class="sub">No practice focus set. The IGL sets one in Practice focus.</div>';
+ $("wk-plays").innerHTML=(WK.plays||[]).length?`<table class="tbl"><tbody>${WK.plays.map(p=>`<tr><td>${E(p.play)}</td><td class="n">${p.called}×</td><td>${p.decided?WR(p.won,p.decided)+" won":'<span class="sub">no result yet</span>'}</td></tr>`).join("")}</tbody></table>`:'<div class="sub">No plays called this week.</div>';
+ $("wk-film").innerHTML=(WK.film||[]).length?WK.film.map(c=>`<div class="sub"><b style="color:var(--ink)">${E(c.title)}</b> · ${E(c.by)}${c.map?" · "+E(c.map):""}${c.round?" R"+c.round:""}</div>`).join(""):'<div class="sub">No moments added this week.</div>'}
+$("wk-prev").onclick=()=>week(WK&&WK.prev);$("wk-next").onclick=()=>WK&&WK.next&&week(WK.next);$("wk-pick").onchange=()=>week($("wk-pick").value);
+$("wk-send").onclick=async()=>{if(!confirm("Send this week's report to the whole team as a message?"))return;const r=await post("/api/team/week/send",{start:wkStart});toast(r.error||"Sent to the team")};
+function focusBar(f,short){const v=f.value,t=f.target,pc=v==null?0:Math.min(100,v),ok=v!=null&&v>=t;
+ return `<div class="pf-item"><div class="pf-head"><b>${E(f.title)}</b> <span class="sub">${E(f.counts)}${f.n?` · ${f.n} round${f.n==1?"":"s"}`:""}</span><span class="pf-val ${ok?"pos":""}">${v==null?"–":v+"%"} <span class="sub">/ ${t}%</span></span></div>
+  <div class="pf-bar"><i style="width:${pc}%" class="${ok?"ok":""}"></i><b style="left:${t}%"></b></div>
+  ${!short&&f.baseline!=null?`<div class="sub">Before the focus: ${f.baseline}% (${f.base_n} rounds in the 30 days before).</div>`:""}
+  ${!short&&f.players&&f.players.length?`<div class="pf-players">${f.players.map(p=>`<span>${E(p.name)} <b>${p.value==null?"–":p.value+"%"}</b> <span class="sub">(${p.n})</span></span>`).join("")}</div>`:""}</div>`}
+async function focusView(){FO=await (await fetch("/api/team/focus",{cache:"no-store"})).json();
+ $("pf-new").classList.toggle("hidden",!FO.editor);
+ if(!FO.on){$("pf-list").innerHTML='<div class="card sub">Set up the team folder and roster first (Overview).</div>';return}
+ $("pf-list").innerHTML=FO.focus.length?FO.focus.map(f=>`<div class="card" style="margin-bottom:12px">${focusBar(f,false)}
+  ${f.note?`<div style="margin-top:8px">${E(f.note)}</div>`:""}<div class="sub" style="margin-top:6px">Since ${E(DAY(f.since))}${f.until?" until "+E(DAY(f.until)):""} · set by ${E(f.set_by||"?")}
+  ${FO.editor?` · <button class="link" data-pf-edit="${E(f.id)}">Edit</button>`:""}</div></div>`).join(""):
+  `<div class="card sub">No focus yet.${FO.editor?" Set one: pick a habit the squad should work on, and a target.":" The IGL sets it."}</div>`;
+ document.querySelectorAll("[data-pf-edit]").forEach(b=>b.onclick=()=>pfOpen(FO.focus.find(f=>f.id==b.dataset.pfEdit)))}
+function pfOpen(f){pfEditing=f||null;$("pf-m-title").textContent=f?"Change the focus":"Set a focus";
+ $("pf-m-metric").innerHTML=Object.entries(FO.metrics).map(([k,m])=>`<option value="${k}">${E(m.what)} (${E(m.counts)})</option>`).join("");
+ $("pf-m-metric").value=f?f.metric:"opening";$("pf-m-target").value=f?f.target:55;$("pf-m-name").value=f&&f.title!=FO.metrics[f.metric].what?f.title:"";
+ $("pf-m-since").value=f?f.since:new Date().toISOString().slice(0,10);$("pf-m-until").value=f&&f.until||"";$("pf-m-note").value=f?f.note||"":"";
+ $("pf-m-del").classList.toggle("hidden",!f);$("pf-m-err").textContent="";$("pf-modal").classList.remove("hidden")}
+$("pf-new").onclick=()=>pfOpen(null);$("pf-m-cancel").onclick=()=>$("pf-modal").classList.add("hidden");
+$("pf-m-save").onclick=async()=>{const r=await post("/api/team/focus/set",{id:pfEditing&&pfEditing.id,metric:$("pf-m-metric").value,target:+$("pf-m-target").value,
+ title:$("pf-m-name").value,note:$("pf-m-note").value,since:$("pf-m-since").value,until:$("pf-m-until").value||null});
+ if(r.error){$("pf-m-err").textContent=r.error;return}$("pf-modal").classList.add("hidden");focusView()};
+$("pf-m-del").onclick=async()=>{if(!pfEditing||!confirm("Remove this focus for the whole team?"))return;await post("/api/team/focus/remove",{id:pfEditing.id});$("pf-modal").classList.add("hidden");focusView()};
+async function filmRoom(){FR=await (await fetch("/api/team/film",{cache:"no-store"})).json();
+ if(!FR.on){$("fr-list").innerHTML='<div class="card sub">Set up the team folder and roster first (Overview).</div>';return}
+ const L=FR.clips.filter(c=>frShow=="all"||c.state==frShow);
+ $("fr-list").innerHTML=L.length?L.map(c=>`<div class="card fr-card"><div class="fr-head"><div><b>${E(c.title)}</b>${c.state=="reviewed"?' <span class="tagx">REVIEWED</span>':""}
+  <div class="sub">${E([c.map,c.round?"Round "+c.round:"",c.side=="attack"?"attack":c.side=="defense"?"defense":"",new Date(c.at*1000).toLocaleString([],{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})].filter(Boolean).join(" · "))} · added by ${E(c.by||"?")}</div></div>
+  <div class="fr-act">${c.watch?`<button class="b primary" data-watch="${c.watch.match}" data-t="${c.watch.t}">▶ Watch</button>`:'<span class="sub">Not in your recordings</span>'}</div></div>
+  ${c.note?`<div style="margin-top:8px">${E(c.note)}</div>`:""}
+  <div class="fr-comments">${c.comments.map(x=>`<div class="talk"><div class="who"><b>${E(x.by)}</b> · ${E(fmtWhen(x.made))}${x.by_pid==FR.me?` <button class="link" data-fr-unc="${E(x.id)}">Delete</button>`:""}</div><div class="sub" style="color:var(--ink)">${E(x.text)}</div></div>`).join("")}</div>
+  <div class="fr-say"><input type="text" maxlength="600" placeholder="Comment" data-fr-say="${E(c.id)}"><button class="b" data-fr-send="${E(c.id)}">Comment</button></div>
+  <div class="sub" style="margin-top:6px">${FR.editor?`<button class="link" data-fr-mark="${E(c.id)}" data-state="${c.state=="reviewed"?"open":"reviewed"}">${c.state=="reviewed"?"Mark to review":"Mark reviewed"}</button> · `:""}
+   ${c.mine||FR.editor?`<button class="link" data-fr-del="${E(c.id)}">Remove</button>`:""}</div></div>`).join(""):
+  `<div class="card sub">${frShow=="open"?"Nothing to review.":"No moments yet."} Open a match in Matches and press Add to film room under the video.</div>`;
+ document.querySelectorAll("[data-watch]").forEach(b=>b.onclick=()=>openMatch(b.dataset.watch,+b.dataset.t));
+ document.querySelectorAll("[data-fr-send]").forEach(b=>b.onclick=async()=>{const i=document.querySelector(`[data-fr-say="${b.dataset.frSend}"]`);if(!i.value.trim())return;
+  const r=await post("/api/team/film/comment",{id:b.dataset.frSend,text:i.value});if(r.error){toast(r.error);return}filmRoom()});
+ document.querySelectorAll("[data-fr-unc]").forEach(b=>b.onclick=async()=>{await post("/api/team/film/uncomment",{id:b.dataset.frUnc});filmRoom()});
+ document.querySelectorAll("[data-fr-mark]").forEach(b=>b.onclick=async()=>{const r=await post("/api/team/film/mark",{id:b.dataset.frMark,state:b.dataset.state});if(r.error)toast(r.error);filmRoom()});
+ document.querySelectorAll("[data-fr-del]").forEach(b=>b.onclick=async()=>{if(!confirm("Remove this moment from the film room?"))return;const r=await post("/api/team/film/delete",{id:b.dataset.frDel});if(r.error)toast(r.error);filmRoom()})}
+document.querySelectorAll("#fr-show button").forEach(b=>b.onclick=()=>{frShow=b.dataset.fs;document.querySelectorAll("#fr-show button").forEach(x=>x.classList.toggle("on",x===b));filmRoom()});
+$("d-film").onclick=()=>{const v=$("d-video");if(!current||!v.src)return;frMoment={match:current.id,t:Math.max(0,v.currentTime)};v.pause();
+ $("fr-m-sub").textContent=`${current.map}, at ${hms(frMoment.t)} in the recording. Your teammates watch it from their own recording of this match.`;
+ $("fr-m-name").value="";$("fr-m-note").value="";$("fr-m-err").textContent="";$("fr-modal").classList.remove("hidden");$("fr-m-name").focus()};
+$("fr-m-cancel").onclick=()=>$("fr-modal").classList.add("hidden");
+$("fr-m-save").onclick=async()=>{const r=await post("/api/team/film/add",{...frMoment,title:$("fr-m-name").value,note:$("fr-m-note").value});
+ if(r.error){$("fr-m-err").textContent=r.error;return}$("fr-modal").classList.add("hidden");toast("Added to the film room")};
 // ---- updates (r6playbook.updates): a newer installer in the team folder's Releases ----
 let updTimer=null;
 async function checkUpdate(){let u;try{u=await (await fetch("/api/update",{cache:"no-store"})).json()}catch(e){return}
  $("s-version").textContent="Version "+u.current;
- const st=(u.update||{}).state||"none",show=!!u.available||!!u.error;
+ const st=(u.update||{}).state||"none",L=u.last,show=!!u.available||!!u.error||!!L;
  $("update").classList.toggle("hidden",!show);clearTimeout(updTimer);
- if(u.error)$("update").innerHTML=`<div><b>Update refused</b>${E(u.error)}</div>`;
+ if(L&&L.state=="updated")$("update").innerHTML=`<div><b>Updated to R6 Playbook ${E(L.to)}</b>${L.notes?"What's new: "+E(L.notes)+" ":""}<button class="b" id="upd-seen">OK</button></div>`;
+ else if(L&&L.state=="installing"){$("update").innerHTML=`<div><b>Still installing ${E(L.to)}</b>The installer is finishing: the app restarts by itself when it's done.</div>`;updTimer=setTimeout(checkUpdate,15000)}
+ else if(L&&L.state=="failed")$("update").innerHTML=`<div><b>The update to ${E(L.to)} didn't finish</b>${E(L.why)}. You're still on ${E(u.current)}: nothing was lost.
+  ${st=="ready"?`${u.blocked?`<span class="sub">(${E(u.blocked)})</span>`:""} <button class="b primary" id="upd-go" ${u.blocked?"disabled":""}>Try again</button>`:""} <button class="link" id="upd-open">Show the installer</button> <button class="link" id="upd-seen">Dismiss</button></div>`;
+ else if(u.error)$("update").innerHTML=`<div><b>Update refused</b>${E(u.error)}</div>`;
  else if(u.available){const notes=u.notes?E(u.notes)+" ":"";
   if(st=="ready")$("update").innerHTML=`<div><b>R6 Playbook ${E(u.available)} is ready</b>${notes}It installs in a minute and the app starts again by itself. Your matches, settings and recordings stay.
    ${u.blocked?`<span class="sub">(${E(u.blocked)})</span>`:""} <button class="b primary" id="upd-go" ${u.blocked?"disabled":""}>Install now</button></div>`;
@@ -1346,8 +1572,25 @@ async function checkUpdate(){let u;try{u=await (await fetch("/api/update",{cache
   else $("update").innerHTML=`<div><b>Update available: ${E(u.available)}</b>${notes}${u.blocked?"It downloads once Siege is closed.":"Getting it ready…"} <button class="link" id="upd-open">Show the installer</button></div>`,
    (!u.blocked&&(post("/api/update/check"),updTimer=setTimeout(checkUpdate,3000)));}
  if($("upd-open"))$("upd-open").onclick=()=>post("/api/update/open");
+ if($("upd-seen"))$("upd-seen").onclick=async()=>{await post("/api/update/seen");checkUpdate()};
  if($("upd-retry"))$("upd-retry").onclick=async()=>{await post("/api/update/check");setTimeout(checkUpdate,1500)};
  if($("upd-go"))$("upd-go").onclick=async()=>{if(!confirm(`Install R6 Playbook ${u.available} now? The app closes, updates and opens again.`))return;
   const r=await post("/api/update/install");if(r.error){toast(r.error);checkUpdate();return}checkUpdate()}}
-checkUpdate();setInterval(checkUpdate,10*60*1000);
+if(!CALLER){checkUpdate();setInterval(checkUpdate,10*60*1000)}
+// ---- the play caller (its own small window: ?view=caller) ----
+let CV=null;
+async function caller(){if(document.hidden)return;try{CV=await (await fetch("/api/caller",{cache:"no-store"})).json()}catch(e){$("cl-note").textContent="not connected";return}
+ const sd=CV.side,L=CV.slots[sd];document.querySelectorAll("#cl-side button").forEach(b=>b.classList.toggle("on",b.dataset.side==sd));
+ $("cl-grid").innerHTML=L.length?L.map(p=>`<button class="cl-btn ${sd=="attack"?"atk":"def"} ${CV.last&&CV.last.play_id==p.id?"called":""}" data-n="${p.n}"><span class="cl-n">${p.n}</span><span class="cl-name">${E(p.name)}</span><span class="cl-sub">${E([p.kind,p.map,p.site].filter(Boolean).join(" · "))}</span></button>`).join(""):
+  '<div class="sub" style="padding:16px">No starred plays for this side. Star plays in the Playbook (☆) and they show up here, numbered for the numpad.</div>';
+ $("cl-last").innerHTML=CV.last?`Called: <b>${E(CV.last.play)}</b> <span class="sub">${E(when(new Date(CV.last.t*1000).toISOString()))} · ${CV.last.source=="hotkey"?"numpad":E(CV.last.source)}</span> <button class="link" id="cl-undo">Take back</button>`:'<span class="sub">No call in the last 3 minutes.</span>';
+ if($("cl-undo"))$("cl-undo").onclick=async()=>{await post("/api/caller/undo");caller()};
+ $("cl-note").textContent=CV.numpad=="off"?"Numpad keys are off (Settings > Hotkeys).":CV.keys.numpad=="held"?"Numpad 1–9 call · 0 takes back · . switches side":CV.numpad=="game"?"Numpad keys work while Siege is running.":"";
+ document.querySelectorAll(".cl-btn").forEach(b=>b.onclick=async()=>{const r=await post("/api/caller/call",{n:+b.dataset.n});if(r.error)toast(r.error);else toast("Called: "+r.play);caller()})}
+if(CALLER){document.body.classList.add("caller-mode");document.title="R6 Playbook: play caller";
+ document.querySelectorAll("#cl-side button").forEach(b=>b.onclick=async()=>{await post("/api/caller/side",{side:b.dataset.side});caller()});
+ $("cl-open").onclick=()=>post("/api/window/open");
+ document.addEventListener("keydown",async e=>{if(/^[1-9]$/.test(e.key)){const b=document.querySelector(`.cl-btn[data-n="${e.key}"]`);if(b)b.click()}
+  else if(e.key=="0"&&CV&&CV.last){await post("/api/caller/undo");caller()}else if(e.key=="."){await post("/api/caller/side",{});caller()}});
+ caller();setInterval(caller,2000);document.addEventListener("visibilitychange",caller)}
 </script></body></html>

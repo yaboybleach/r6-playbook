@@ -75,6 +75,29 @@ def connect(db: Path | str = DB, check_same_thread: bool = True) -> sqlite3.Conn
     return con
 
 
+def _same_scan(con: sqlite3.Connection, prefix: str) -> list[tuple[int, str]]:
+    """Stored matches from a scan with this file name in any folder (a copied or moved data
+    folder): a scan's name is its recording's date, time and map, so it names one match."""
+    name = Path(prefix).name.lower()
+    return [(mid, p) for mid, p in con.execute("select id, prefix from matches").fetchall()
+            if Path(p).name.lower() == name]
+
+
+def _stored(con: sqlite3.Connection, prefix: str):
+    """(id, stored prefix, added) of this scan's row: by its path, else by its file name. A row
+    whose scan files are gone (the folder moved) is moved to this prefix."""
+    k = _key(prefix)
+    row = con.execute("select id, prefix, added from matches where prefix = ?", (k,)).fetchone()
+    if row:
+        return row
+    for mid, old in _same_scan(con, k):
+        if not Path(old + "_fights.csv").exists():
+            with con:
+                con.execute("update matches set prefix = ? where id = ?", (k, mid))
+        return con.execute("select id, prefix, added from matches where id = ?", (mid,)).fetchone()
+    return None
+
+
 def played_on(video: str) -> str | None:
     stem = Path(video or "").stem
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})_\d{2}-\d{2}", stem)        # renamed after its scan
@@ -100,6 +123,8 @@ def ingest(con: sqlite3.Connection, prefix: str) -> int:
     rows = list(csv.DictReader(open(prefix + "_fights.csv", encoding="utf-8")))
     with con:
         con.execute("delete from matches where prefix = ?", (prefix,))
+        for mid, _ in _same_scan(con, prefix):          # the same scan stored from another folder
+            con.execute("delete from matches where id = ?", (mid,))
         cur = con.execute("insert into matches (prefix, video, map, played) values (?, ?, ?, ?)",
                           (prefix, meta.get("video"), meta.get("map"), played_on(meta.get("video"))))
         mid = cur.lastrowid
@@ -168,14 +193,15 @@ def match(con: sqlite3.Connection, match_id: int) -> dict | None:
 
 
 def stale(con: sqlite3.Connection, prefix: str) -> bool:
-    """True when this match isn't stored, or its fights file changed after it was stored."""
+    """True when this match isn't stored, or its fights file changed after it was stored. A scan
+    already stored from another folder (same file name) counts as stored."""
     from datetime import datetime, timezone
-    row = con.execute("select added from matches where prefix = ?", (_key(prefix),)).fetchone()
+    row = _stored(con, prefix)
     if row is None:
         return True
     f = Path(str(prefix) + "_fights.csv")
     if not f.exists():
         return False
     changed = datetime.fromtimestamp(f.stat().st_mtime, timezone.utc).replace(tzinfo=None)
-    return (changed - datetime.fromisoformat(row[0])).total_seconds() > 1   # added is whole seconds
+    return (changed - datetime.fromisoformat(row[2])).total_seconds() > 1   # added is whole seconds
 

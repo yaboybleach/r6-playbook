@@ -289,8 +289,8 @@ def test_scan_list_shows_each_recordings_status(service, tmp_path):
     assert st["a_done.mp4"]["status"] == "scanned"
     assert st["b_failed.mp4"]["status"] == "failed" and "HUD layout" in st["b_failed.mp4"]["why"]
     assert st["c_new.mp4"]["status"] == "not scanned"
-    assert st["d_running.mp4"]["status"] == "scanning" and st["d_running.mp4"]["progress"]["percent"] == 41
-    assert st["e_queued.mp4"]["status"] == "queued" and d["held"] is True
+    assert st["d_running.mp4"]["status"] == "scanning" and st["d_running.mp4"]["progress"]["percent"] == 34 and "eta_s" in st["d_running.mp4"]
+    assert st["e_queued.mp4"]["status"] == "queued" and d["held"] is True and st["e_queued.mp4"]["eta_s"] >= st["d_running.mp4"]["eta_s"]
     service.stop_scans()
 
 
@@ -344,11 +344,11 @@ def test_progress_files_add_up(tmp_path):
     a.done = 100; a._flush()
     b.done = 50; b._flush()
     o = progress.overall(path)
-    assert o["stage"] == "reading the HUD" and o["percent"] == round(100 * (0.02 + 0.78 * 0.75))
+    assert o["stage"] == "reading the HUD" and o["percent"] == round(100 * (0.03 + 0.62 * 0.75))
     p.set("listening")
     assert progress.overall(path)["stage"] == "listening for callouts"
     p.set("analysis")
-    assert progress.overall(path)["percent"] == 99
+    assert progress.overall(path)["percent"] == 98
     progress.clear(path)
     assert progress.overall(path) is None and not list(tmp_path.glob("x_progress*"))
 

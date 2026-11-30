@@ -73,6 +73,20 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.team_play_thread(q.get("play") or ""))
             if path == "/api/update":
                 return self._send(200, service.update_info())
+            if path == "/api/team/week":
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                return self._send(200, service.team_week(q.get("start")))
+            if path == "/api/team/film":
+                return self._send(200, service.team_film())
+            if path == "/api/team/focus":
+                return self._send(200, service.team_focus())
+            if path == "/api/caller":
+                return self._send(200, service.caller_view())
+            if path == "/api/hotkeys":
+                return self._send(200, service.hotkeys_view())
+            if path == "/api/gpu":
+                return self._send(200, service.gpu_status())
             if path == "/api/phone":
                 return self._send(200, service.phone_status())
             if path == "/api/inbox":
@@ -241,6 +255,18 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(400, {"error": "only web links"})
                 webbrowser.open(url)        # the default browser, outside the app
                 return self._send(200, {"opened": True})
+            if path.startswith("/api/team/film/") or path.startswith("/api/team/focus/") or path == "/api/team/week/send":
+                from ..teamroom import TeamRoomError
+                try:
+                    if path == "/api/team/week/send":
+                        return self._send(200, service.team_week_send(body.get("start")))
+                    if path.startswith("/api/team/film/"):
+                        return self._send(200, service.film_action(path.rsplit("/", 1)[1], body))
+                    return self._send(200, service.focus_action(path.rsplit("/", 1)[1], body))
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except (TeamRoomError, ValueError, TypeError) as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/team/save":
                 try:
                     return self._send(200, service.team_save(body.get("team") or {}))
@@ -253,6 +279,31 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                     return self._send(200, service.install_update())
                 except (ValueError, OSError) as e:
                     return self._send(400, {"error": str(e)})
+            if path.startswith("/api/caller/"):
+                try:
+                    if path == "/api/caller/call":
+                        return self._send(200, service.caller_call(n=body.get("n") and int(body["n"]),
+                                                                   play_id=body.get("id"), source="click"))
+                    if path == "/api/caller/undo":
+                        return self._send(200, {"undone": service.caller_undo()})
+                    if path == "/api/caller/side":
+                        return self._send(200, {"side": service.caller_side(body.get("side"))})
+                    if path == "/api/caller/open":
+                        if service.open_caller:
+                            service.open_caller()
+                        return self._send(200, {"opened": bool(service.open_caller)})
+                    if path == "/api/caller/order":
+                        return self._send(200, {"favorites": service.play_favorites_order(body.get("ids") or [])})
+                except (ValueError, TypeError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(404, {"error": "not found"})
+            if path == "/api/gpu/check":
+                try:
+                    return self._send(200, {"started": service.gpu_recheck()})
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+            if path == "/api/update/seen":
+                return self._send(200, {"ok": service.update_seen()})
             if path == "/api/update/check":
                 threading.Thread(target=service.prepare_update, daemon=True).start()
                 return self._send(200, {"ok": True})

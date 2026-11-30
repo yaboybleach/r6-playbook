@@ -142,3 +142,33 @@ def test_launcher_and_cli_cmd(capsys):
     from r6playbook import __version__
     assert main(["--version"]) == 0 and capsys.readouterr().out.strip() == __version__
     assert cli_cmd("scan", "x.mp4")[1:] == ["-m", "r6playbook.cli", "scan", "x.mp4"]
+
+
+def test_outcome_after_the_restart(tmp_path):
+    priv, pub = _keys()
+    inst, meta = _release(tmp_path / "team", priv=priv)
+    out = tmp_path / "updates"
+    p = updates.prepare(inst, meta, out)
+    assert updates.outcome(out, "1.0.0b1") is None                                     # nothing installed yet
+    updates.install(p, meta, out, popen=lambda *a, **k: None, current="1.0.0b1")
+    o = updates.outcome(out, "1.0.0b1")
+    assert o["state"] == "installing" and o["to"] == "1.0.0b2" and o["notes"] == "Fixes"
+    log = out / "install.log"
+    log.write_text("2026-11-30 10:00:01.000   Rolling back changes.\n2026-11-30 10:00:02.000   Log closed.\n")
+    o = updates.outcome(out, "1.0.0b1")
+    assert o["state"] == "failed" and "Rolling back" in o["why"] and p.exists()        # kept for Try again
+    log.unlink()
+    assert updates.outcome(out, "1.0.0b1", now=__import__("time").time() + 3600)["state"] == "failed"   # never finished
+    o = updates.outcome(out, "1.0.0b2")
+    assert o["state"] == "updated" and not p.exists()                                  # the 1.3 GB copy is gone
+    updates.dismiss(out)
+    assert updates.outcome(out, "1.0.0b2") is None and (out / updates.LAST).exists()
+
+
+def test_install_log_result(tmp_path):
+    log = tmp_path / "install.log"
+    assert updates.install_log_result(log)[0] == "running"
+    log.write_text("2026-11-30 10:00:00.000   Setup version: Inno Setup 6\n")
+    assert updates.install_log_result(log)[0] == "running"
+    log.write_text("x   Installation process succeeded.\nx   Log closed.\n")
+    assert updates.install_log_result(log) == ("ok", "")

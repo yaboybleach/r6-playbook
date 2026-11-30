@@ -170,7 +170,8 @@ def rounds_of(match: dict, roster: set) -> list[dict]:
         if fb_name == "You":
             fb_name = me.get("name")
         fb_pid = next((pid for pid, (nm, _) in ops.items() if nm and nm == fb_name), None)
-        out.append({"match": match["id"], "map": match["map"], "round": n, "side": side, "won": r.get("won"),
+        out.append({"match": match["id"], "started": match.get("started"), "map": match["map"], "round": n,
+                    "side": side, "won": r.get("won"),
                     "site": x.get("site"), "planted": bool(x.get("plant")), "defused": bool(x.get("defuse")),
                     "first_blood": fb.get("by_team"), "first_pid": fb_pid,
                     "squad": sorted(pid for pid in ops if pid in roster),
@@ -327,7 +328,14 @@ def shared_habits(snaps: dict) -> list[dict]:
 
 # ---- the view -------------------------------------------------------------------------------
 
-def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None) -> dict:
+def gather(folder: Path | None, own_reps: list[dict], my_name: str | None = None) -> dict:
+    """The squad's matches and rounds, as the Team tab, the weekly report and the practice
+    focus all read them: {"squad", "rounds", "names", "team", "me", "roster", ...}."""
+    v = view(folder, own_reps, my_name, _raw=True)
+    return v
+
+
+def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, _raw: bool = False) -> dict:
     """Everything the Team tab shows. Names: a player's own name on the team (their snapshot,
     or my_name for you), else the roster's, else the in-game name of the latest match (which
     streamer mode changes every match)."""
@@ -364,6 +372,8 @@ def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None) 
         names[me["profile_id"]] = my_name
     squad = [m for m in matches if len(_ids(m["rep"]) & roster) >= min(SQUAD_MIN, max(1, len(roster)))]
     rounds = [r for m in squad for r in rounds_of(m, roster)]
+    if _raw:
+        return {"squad": squad, "rounds": rounds, "names": names, "team": team, "me": me, "roster": roster}
     results = [m["rep"].get("won") for m in squad]
     members = (team or {}).get("members") or [{"profile_id": p, "name": names.get(p, "?"), "main": True} for p in roster]
     players = []
