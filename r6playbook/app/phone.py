@@ -400,6 +400,18 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 return self._send(200, private(service.playbook(q.get("map"), q.get("side"), q.get("site"))))
             if path == "/api/team":
                 return self._send(200, phone_team(service))
+            if path in ("/api/board", "/api/board/img"):  # strat boards, read-only
+                from ..boards import BoardError
+                try:
+                    if path == "/api/board":
+                        b = service.board_get(q.get("play") or "", q.get("map") or None)
+                        return self._send(200, {"board": b["board"], "new": b["new"], "play": b["play"]})
+                    f = service.board_image_file(q.get("play") or "", q.get("map") or None, q.get("name") or "")
+                except BoardError as e:
+                    return self._send(400, {"error": str(e)})
+                if f is None:
+                    return self._send(404, {"error": "no picture"})
+                return self._send(200, f.read_bytes(), "image/jpeg")
             if path.startswith("/hls/"):       # the light stream: /hls/<match>/index.m3u8, /hls/<match>/<n>.ts
                 if "watch" not in (dev.get("perms") or []):
                     return self._send(403, {"error": "this phone can't watch recordings: allow it in R6 Playbook, Settings, Phone"})

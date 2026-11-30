@@ -224,11 +224,40 @@ async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",sid
   <div class="sub" style="margin-top:4px">${E(p.summary)}</div>
   <div class="sub" style="margin-top:8px">${h.n?`On ${E(b.map)}: <b style="color:var(--ink)">${PCT(h.rate)}</b> over ${h.n} rounds (${h.won} won)`:`On ${E(b.map)}: not called yet`}</div>
   ${h.n?`<div class="meter"><i style="width:${Math.round((h.rate||0)*100)}%"></i></div>`:""}
-  ${CAN_CALL()?`<button class="callb sm" data-call="${E(p.id)}" data-name="${E(p.name)}" data-site="${E(p.site||"")}">Call</button>`:""}</div>`}).join("");
+  ${CAN_CALL()?`<button class="callb sm" data-call="${E(p.id)}" data-name="${E(p.name)}" data-site="${E(p.site||"")}">Call</button>`:""}${(b.boards||{})[p.id]?` <button class="callb sm" style="background:transparent;color:var(--acc);border:1px solid var(--acc)" data-board="${E(p.id)}">Board</button>`:""}</div>`}).join("");
  if(b.recent.length)s+=`<h2>Recent calls</h2><div class="card" style="padding:4px 16px">`+b.recent.slice(0,10).map(r=>`<div class="row"><div class="grow"><div class="t">${E(r.play)}</div><div class="sub">${r.pending?"waiting for the match report":`${E(r.map||"")} R${E(r.round)} · ${E(r.source)}`}</div></div>${r.pending?"":r.won===true?'<span class="wl w">W</span>':r.won===false?'<span class="wl l">L</span>':""}</div>`).join("")+`</div>`;
  $("playbook").innerHTML=s;
  $("pq-map").onchange=e=>{PBQ.map=e.target.value;playbook()};
- document.querySelectorAll("[data-sd]").forEach(x=>x.onclick=()=>{PBQ.side=x.dataset.sd;playbook()})}
+ document.querySelectorAll("[data-sd]").forEach(x=>x.onclick=()=>{PBQ.side=x.dataset.sd;playbook()});
+ document.querySelectorAll("[data-board]").forEach(x=>x.onclick=()=>phBoard(x.dataset.board))}
+
+// ---- Strat board, read-only (drawn in R6 Playbook on the PC) ----
+const BCOL=["#ff9f43","#5aa9ff","#3ddc97","#ff6b5b","#c38bff","#ffd166"];
+const bcol=l=>{let h=0;for(const c of String(l||""))h=(h*31+c.charCodeAt(0))>>>0;return l?BCOL[h%BCOL.length]:"#ff9f43"};
+function bItem(it,H,op){const P=it.pts.map(p=>[p[0]*1000,p[1]*H]),c=bcol(it.label),[x,y]=P[0];
+ const pill=(x,y,t)=>{const w=Math.max(40,String(t).length*10+18);return `<rect x="${x-w/2}" y="${y-13}" width="${w}" height="26" rx="13" fill="${c}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#111">${E(t)}</text>`};
+ const line=w=>`<polyline points="${P.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${it.kind=="path"?` marker-end="url(#ar${BCOL.indexOf(c)})"`:""}/>`;
+ const g=it.kind=="path"?line(5)+(it.label?pill(x,y,it.label):""):it.kind=="draw"?line(4):it.kind=="op"?pill(x,y,it.label||"?")
+  :it.kind=="drone"?`<circle cx="${x}" cy="${y}" r="13" fill="#a99bff" stroke="#111" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#111">D</text>`
+  :it.kind=="breach"?`<rect x="${x-13}" y="${y-13}" width="26" height="26" rx="5" fill="#ffb547" stroke="#111" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#111">B</text>`
+  :it.kind=="smoke"?`<circle cx="${x}" cy="${y}" r="38" fill="#c9ced6" opacity=".45"/>`
+  :it.kind=="hold"?`<circle cx="${x}" cy="${y}" r="17" fill="none" stroke="#5aa9ff" stroke-width="5"/>`+(it.label?`<text x="${x}" y="${y+36}" text-anchor="middle" font-size="14" font-weight="700" fill="#5aa9ff" stroke="#111" stroke-width="3" paint-order="stroke">${E(it.label)}</text>`:"")
+  :`<rect x="${x}" y="${y-16}" width="${Math.max(60,String(it.label).length*9+20)}" height="30" rx="6" fill="#111" opacity=".82"/><text x="${x+10}" y="${y+5}" font-size="15" fill="#fff">${E(it.label)}</text>`;
+ return `<g opacity="${op}">${g}</g>`}
+let PB_B=null;
+async function phBoard(id){let r;try{r=await get(`/api/board?play=${encodeURIComponent(id)}&map=${encodeURIComponent(PBQ.map||"")}`)}catch(e){return fail("playbook",e)}
+ PB_B={...r,floor:r.board.floors[0].id,step:r.board.steps[0].id};phBoardDraw();scrollTo(0,0)}
+function phBoardDraw(){const B=PB_B.board,f=B.floors.find(x=>x.id==PB_B.floor)||B.floors[0],H=f.w&&f.h?Math.round(1000*f.h/f.w):562;
+ const order=Object.fromEntries(B.steps.map((s,i)=>[s.id,i])),si=order[PB_B.step];
+ const items=B.items.filter(it=>it.floor==f.id&&(it.step==null||order[it.step]<=si));
+ const svg=`<svg viewBox="0 0 1000 ${H}" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%"><defs>${BCOL.map((c,i)=>`<marker id="ar${i}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("")}</defs>${items.map(it=>bItem(it,H,it.step==null||it.step==PB_B.step?1:.35)).join("")}</svg>`;
+ $("playbook").innerHTML=`<button class="back" id="bback">‹ Playbook</button><div class="card"><div class="eyebrow">Board · ${E(PBQ.map||"")}</div><div class="map">${E(PB_B.play.name)}</div>
+  <div class="seg" style="margin-top:8px">${B.floors.map(x=>`<button data-bf="${E(x.id)}" class="${x.id==f.id?"on":""}">${E(x.name)}</button>`).join("")}</div></div>
+  <div style="position:relative;border-radius:12px;overflow:hidden;background:#0e1217">${f.image?`<img src="/api/board/img?play=${encodeURIComponent(PB_B.play.id)}&map=${encodeURIComponent(PBQ.map||"")}&name=${encodeURIComponent(f.image)}" style="display:block;width:100%">`:`<div style="aspect-ratio:16/9"></div>`}${svg}</div>
+  <h2>Steps</h2><div class="card" style="padding:4px 16px">${B.steps.map((s,i)=>`<button class="row" data-bs="${E(s.id)}" style="${s.id==PB_B.step?"color:var(--acc)":""}"><div class="grow"><div class="t">${i+1} · ${E(s.title||"Step "+(i+1))}</div><div class="sub">${E(s.text)}</div></div></button>`).join("")}</div>`;
+ $("bback").onclick=playbook;
+ document.querySelectorAll("[data-bf]").forEach(x=>x.onclick=()=>{PB_B.floor=x.dataset.bf;phBoardDraw()});
+ document.querySelectorAll("[data-bs]").forEach(x=>x.onclick=()=>{PB_B.step=x.dataset.bs;phBoardDraw()})}
 
 // ---- Team (r6playbook.team: the squad's matches from everyone's snapshots) ----
 async function team(){let t;try{t=await get("/api/team")}catch(e){return fail("team",e)}

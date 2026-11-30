@@ -399,3 +399,34 @@ def test_match_and_playbook_carry_the_map_link(service):
     assert d["map_link"] == "https://stratbook.gg/maps/bank"
     assert service.playbook("Bank", "attack")["map_link"] == "https://stratbook.gg/maps/bank"
     assert service.playbook("House", "attack")["map_link"] is None
+
+
+def test_phone_shows_boards_read_only(service, tmp_path):
+    import base64
+    import io
+
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new("RGB", (320, 180), (10, 20, 30)).save(b, "PNG")
+    img = service.board_image({"play": "s-fast-hit", "map": "Bank", "floor": "f1",
+                               "data": "data:image/png;base64," + base64.b64encode(b.getvalue()).decode()})
+    g = service.board_get("s-fast-hit", "Bank")["board"]
+    service.board_save({"play": "s-fast-hit", "map": "Bank", "board": {**g, "floors": [{**g["floors"][0], **img}],
+                        "items": [{"kind": "drone", "floor": "f1", "pts": [[0.5, 0.5]]}]}})
+    service.phone.apply(True, 0)
+    try:
+        base = service.phone.address
+        code, headers, _ = _get(service.phone.pair_link()["url"])
+        cookie = headers["Set-Cookie"].split(";")[0]
+        assert json.loads(_get(base + "api/playbook?map=Bank&side=attack", cookie)[2])["boards"] == {"s-fast-hit": True}
+        d = json.loads(_get(base + "api/board?play=s-fast-hit&map=Bank", cookie)[2])
+        assert d["board"]["items"][0]["kind"] == "drone" and "editable" not in d
+        code, h, body = _get(base + f"api/board/img?play=s-fast-hit&map=Bank&name={img['image']}", cookie)
+        assert code == 200 and h["Content-Type"] == "image/jpeg" and body[:2] == b"\xff\xd8"
+        assert _get(base + "api/board/img?play=s-fast-hit&map=Bank&name=../d.json", cookie)[0] == 404
+        req = urllib.request.Request(base + "api/board/save", data=b"{}", headers={"Cookie": cookie}, method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=5)
+        assert e.value.code == 405                                             # the phone can't change it
+    finally:
+        service.phone.stop()

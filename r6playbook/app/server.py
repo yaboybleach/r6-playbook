@@ -104,6 +104,19 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, devices_fn())
             if path == "/api/matches":
                 return self._send(200, service.matches())
+            if path in ("/api/board", "/api/board/img"):
+                from urllib.parse import parse_qs, urlsplit
+                from ..boards import BoardError
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                try:
+                    if path == "/api/board":
+                        return self._send(200, service.board_get(q.get("play") or "", q.get("map") or None))
+                    f = service.board_image_file(q.get("play") or "", q.get("map") or None, q.get("name") or "")
+                except BoardError as e:
+                    return self._send(400, {"error": str(e)})
+                if f is None:
+                    return self._send(404, {"error": "no picture"})
+                return self._send(200, f.read_bytes(), "image/jpeg")
             if path == "/api/scrims":
                 return self._send(200, service.scrims_view())
             if path == "/api/history":
@@ -368,6 +381,14 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (PlaybookError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
+            if path in ("/api/board/save", "/api/board/image"):
+                from ..boards import BoardError
+                try:
+                    return self._send(200, service.board_save(body) if path == "/api/board/save" else service.board_image(body))
+                except PermissionError as e:
+                    return self._send(403, {"error": str(e)})
+                except BoardError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/scrim":
                 try:
                     return self._send(200, service.scrim_set(body))

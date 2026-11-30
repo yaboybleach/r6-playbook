@@ -37,6 +37,28 @@ h2:first-child{margin-top:0}h2 small{letter-spacing:0;text-transform:none;font-w
 .tagx.scrim{background:rgba(90,169,255,.16);color:var(--def)}
 .scrimbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13.5px}
 .scrimbar input[type=text]{width:200px}
+#playbook.boarding>*:not(#pb-board){display:none!important}
+.bd-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.bd-title{font-size:19px;font-weight:700}
+.bd-floors{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto;align-items:center}
+.bd-floors .b.on{border-color:var(--acc);color:var(--acc)}
+.bd-tools{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.bd-tools .b{display:inline-flex;gap:6px;align-items:center;padding:6px 10px}
+.bd-tools .b.on{border-color:var(--acc);background:rgba(255,181,71,.12);color:var(--acc)}
+.bd-tools svg.i{width:15px;height:15px}
+.bd-tools input{width:150px}
+.bd-plan{position:relative;border-radius:12px;overflow:hidden;background:#0e1217;border:1px solid var(--line,#252b33);user-select:none;touch-action:none}
+.bd-plan img{display:block;width:100%;height:auto;pointer-events:none}
+.bd-plan svg.ov{position:absolute;inset:0;width:100%;height:100%}
+.bd-plan.edit svg.ov{cursor:crosshair}.bd-plan.edit.move svg.ov{cursor:grab}
+.bd-empty{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--sub,#8a929c);text-align:center;padding:20px}
+.bd-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
+.bd-step{border:1px solid var(--line,#252b33);border-radius:12px;padding:10px;display:grid;gap:6px;cursor:pointer;background:var(--card,#14181e)}
+.bd-step.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.bd-step input,.bd-step textarea{width:100%;font:inherit}
+.bd-step textarea{min-height:52px;resize:vertical;font-size:13px}
+.bd-step .t{font-weight:650}.bd-step .x{font-size:13px;color:var(--sub,#8a929c);white-space:pre-wrap}
+.bd-note-in{position:absolute;z-index:3;width:200px}
 .imp{display:inline-block;min-width:44px;text-align:center;padding:2px 7px;border-radius:7px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
 .imp.hi{background:rgba(61,220,151,.18);color:var(--pos)}.imp.mid{background:rgba(255,181,71,.16);color:var(--acc)}.imp.lo{background:rgba(255,107,91,.18);color:var(--neg)}
 .imp-parts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 14px;padding:8px 4px;font-size:13px}
@@ -365,6 +387,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 </section>
 
 <section id="playbook" class="hidden">
+ <div id="pb-board" class="hidden"></div>
  <div class="pb-bar"><h2 style="margin:0">Playbook</h2>
   <select id="pb-map" title="Map"></select>
   <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
@@ -768,6 +791,7 @@ function renderPlays(){const F=FOLDERS.some(([k])=>k==pbFolder)?pbFolder:"favori
     ${p.origin=="team"?`<button class="link" data-talk="${E(p.id)}">Comments${p.talk&&p.talk.comments?" ("+p.talk.comments+")":""}${PB.team.editor&&p.talk&&p.talk.pending?` <span class="badge igl">${p.talk.pending} to review</span>`:""}</button>`:
      (PB.team.editor?`<button class="link" data-share="${E(p.id)}" title="Add this play to the team playbook">Share with team</button>`:"")}
     <button class="link" data-send="${E(p.id)}" title="Send this play to the squad in Messages">Send</button>
+    ${(PB.boards||{})[p.id]?`<button class="link" data-board="${E(p.id)}" title="The play drawn on your screenshots of ${E(PB.map)}">Board</button>`:(p.origin!="team"||PB.team.editor)?`<button class="link" data-board="${E(p.id)}" title="Draw this play on your own screenshots of ${E(PB.map)}">Make a board</button>`:""}
     ${!p.map&&p.origin!="team"?`<button class="link" data-copy="${E(p.id)}" title="Make your own version of this play for ${E(PB.map)}">Copy for ${E(PB.map)}</button>`:""}</div></div>`}).join("");
  const hid=PB.all.filter(p=>p.hidden).length;$("pb-hidden-btn").textContent=hid?`Show ${hid} hidden starter play${hid==1?"":"s"}`:"";
  $("pb-empty").classList.toggle("hidden",L.length>0);
@@ -779,6 +803,7 @@ function renderPlays(){const F=FOLDERS.some(([k])=>k==pbFolder)?pbFolder:"favori
   const r=await post("/api/playbook/favorite",{id:p.id,on});if(r.error){toast(r.error);return}
   PB.plays.forEach(q=>q.fav=r.favorites.includes(q.id));toast(on?`${p.name} is in Favorites`:`${p.name} is out of Favorites`);renderPlays()});
  $("pb-plays").querySelectorAll("[data-call]").forEach(x=>x.onclick=()=>pbCall(x.dataset.call,pbState.site||""));
+ $("pb-plays").querySelectorAll("[data-board]").forEach(x=>x.onclick=()=>boardOpen(x.dataset.board));
  $("pb-plays").querySelectorAll("[data-edit]").forEach(x=>{const p=PB.all.find(p=>p.id==x.dataset.edit);x.onclick=()=>pbEdit(p,p.origin=="team"?"team":"mine")});
  $("pb-plays").querySelectorAll("[data-suggest]").forEach(x=>x.onclick=()=>pbEdit(PB.all.find(p=>p.id==x.dataset.suggest),"suggest"));
  $("pb-plays").querySelectorAll("[data-talk]").forEach(x=>x.onclick=()=>pbTalk(x.dataset.talk));
@@ -1391,6 +1416,119 @@ const IMP=v=>v==null?'<span class="dim">–</span>':`<span class="imp ${v>=1.1?"
 const IMPN={kpr:"Kills per round",kost:"KOST",srv:"Survival",opening:"Opening duels",multi:"Multikills",obj:"Plants and defuses",trade:"Trades",clutch:"Clutches"};
 function impParts(p){const xs=Object.entries(p.impact_parts||{}).sort((a,b)=>b[1]-a[1]);
  return `<div class="imp-parts">${xs.map(([k,v])=>`<div><span class="${v>0.005?"pos":v<-0.005?"neg":"zero"}">${v>=0?"+":""}${v.toFixed(2)}</span> <span class="sub">${IMPN[k]||k}</span></div>`).join("")}</div>`}
+// ---- Strat board (r6playbook.boards): your screenshot, operator paths and utility, step by step ----
+let BD=null,BD_T=null,BD_PLAY=null;
+const BD_TOOLS=[["move","Move","M4 3l14 7-6 2-2 6z"],["path","Path","M5 19c5 0 4-14 14-14"],["op","Operator","M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c1-4 4-6 8-6s7 2 8 6"],
+ ["drone","Drone","M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M4 8h5M15 8h5M4 16h5M15 16h5"],["breach","Breach","M5 5h14v14H5zM9 12h6"],["smoke","Smoke","M7 17a4 4 0 0 1 0-8 5 5 0 0 1 9.5-1A4 4 0 0 1 17 17z"],
+ ["hold","Hold","M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"],["note","Note","M5 6h14M12 6v13"],["draw","Draw","M4 20l4-1 11-11-3-3L5 16z"],["erase","Erase","M4 20h10M7 16l9-9 4 4-9 9H7z"]];
+const BD_COL=["#ff9f43","#5aa9ff","#3ddc97","#ff6b5b","#c38bff","#ffd166"];
+const bdCol=l=>{let h=0;for(const c of String(l||""))h=(h*31+c.charCodeAt(0))>>>0;return l?BD_COL[h%BD_COL.length]:"#ff9f43"};
+const bdFloor=()=>BD.board.floors.find(f=>f.id==BD.floor)||BD.board.floors[0];
+const bdH=()=>{const f=bdFloor();return f.w&&f.h?Math.round(1000*f.h/f.w):562};
+async function boardOpen(playId){BD_PLAY=playId;let r;try{r=await (await fetch(`/api/board?play=${encodeURIComponent(playId)}&map=${encodeURIComponent(PB.map||"")}`,{cache:"no-store"})).json()}catch(e){toast("Couldn't open the board");return}
+ if(r.error){toast(r.error);return}
+ BD={...r,map:PB.map,floor:r.board.floors[0].id,step:r.board.steps[0].id,tool:r.editable?"path":"move",label:(r.play.operators||[])[0]||"",undo:[],draft:null,playing:null};
+ $("playbook").classList.add("boarding");$("pb-board").classList.remove("hidden");bdRender();scrollTo(0,0)}
+function boardClose(){if(BD&&BD.playing)clearInterval(BD.playing);if(BD_T){clearTimeout(BD_T);bdSave()}
+ $("playbook").classList.remove("boarding");$("pb-board").classList.add("hidden");BD=null;playbook()}
+function bdSnap(){BD.undo.push(JSON.stringify({floors:BD.board.floors,steps:BD.board.steps,items:BD.board.items}));if(BD.undo.length>60)BD.undo.shift()}
+function bdChanged(){if(!BD.editable)return;$("bd-status").textContent="Saving…";clearTimeout(BD_T);BD_T=setTimeout(bdSave,700)}
+async function bdSave(){BD_T=null;if(!BD||!BD.editable)return;const r=await post("/api/board/save",{play:BD.play.id,map:BD.map,board:BD.board});
+ if($("bd-status"))$("bd-status").textContent=r&&r.error?r.error:(BD.team?"Saved: your squad sees it":"Saved")}
+function bdUndo(){if(!BD.undo.length)return;Object.assign(BD.board,JSON.parse(BD.undo.pop()));bdRender();bdChanged()}
+function bdItemSvg(it,H,op){const P=it.pts.map(p=>[p[0]*1000,p[1]*H]),c=bdCol(it.label),[x,y]=P[0];
+ const pill=(x,y,t)=>{const w=Math.max(40,String(t).length*10+18);return `<rect x="${x-w/2}" y="${y-13}" width="${w}" height="26" rx="13" fill="${c}"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#111">${E(t)}</text>`};
+ let g="";
+ if(it.kind=="path")g=`<polyline points="${P.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" marker-end="url(#bd-ar-${BD_COL.indexOf(c)})"/>`+(it.label?pill(x,y,it.label):`<circle cx="${x}" cy="${y}" r="7" fill="${c}"/>`);
+ else if(it.kind=="draw")g=`<polyline points="${P.map(p=>p.join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>`;
+ else if(it.kind=="op")g=pill(x,y,it.label||"?");
+ else if(it.kind=="drone")g=`<circle cx="${x}" cy="${y}" r="13" fill="#a99bff" stroke="#111" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#111">D</text>`;
+ else if(it.kind=="breach")g=`<rect x="${x-13}" y="${y-13}" width="26" height="26" rx="5" fill="#ffb547" stroke="#111" stroke-width="2"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="14" font-weight="800" fill="#111">B</text>`;
+ else if(it.kind=="smoke")g=`<circle cx="${x}" cy="${y}" r="38" fill="#c9ced6" opacity=".45"/>`;
+ else if(it.kind=="hold")g=`<circle cx="${x}" cy="${y}" r="17" fill="none" stroke="#5aa9ff" stroke-width="5"/>`+(it.label?`<text x="${x}" y="${y+36}" text-anchor="middle" font-size="14" font-weight="700" fill="#5aa9ff" stroke="#111" stroke-width="3" paint-order="stroke">${E(it.label)}</text>`:"");
+ else if(it.kind=="note"){const w=Math.max(60,String(it.label).length*9+20);g=`<rect x="${x}" y="${y-16}" width="${w}" height="30" rx="6" fill="#111" opacity=".82"/><text x="${x+10}" y="${y+5}" font-size="15" fill="#fff">${E(it.label)}</text>`}
+ return `<g data-it="${E(it.id)}" opacity="${op}">${g}</g>`}
+function bdOverlay(){const H=bdH(),si=BD.board.steps.findIndex(s=>s.id==BD.step);
+ const order=Object.fromEntries(BD.board.steps.map((s,i)=>[s.id,i]));
+ const items=BD.board.items.filter(it=>it.floor==bdFloor().id&&(it.step==null||order[it.step]<=si));
+ const marks=BD_COL.map((c,i)=>`<marker id="bd-ar-${i}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${c}"/></marker>`).join("");
+ const draft=BD.draft&&BD.draft.pts.length?bdItemSvg({...BD.draft,id:"draft"},H,.8):"";
+ return `<svg class="ov" viewBox="0 0 1000 ${H}" preserveAspectRatio="none"><defs>${marks}</defs>${items.map(it=>bdItemSvg(it,H,it.step==null||it.step==BD.step?1:.35)).join("")}${draft}</svg>`}
+function bdRender(){if(!BD)return;const b=BD.board,f=bdFloor(),ed=BD.editable,pl=BD.play;
+ const img=f.image?`<img src="/api/board/img?play=${encodeURIComponent(pl.id)}&map=${encodeURIComponent(BD.map||"")}&name=${encodeURIComponent(f.image)}" alt="${E(f.name)} screenshot">`:"";
+ const ops=[...new Set([...(pl.operators||[]),...b.items.map(i=>i.label).filter(Boolean)])];
+ $("pb-board").innerHTML=`<div class="bd-head"><button class="b" id="bd-back">&larr; Playbook</button>
+   <div><div class="sub">Playbook › ${E(pl.name)} › Board${BD.team?' <span class="tag team">team</span>':""}</div><div class="bd-title">${E(BD.map||"Any map")}${pl.side&&pl.side!="any"?" · "+E(pl.side):""}${pl.site?" · "+E(pl.site):""}</div></div>
+   <div class="bd-floors">${b.floors.map(x=>`<button class="b${x.id==f.id?" on":""}" data-bdf="${E(x.id)}" title="${ed?"Double-click to rename":""}">${E(x.name)}</button>`).join("")}
+    ${ed?`<button class="b" id="bd-addf" title="Add a floor">+ Floor</button>${b.floors.length>1?`<button class="link" id="bd-delf">Remove ${E(f.name)}</button>`:""}`:""}
+    <span class="sub" id="bd-status">${ed?(BD.new?"New board":""):(BD.team?"The IGL's board (view only)":"")}</span></div></div>
+  ${ed?`<div class="bd-tools">${BD_TOOLS.map(([k,t,d])=>`<button class="b${BD.tool==k?" on":""}" data-bdt="${k}" title="${t}"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${t}</button>`).join("")}
+   <input type="text" id="bd-op" list="bd-ops" placeholder="Operator" value="${E(BD.label)}" title="The operator for paths, markers and holds" maxlength="30"><datalist id="bd-ops">${ops.map(o=>`<option value="${E(o)}">`).join("")}</datalist>
+   <button class="b" id="bd-undo" title="Undo (Ctrl+Z)">Undo</button><button class="b" id="bd-shot">${f.image?"Change screenshot":"Add screenshot"}</button><input type="file" id="bd-file" accept="image/*" class="hidden"></div>`:""}
+  <div class="bd-plan${ed?" edit":""}${BD.tool=="move"?" move":""}" id="bd-plan">${img||`<div class="bd-empty"><b style="color:var(--ink)">No screenshot for ${E(f.name)} yet</b><span>Take one in the game (the drone view or the map), then ${ed?"add it here or paste it with Ctrl+V":"ask the IGL to add one"}.</span>${ed?'<button class="b primary" id="bd-shot2">Add screenshot</button>':""}</div>`}${bdOverlay()}</div>
+  <div class="bd-steps">${b.steps.map((s,i)=>`<div class="bd-step${s.id==BD.step?" on":""}" data-bds="${E(s.id)}">${ed&&s.id==BD.step?
+     `<input data-bdst="title" value="${E(s.title)}" placeholder="Step ${i+1}" maxlength="40"><textarea data-bdst="text" placeholder="What happens in this step" maxlength="300">${E(s.text)}</textarea>${b.steps.length>1?'<button class="link" data-bddel="1" style="justify-self:start">Remove step</button>':""}`:
+     `<div class="t">${i+1} · ${E(s.title||"Step "+(i+1))}</div><div class="x">${E(s.text)}</div>`}</div>`).join("")}
+   ${ed?'<button class="b" id="bd-adds" style="align-self:start">+ Step</button>':""}</div>
+  <div class="btns" style="margin-top:10px"><button class="b" id="bd-play">${BD.playing?"Stop":"Play steps"}</button><span class="sub">Items show from their step on; earlier steps are faded.</span></div>`;
+ $("bd-back").onclick=boardClose;
+ document.querySelectorAll("[data-bdf]").forEach(x=>{x.onclick=()=>{BD.floor=x.dataset.bdf;BD.draft=null;bdRender()};
+  if(ed)x.ondblclick=()=>{const fl=b.floors.find(q=>q.id==x.dataset.bdf),inp=document.createElement("input");inp.value=fl.name;inp.maxLength=20;inp.style.width="90px";
+   x.replaceWith(inp);inp.focus();inp.select();const done=ok=>{const n=inp.value.trim();if(ok&&n&&n!=fl.name){bdSnap();fl.name=n;bdChanged()}bdRender()};
+   inp.onkeydown=k=>{if(k.key=="Enter")done(true);if(k.key=="Escape")done(false)};inp.onblur=()=>done(true)}});
+ document.querySelectorAll("[data-bds]").forEach(x=>x.onclick=e=>{if(e.target.closest("input,textarea,button"))return;BD.step=x.dataset.bds;BD.draft=null;bdRender()});
+ $("bd-play").onclick=()=>{if(BD.playing){clearInterval(BD.playing);BD.playing=null;bdRender();return}
+  let i=0;BD.step=b.steps[0].id;BD.playing=setInterval(()=>{i++;if(i>=b.steps.length){clearInterval(BD.playing);BD.playing=null}else BD.step=b.steps[i].id;bdRender()},2200);bdRender()};
+ if(!ed)return;
+ document.querySelectorAll("[data-bdt]").forEach(x=>x.onclick=()=>{bdFinish();BD.tool=x.dataset.bdt;bdRender()});
+ $("bd-op").oninput=e=>BD.label=e.target.value.trim();
+ $("bd-undo").onclick=bdUndo;
+ const pick=()=>$("bd-file").click();$("bd-shot").onclick=pick;if($("bd-shot2"))$("bd-shot2").onclick=pick;
+ $("bd-file").onchange=e=>{const file=e.target.files[0];if(file)bdImage(file)};
+ $("bd-addf").onclick=()=>{bdSnap();let n=b.floors.length+1,id;do{id="f"+Math.random().toString(36).slice(2,7)}while(b.floors.some(q=>q.id==id));
+  b.floors.push({id,name:n+"F",image:null});BD.floor=id;bdRender();bdChanged()};
+ if($("bd-delf"))$("bd-delf").onclick=()=>{if(!confirm(`Remove ${f.name} and everything drawn on it?`))return;bdSnap();b.floors=b.floors.filter(q=>q.id!=f.id);b.items=b.items.filter(i=>i.floor!=f.id);BD.floor=b.floors[0].id;bdRender();bdChanged()};
+ $("bd-adds").onclick=()=>{bdSnap();const id="s"+Math.random().toString(36).slice(2,7);b.steps.push({id,title:["Prep","Set","Hit","Plant","Post-plant"][b.steps.length]||"Step "+(b.steps.length+1),text:""});BD.step=id;bdRender();bdChanged()};
+ document.querySelectorAll("[data-bdst]").forEach(x=>x.oninput=()=>{const s=b.steps.find(q=>q.id==BD.step);s[x.dataset.bdst]=x.value;bdChanged()});
+ const del=document.querySelector("[data-bddel]");if(del)del.onclick=()=>{const n=b.items.filter(i=>i.step==BD.step).length;if(n&&!confirm(`Remove this step and the ${n} thing${n==1?"":"s"} drawn in it?`))return;
+  bdSnap();b.items=b.items.filter(i=>i.step!=BD.step);b.steps=b.steps.filter(q=>q.id!=BD.step);BD.step=b.steps[0].id;bdRender();bdChanged()};
+ bdBindPlan()}
+function bdNorm(e){const r=$("bd-plan").querySelector("svg.ov").getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))]}
+function bdAdd(it){bdSnap();BD.board.items.push({id:Math.random().toString(36).slice(2,10),floor:bdFloor().id,step:BD.step,label:"",...it});bdRender();bdChanged()}
+function bdFinish(){const d=BD&&BD.draft;if(!d)return;BD.draft=null;if(d.pts.length>=2)bdAdd(d);else bdRender()}
+function bdRedrawOverlay(){const svg=$("bd-plan").querySelector("svg.ov"),t=document.createElement("div");t.innerHTML=bdOverlay();
+ svg.innerHTML=t.firstElementChild.innerHTML}             // same element: a drag in progress and its pointer capture carry on
+function bdBindPlan(){bdBindSvg()}
+function bdBindSvg(){const svg=$("bd-plan").querySelector("svg.ov");let drag=null;
+ svg.onpointerdown=e=>{const p=bdNorm(e),t=BD.tool,hit=e.target.closest("[data-it]");
+  if(t=="move"){if(!hit)return;const it=BD.board.items.find(i=>i.id==hit.dataset.it);if(!it)return;bdSnap();drag={it,p,orig:it.pts.map(q=>q.slice())};svg.setPointerCapture(e.pointerId);return}
+  if(t=="erase"){if(!hit)return;bdSnap();BD.board.items=BD.board.items.filter(i=>i.id!=hit.dataset.it);bdRender();bdChanged();return}
+  if(t=="path"){if(!BD.draft)BD.draft={kind:"path",pts:[],label:BD.label,floor:bdFloor().id,step:BD.step};
+   const l=BD.draft.pts[BD.draft.pts.length-1];if(!l||Math.hypot(p[0]-l[0],p[1]-l[1])>.006)BD.draft.pts.push(p);bdRedrawOverlay();return}
+  if(t=="draw"){BD.draft={kind:"draw",pts:[p],label:BD.label};drag={draw:true};svg.setPointerCapture(e.pointerId);return}
+  if(t=="note"){e.preventDefault();bdNoteInput(e,p);return}
+  bdAdd({kind:t,pts:[p],label:["op","hold"].includes(t)?BD.label:""});if(t=="op"&&!BD.label)toast("Type the operator's name in the Operator box first, then place it")};
+ svg.onpointermove=e=>{if(!drag)return;const p=bdNorm(e);
+  if(drag.draw){const l=BD.draft.pts[BD.draft.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])>.004){BD.draft.pts.push(p);bdRedrawOverlay()}return}
+  const dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];drag.it.pts=drag.orig.map(q=>[Math.min(1,Math.max(0,q[0]+dx)),Math.min(1,Math.max(0,q[1]+dy))]);bdRedrawOverlay()};
+ svg.onpointerup=()=>{if(!drag)return;const d=drag;drag=null;if(d.draw)bdFinish();else{bdRender();bdChanged()}};
+ svg.ondblclick=()=>{if(BD.tool=="path"&&BD.draft)bdFinish()}}
+function bdNoteInput(e,p){const plan=$("bd-plan"),r=plan.getBoundingClientRect(),inp=document.createElement("input");
+ inp.className="bd-note-in";inp.placeholder="Note, then Enter";inp.maxLength=30;inp.style.left=(e.clientX-r.left)+"px";inp.style.top=(e.clientY-r.top-14)+"px";plan.appendChild(inp);
+ setTimeout(()=>inp.focus(),0);let gone=false;                           // focus after the click ends, or its mouse-up takes it away
+ const done=ok=>{if(gone)return;gone=true;const v=inp.value.trim();inp.remove();if(ok&&v)bdAdd({kind:"note",pts:[p],label:v})};
+ inp.onpointerdown=k=>k.stopPropagation();
+ inp.onkeydown=k=>{if(k.key=="Enter")done(true);if(k.key=="Escape")done(false)};inp.onblur=()=>{if(inp.value.trim())done(true);else setTimeout(()=>{if(document.activeElement!==inp)done(false)},250)}}
+async function bdImage(file){if(!BD||!BD.editable)return;if(!/^image\//.test(file.type)){toast("That isn't a picture");return}
+ $("bd-status").textContent="Adding the screenshot…";const data=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(file)});
+ const r=await post("/api/board/image",{play:BD.play.id,map:BD.map,floor:bdFloor().id,data});
+ if(!r||r.error){$("bd-status").textContent=(r&&r.error)||"The screenshot couldn't be added";return}
+ bdSnap();Object.assign(bdFloor(),r);bdRender();bdChanged()}
+document.addEventListener("paste",e=>{if(!BD||!BD.editable||$("pb-board").classList.contains("hidden")||e.target.closest("input,textarea"))return;
+ const f=[...(e.clipboardData||{}).items||[]].find(i=>i.type&&i.type.startsWith("image/"));if(f){e.preventDefault();bdImage(f.getAsFile())}});
+document.addEventListener("keydown",e=>{if(!BD||$("pb-board").classList.contains("hidden"))return;
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()=="z"&&!e.target.closest("input,textarea")){e.preventDefault();bdUndo()}
+ if(e.key=="Enter"&&BD.draft&&!e.target.closest("input,textarea"))bdFinish();if(e.key=="Escape"&&BD.draft){BD.draft=null;bdRender()}});
 let SCRIM=null;
 function renderScrim(d){SCRIM=d.scrim||null;$("d-scrim").classList.toggle("hidden",!SCRIM||!SCRIM.key);if(!SCRIM)return;
  $("d-scrim-on").checked=SCRIM.on;$("d-scrim-opp").value=SCRIM.opponent||"";$("d-scrim-note").value=SCRIM.note||"";

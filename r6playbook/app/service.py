@@ -140,6 +140,7 @@ class Service:
         self._call_lock = threading.RLock()     # a take-back waits for a call still being saved
         self.gpu_path = Path(playbook_dir) / "gpu.json" if playbook_dir else _data("gpu.json")
         self.scrim_store = Path(playbook_dir) / "scrims.json" if playbook_dir else _data("scrims.json")
+        self.board_dir = Path(playbook_dir) / "boards" if playbook_dir else _data("boards")
         self._gpu_proc = None
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
@@ -1289,6 +1290,7 @@ class Service:
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
                 "scrim_records": self._scrim_records(),
+                "boards": self.board_list(map_name, [p["id"] for p in b["plays"]]),
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
                                                "aliases", "origin", "hidden", "by", "updated", "operators", "source")} for p in plays]}
 
@@ -1469,6 +1471,97 @@ class Service:
                                    "It goes worse than your usual rounds here: change how you run it or call another play."),
                         "gap": abs(rec["shrunk"] - base["rate"]) * rec["n"]})
         return sorted(out, key=lambda x: -x["gap"])[:top]
+
+    # --- strat boards (r6playbook.boards) --------------------------------------------------------
+    def _board_dirs(self, play_id: str) -> dict:
+        """Where a play's boards are read from and written to: yours locally; a team play's in the
+        IGL's and backups' team folders (only they write)."""
+        from .. import boards, teamplay
+        if not str(play_id).startswith("t-"):
+            return {"team": False, "read": [self.board_dir], "write": self.board_dir}
+        ctx = self._team_ctx()
+        if not ctx["on"]:
+            raise boards.BoardError("a team play's board needs the team folder (Settings, Team)")
+        ed = teamplay.editors(ctx["team"])
+        dirs = []
+        for f in sorted(Path(ctx["folder"]).glob(f"*/{teamplay.PLAYS}")):
+            try:
+                if json.loads(f.read_text(encoding="utf-8")).get("by_pid") in ed:
+                    dirs.append(f.parent / "boards")
+            except (OSError, ValueError):
+                continue
+        can = bool(ctx["me"] and ctx["me"].get("profile_id") in ed)
+        mine = teamplay.my_dir(ctx["folder"], ctx["me"]) / "boards" if can else None
+        if mine and mine not in dirs:
+            dirs.append(mine)
+        return {"team": True, "read": dirs, "write": mine, "me": (ctx["me"] or {}).get("name")}
+
+    def board_get(self, play_id: str, map_name: str | None) -> dict:
+        from .. import boards
+        w = self._board_dirs(play_id)
+        if w["team"]:
+            b, src = boards.team_board(None, w["read"], play_id, map_name)
+        else:
+            b, src = boards.load(w["write"], play_id, map_name), w["write"]
+        from .. import playbook, teamplay
+        ctx = self._team_ctx()
+        plays = {p["id"]: p for p in playbook.load(self.play_store)
+                 + (teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else [])}
+        p = plays.get(play_id) or {}
+        return {"board": b or boards.empty(play_id, map_name), "new": b is None, "editable": w["write"] is not None,
+                "team": w["team"], "play": {"id": play_id, "name": p.get("name") or play_id, "side": p.get("side"),
+                                             "operators": p.get("operators") or [], "site": p.get("site")}}
+
+    def _board_src(self, play_id: str, map_name: str | None):
+        from .. import boards
+        w = self._board_dirs(play_id)
+        if w["team"]:
+            return boards.team_board(None, w["read"], play_id, map_name)[1], w
+        return w["write"], w
+
+    def board_save(self, body: dict) -> dict:
+        from .. import boards
+        play_id, map_name = str(body.get("play") or ""), body.get("map") or None
+        if not play_id:
+            raise boards.BoardError("no play")
+        src, w = self._board_src(play_id, map_name)
+        if w["write"] is None:
+            raise PermissionError("only the IGL or a backup IGL changes a team play's board")
+        b = boards.clean(body.get("board") or {}, play_id, map_name)
+        return boards.save(w["write"], b, by=w.get("me"), images_from=src)
+
+    def board_image(self, body: dict) -> dict:
+        from .. import boards
+        play_id, map_name = str(body.get("play") or ""), body.get("map") or None
+        w = self._board_dirs(play_id)
+        if w["write"] is None:
+            raise PermissionError("only the IGL or a backup IGL changes a team play's board")
+        return boards.save_image(w["write"], play_id, map_name, str(body.get("floor") or ""), str(body.get("data") or ""))
+
+    def board_image_file(self, play_id: str, map_name: str | None, name: str):
+        from .. import boards
+        try:
+            w = self._board_dirs(play_id)
+        except boards.BoardError:
+            return None
+        for d in ([w["write"]] if w["write"] else []) + list(w["read"]):
+            f = boards.image_file(d, name)
+            if f:
+                return f
+        return None
+
+    def board_list(self, map_name: str | None, play_ids: list[str]) -> dict:
+        """{play id: True} for the plays with a board on this map (the Playbook shows a button)."""
+        from .. import boards
+        out = {}
+        for pid in play_ids:
+            try:
+                w = self._board_dirs(pid)
+            except boards.BoardError:
+                continue
+            if boards.has_board(w["read"] or [w["write"]], pid, map_name):
+                out[pid] = True
+        return out
 
     def _scrim_records(self) -> dict:
         """{play id: {"won", "called"}}: how each play went in scrims (kept out of its record)."""
