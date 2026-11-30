@@ -135,8 +135,11 @@ function moments(ms,mid){if(!ms.length)return"";return `<h2>Moments</h2><div cla
  ms.map(m=>`<div class="row"${mid!=null&&m.t!=null?` data-watch="${E(mid)}" data-t="${E(m.t)}"`:""}><div class="score ${SC(m.score)}">${PTS(m.score)}</div><div class="grow"><div class="t">${E(m.title)}</div><div class="sub">${E(m.sub)}</div></div>${mid!=null?WATCH(m.t,mid):""}</div>`).join("")+`</div>`}
 function seekTo(t){const v=$("pv");if(!v||t==null||isNaN(t))return;const go=()=>{v.currentTime=Math.max(0,t-LEAD_S);v.play().catch(()=>{});v.scrollIntoView({behavior:"smooth",block:"start"})};
  if(v.readyState>=1)go();else v.addEventListener("loadedmetadata",go,{once:true})}
-function player(id){return `<div class="card" style="padding:8px"><video id="pv" src="/video/${E(id)}" controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;max-height:60vh"></video>
- <div class="sub" style="margin-top:6px">Streamed from your PC. Tap a fight or a moment to jump to it.</div></div>`}
+// the light 720p stream where the browser plays HLS itself (Safari, iPhone), else the recording
+const HLS=()=>!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl");
+function player(id){const src=HLS()?`/hls/${E(id)}/index.m3u8`:`/video/${E(id)}`;
+ return `<div class="card" style="padding:8px"><video id="pv" src="${src}" controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;max-height:60vh"></video>
+ <div class="sub" style="margin-top:6px">Streamed from your PC${HLS()?" at 720p":""}. Tap a fight or a moment to jump to it.</div></div>`}
 document.addEventListener("click",e=>{const w=e.target.closest("[data-watch]");if(!w)return;e.stopPropagation();
  const t=parseFloat(w.dataset.t);if($("pv")&&String(CUR_MATCH)==w.dataset.watch)return seekTo(t);
  show("matches",true);match(w.dataset.watch,t)},true);

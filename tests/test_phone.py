@@ -362,7 +362,22 @@ def test_phone_watches_recordings_only_when_allowed(service, tmp_path):
         assert _get(base + f"video/{mid}")[0] == 401                            # no key
         assert _get(base + "video/999", cookie)[0] == 404
         assert _get(base + "video/..%2Fs.json", cookie)[0] == 404              # ids only, never paths
+        made = []                                                               # the light stream (HLS)
+        seg = phone.phonevideo.Segments(maker=lambda v, n, threads=0: made.append(n) or b"TS%d" % n)
+        seg.duration = lambda v: 13.0
+        old_seg, phone.SEGMENTS = phone.SEGMENTS, seg
+        try:
+            code, h, body = _get(base + f"hls/{mid}/index.m3u8", cookie)
+            assert code == 200 and h["Content-Type"] == "application/vnd.apple.mpegurl" and b"2.ts" in body
+            code, h, body = _get(base + f"hls/{mid}/1.ts", cookie)
+            assert (code, h["Content-Type"], body) == (200, "video/mp2t", b"TS1") and made[0] == 1
+            assert _get(base + f"hls/{mid}/9.ts", cookie)[0] == 404
+            assert _get(base + "hls/999/index.m3u8", cookie)[0] == 404
+            assert _get(base + f"hls/{mid}/index.m3u8")[0] == 401
+        finally:
+            phone.SEGMENTS = old_seg
         assert service.phone.devices.set_perm(dev["id"], "watch", False)
+        assert _get(base + f"hls/{mid}/index.m3u8", cookie)[0] == 403
         assert service.phone.devices.list()[0]["perms"] == ["view", "call"]
         assert _get(base + f"video/{mid}", cookie)[0] == 403
         assert not service.phone.devices.set_perm(dev["id"], "view", False)     # view stays

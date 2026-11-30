@@ -18,7 +18,8 @@ says why, instead of a black screen. Without certificates it serves plain http a
 
 Each phone has permissions: "view" (every paired phone: stats, tips, the playbook, the team
 view), "watch" (Settings, per phone: your recordings, streamed from this PC so the phone can watch
-a match from any moment; only matches in the history, by their id, never a file path) and "call",
+a match from any moment, as a light 720p stream made on request (r6playbook.phonevideo), or the
+recording itself; only matches in the history, by their id, never a file path) and "call",
 which Settings turns on per phone: calling a play from the phone's Playbook,
 the same as a click in the app, and taking back a call it made in the last few minutes. Calls are
 POSTs with the phone's key, a JSON body and the X-R6-Phone header (a page on another site can't
@@ -45,6 +46,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+from .. import phonevideo
 from ..paths import data as _data
 DEVICES = _data("phone_devices.json")
 PAGE = Path(__file__).with_name("phone.html")
@@ -398,6 +400,22 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 return self._send(200, private(service.playbook(q.get("map"), q.get("side"), q.get("site"))))
             if path == "/api/team":
                 return self._send(200, phone_team(service))
+            if path.startswith("/hls/"):       # the light stream: /hls/<match>/index.m3u8, /hls/<match>/<n>.ts
+                if "watch" not in (dev.get("perms") or []):
+                    return self._send(403, {"error": "this phone can't watch recordings: allow it in R6 Playbook, Settings, Phone"})
+                bits = path.split("/")
+                mid, leaf = (bits[2], bits[3]) if len(bits) == 4 else ("", "")
+                f = service.match_file(int(mid), "video") if mid.isdigit() else None
+                if f is None:
+                    return self._send(404, {"error": "no video"})
+                if leaf == "index.m3u8":
+                    return self._send(200, phonevideo.playlist(SEGMENTS.duration(f)).encode(),
+                                      "application/vnd.apple.mpegurl")
+                n = leaf[:-3] if leaf.endswith(".ts") else ""
+                if not n.isdigit() or int(n) * phonevideo.SEG_S > SEGMENTS.duration(f):
+                    return self._send(404, {"error": "no such piece"})
+                threads = 2 if service._game_running() else 0      # leave the game its CPU
+                return self._send(200, SEGMENTS.get(f, int(n), threads=threads), "video/mp2t")
             if path.startswith("/video/"):     # a recording, streamed (phones with "watch")
                 mid = path[len("/video/"):]
                 if "watch" not in (dev.get("perms") or []):
@@ -459,6 +477,8 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
     srv.tls = tls
     return srv
 
+
+SEGMENTS = phonevideo.Segments()                      # the light stream's pieces, made on request
 
 _phone_calls: dict[str, tuple[str, float]] = {}      # call id -> (phone, when): what each phone may undo
 _calls_lock = threading.Lock()
