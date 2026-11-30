@@ -58,6 +58,7 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
 .callb{border:0;border-radius:10px;background:var(--acc);color:#111;font-weight:800;font-size:15px;padding:10px 16px;margin-top:10px;width:100%}
 .callb.sm{width:auto;padding:7px 14px;font-size:14px;margin-top:8px}
 .callb:disabled{opacity:.5}
+.go{color:var(--acc);font-weight:700;font-size:13px;white-space:nowrap;padding-left:8px}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));background:#1b1e23;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:9}
 .toast button{margin-left:auto;background:none;border:0;color:var(--acc);font-weight:700;font-size:15px}
 .stat{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.stat .card{margin:0;padding:12px}.stat .v{font-size:20px;font-weight:800}
@@ -101,7 +102,8 @@ async function get(u){let r;
  return j}
 function fail(el,e){$(el).innerHTML=`<div class="card err">${E(e==OFFLINE_MSG?e:"Couldn't load: "+e)}</div>`}
 let ME={perms:["view"]};const CAN_CALL=()=>(ME.perms||[]).includes("call");
-get("/api/me").then(m=>{ME=m;$("ro").textContent=CAN_CALL()?"can call plays":"view only";if(sessionStorage.getItem("tab")=="playbook")playbook()}).catch(()=>{});
+get("/api/me").then(m=>{ME=m;const P=ME.perms||[],c=P.includes("call"),w=P.includes("watch");
+ $("ro").textContent=c&&w?"calls + watching":c?"can call plays":w?"can watch":"view only";if(sessionStorage.getItem("tab")=="playbook")playbook()}).catch(()=>{});
 async function postJ(u,b){const r=await fetch(u,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-R6-Phone":"1"},body:JSON.stringify(b||{})});
  let j={};try{j=await r.json()}catch(e){}if(!r.ok||j.error)throw j.error||("error "+r.status);return j}
 let toastT=null;
@@ -127,8 +129,18 @@ function rounds(rs){return `<div class="rounds">`+rs.map(r=>`<div class="rnd${r.
  <div style="display:flex;justify-content:space-between;align-items:center"><span class="sub">R${E(r.round)}</span><span class="side ${E(r.side)}">${r.side=="attack"?"ATK":r.side=="defense"?"DEF":"?"}</span></div>
  <div class="pts">${PTS(r.total)} ${WL(r.won)}</div><div class="op">${E(r.operator||"")}${r.fights!=null?` · ${r.fights} fights`:""}</div>
  ${r.called?`<div class="op" style="color:var(--acc)">▶ ${E(r.called.play)}</div>`:""}</div>`).join("")+`</div>`}
-function moments(ms){if(!ms.length)return"";return `<h2>Moments</h2><div class="card" style="padding:4px 16px">`+
- ms.map(m=>`<div class="row"><div class="score ${SC(m.score)}">${PTS(m.score)}</div><div class="grow"><div class="t">${E(m.title)}</div><div class="sub">${E(m.sub)}</div></div></div>`).join("")+`</div>`}
+const LEAD_S=15;   // a moment starts playing this long before it (as on the PC)
+const WATCH=(t,mid)=>t!=null&&t!==""?`<span class="go" data-watch="${E(mid)}" data-t="${E(t)}">▶ Watch</span>`:"";
+function moments(ms,mid){if(!ms.length)return"";return `<h2>Moments</h2><div class="card" style="padding:4px 16px">`+
+ ms.map(m=>`<div class="row"${mid!=null&&m.t!=null?` data-watch="${E(mid)}" data-t="${E(m.t)}"`:""}><div class="score ${SC(m.score)}">${PTS(m.score)}</div><div class="grow"><div class="t">${E(m.title)}</div><div class="sub">${E(m.sub)}</div></div>${mid!=null?WATCH(m.t,mid):""}</div>`).join("")+`</div>`}
+function seekTo(t){const v=$("pv");if(!v||t==null||isNaN(t))return;const go=()=>{v.currentTime=Math.max(0,t-LEAD_S);v.play().catch(()=>{});v.scrollIntoView({behavior:"smooth",block:"start"})};
+ if(v.readyState>=1)go();else v.addEventListener("loadedmetadata",go,{once:true})}
+function player(id){return `<div class="card" style="padding:8px"><video id="pv" src="/video/${E(id)}" controls playsinline preload="metadata" style="width:100%;border-radius:10px;background:#000;max-height:60vh"></video>
+ <div class="sub" style="margin-top:6px">Streamed from your PC. Tap a fight or a moment to jump to it.</div></div>`}
+document.addEventListener("click",e=>{const w=e.target.closest("[data-watch]");if(!w)return;e.stopPropagation();
+ const t=parseFloat(w.dataset.t);if($("pv")&&String(CUR_MATCH)==w.dataset.watch)return seekTo(t);
+ show("matches",true);match(w.dataset.watch,t)},true);
+let CUR_MATCH=null;
 
 // ---- Home ----
 async function home(){let h;try{h=await get("/api/home")}catch(e){return fail("home",e)}
@@ -139,7 +151,7 @@ async function home(){let h;try{h=await get("/api/home")}catch(e){return fail("h
   ${m.score!=null?`<div class="big">${PTS(m.score)}</div><div class="sub">points</div>`:`<div class="sub" style="margin-top:8px">Not recorded: the game's match report only.</div>`}
   ${m.best?`<div class="sub" style="margin-top:10px">Best play: <b style="color:var(--ink)">${E(m.best.title)}</b> · ${E(m.best.sub)}</div>`:""}</div>`;
  s+=`<h2>Round by round</h2>`+rounds(h.rounds);
- s+=moments(h.moments||[]);
+ s+=moments(h.moments||[],m.watch?m.id:null);
  if(h.session&&h.session.length>1){const top=Math.max(1,...h.session.map(x=>Math.abs(x.score||0)));
   s+=`<h2>This session</h2><div class="card" style="padding:4px 16px">`+h.session.map(x=>`<div class="row"><div class="grow"><div class="t">${E(x.map)} ${result(x.result)}</div><div class="sub">${E(when(x.at))}</div></div><div class="score ${SC(x.score)}">${PTS(x.score)}</div></div>`).join("")+`</div>`}
  if(h.calls&&h.calls.heard)s+=`<h2>Your calls</h2><div class="card"><b>${h.calls.mine}</b> <span class="sub">calls from your mic ·</span> <b>${h.calls.team}</b> <span class="sub">team calls</span>`+
@@ -157,7 +169,7 @@ async function matches(){let H=null;try{[MATCHES,H]=await Promise.all([get("/api
  $("matches").innerHTML=(H?histCard(H):"")+(MATCHES.length?`<div class="card" style="padding:0 16px">`+MATCHES.map(m=>`<button class="row" data-m="${E(m.id)}">
   <div class="grow"><div class="t">${E(m.map)} ${result(m.result)}</div><div class="sub">${E(when(m.at))} · ${E(m.rounds??"?")} rounds${m.limited?" · report only":""}${E(KDA(m.stats))}</div></div>
   <div class="score ${SC(m.score)}">${PTS(m.score)}</div></button>`).join("")+`</div>`:'<div class="empty">No matches yet.</div>')}
-async function match(id){$("matches").innerHTML='<div class="empty">loading…</div>';let d;
+async function match(id,t){$("matches").innerHTML='<div class="empty">loading…</div>';let d;CUR_MATCH=null;
  try{d=await get("/api/match/"+encodeURIComponent(id))}catch(e){return fail("matches",e)}
  const mine={};(d.replay||[]).forEach(x=>mine[String(x.round)]=x);
  const rs=d.rounds.map(r=>({...r,operator:(mine[String(r.round)]||{}).my_operator,won:r.won??(mine[String(r.round)]||{}).won}));
@@ -166,11 +178,13 @@ async function match(id){$("matches").innerHTML='<div class="empty">loading…</
  $("matches").innerHTML=`<button class="back" id="back">‹ Matches</button>
   <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>${d.stats&&d.stats.line.intel?`<div class="sub">You: ${E(KDA(d.stats.line).slice(3))} · opening duels ${d.stats.line.opening.won}–${d.stats.line.opening.lost}</div>`:""}
   ${d.score!=null?`<div class="big">${PTS(d.score)}</div><div class="sub">points</div>`:""}</div>
+  ${d.watch?player(d.id):""}
   <h2>Rounds</h2>${rounds(rs)}`+
-  (plays.length?`<h2>Biggest fights</h2><div class="card" style="padding:4px 16px">`+plays.map(p=>`<div class="row"><div class="score ${SC(p.score)}">${PTS(p.score)}</div><div class="grow"><div class="t">${E((p.outcome||"fight").replace(/^./,c=>c.toUpperCase()))} in ${E(p.room||"an unknown room")}</div><div class="sub">R${E(p.round)}${p.clock!=null&&p.clock!==""?" · "+E(CLK(p.clock)):""}</div></div></div>`).join("")+`</div>`:"")+
+  (plays.length?`<h2>Biggest fights</h2><div class="card" style="padding:4px 16px">`+plays.map(p=>`<div class="row"${d.watch&&p.start_s!=null?` data-watch="${E(d.id)}" data-t="${E(p.start_s)}"`:""}><div class="score ${SC(p.score)}">${PTS(p.score)}</div><div class="grow"><div class="t">${E((p.outcome||"fight").replace(/^./,c=>c.toUpperCase()))} in ${E(p.room||"an unknown room")}</div><div class="sub">R${E(p.round)}${p.clock!=null&&p.clock!==""?" · "+E(CLK(p.clock)):""}</div></div>${d.watch?WATCH(p.start_s,d.id):""}</div>`).join("")+`</div>`:"")+
   (d.stats&&d.stats.team.length?`<h2>Team</h2><div class="card" style="padding:4px 16px">`+d.stats.team.map(t=>`<div class="row"><div class="grow"><div class="t">${E(t.name)}${t.me?" (you)":""}</div><div class="sub">${E(t.top_operators.join(", "))}</div></div><div class="sub">${t.kills==null?"":E(t.kills+"–"+t.deaths+(t.kd!=null?" · "+KD(t.kd):""))}</div></div>`).join("")+`</div>`:
   d.team&&d.team.length?`<h2>Team</h2><div class="card">`+d.team.map(t=>`<div class="sub"><b style="color:var(--ink)">${E(t.name)}</b>${t.me?" (you)":""}: ${E(Object.values(t.operators||{}).join(", "))}</div>`).join("")+`</div>`:"");
- $("back").onclick=matches;scrollTo(0,0)}
+ $("back").onclick=()=>{const v=$("pv");if(v){v.pause();v.removeAttribute("src");v.load()}matches()};CUR_MATCH=d.watch?String(d.id):null;
+ if(d.watch&&t!=null&&!isNaN(t))seekTo(t);else scrollTo(0,0)}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(b)match(b.dataset.m)});
 
 // ---- Tips ----
@@ -242,9 +256,9 @@ async function profile(){let p;try{p=await get("/api/profile")}catch(e){return f
 
 // ---- tabs ----
 const LOAD={home,matches,tips,playbook,team,profile};
-function show(tab){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));
+function show(tab,keep){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab));
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));
- if(!$(tab).innerHTML)$(tab).innerHTML='<div class="empty">loading…</div>';LOAD[tab]();scrollTo(0,0);sessionStorage.setItem("tab",tab)}
+ if(!$(tab).innerHTML)$(tab).innerHTML='<div class="empty">loading…</div>';if(!keep)LOAD[tab]();scrollTo(0,0);sessionStorage.setItem("tab",tab)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>show(b.dataset.tab));
 show(LOAD[location.hash.slice(1)]?location.hash.slice(1):sessionStorage.getItem("tab")||"home");
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){const t=sessionStorage.getItem("tab")||"home";if(t!="matches")LOAD[t]()}});

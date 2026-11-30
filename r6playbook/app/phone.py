@@ -17,13 +17,15 @@ says why, instead of a black screen. Without certificates it serves plain http a
 (Tailscale itself encrypts the traffic either way).
 
 Each phone has permissions: "view" (every paired phone: stats, tips, the playbook, the team
-view) and "call", which Settings turns on per phone: calling a play from the phone's Playbook,
+view), "watch" (Settings, per phone: your recordings, streamed from this PC so the phone can watch
+a match from any moment; only matches in the history, by their id, never a file path) and "call",
+which Settings turns on per phone: calling a play from the phone's Playbook,
 the same as a click in the app, and taking back a call it made in the last few minutes. Calls are
 POSTs with the phone's key, a JSON body and the X-R6-Phone header (a page on another site can't
 send that, so it can't call plays through a paired phone's browser).
 
-Otherwise the phone gets read-only data: no recorder, settings, deleting or scans, no video or
-pictures, no file paths, and callout transcripts only when Settings allows them on phones.
+Otherwise the phone gets read-only data: no recorder, settings, deleting or scans, no video
+unless "watch" is on, no file paths, and callout transcripts only when Settings allows them on phones.
 """
 from __future__ import annotations
 
@@ -50,7 +52,7 @@ PORT = 8767
 PAIR_S = 600                      # a pairing link works this long, once
 COOKIE = "r6playbook_phone"
 OLD_COOKIES = ("r6hud_phone",)       # phones paired before the rename
-PERMS = ("view", "call")          # "call": calling plays from the phone
+PERMS = ("view", "call", "watch")  # "call": calling plays from the phone; "watch": your recordings
 UNDO_S = 300                      # a phone can take back its own call for this long
 MAX_BODY = 8192
 TAILNET = ipaddress.ip_network("100.64.0.0/10")
@@ -220,8 +222,23 @@ class Devices:
             self._write(keep)
             return True
 
+    def set_perm(self, dev_id: str, perm: str, on: bool) -> bool:
+        """Turn one permission ("call", "watch") on or off for one phone, keeping the others."""
+        if perm not in PERMS or perm == "view":
+            return False
+        with self.lock:
+            devs = self._read()
+            d = next((d for d in devs if d.get("id") == dev_id), None)
+            if d is None:
+                return False
+            have = set(d.get("perms") or ["view"]) | {"view"}
+            have = have | {perm} if on else have - {perm}
+            d["perms"] = [p for p in PERMS if p in have]
+            self._write(devs)
+            return True
+
     def set_perms(self, dev_id: str, perms: list[str]) -> bool:
-        """For later (calling plays from the phone): the permissions of one phone."""
+        """The permissions of one phone (all of them at once)."""
         perms = [p for p in PERMS if p in perms]
         with self.lock:
             devs = self._read()
@@ -363,7 +380,12 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
             if path in ("/", "/index.html"):
                 return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if path == "/api/home":
-                return self._send(200, private(service.home(mode=mode)))
+                h = service.home(mode=mode)
+                out = private(h)
+                if out.get("match"):
+                    out["match"]["watch"] = bool((h.get("match") or {}).get("video")) and \
+                        "watch" in (dev.get("perms") or [])
+                return self._send(200, out)
             if path == "/api/tips":
                 return self._send(200, private(service.tips()))
             if path == "/api/matches":
@@ -376,6 +398,15 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 return self._send(200, private(service.playbook(q.get("map"), q.get("side"), q.get("site"))))
             if path == "/api/team":
                 return self._send(200, phone_team(service))
+            if path.startswith("/video/"):     # a recording, streamed (phones with "watch")
+                mid = path[len("/video/"):]
+                if "watch" not in (dev.get("perms") or []):
+                    return self._send(403, {"error": "this phone can't watch recordings: allow it in R6 Playbook, Settings, Phone"})
+                f = service.match_file(int(mid), "video") if mid.isdigit() else None
+                if f is None:
+                    return self._send(404, {"error": "no video"})
+                from .server import send_file
+                return send_file(self, f, "video/mp4", {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
             if path == "/api/me":
                 return self._send(200, {"name": dev["name"], "perms": dev.get("perms") or [], "transcripts": mode != "hidden"})
             parts = path.strip("/").split("/")
@@ -383,7 +414,11 @@ def make_phone_server(service, devices: Devices, host: str, port: int = PORT,
                 mid = parts[2]
                 d = (service.replay_detail(mid[1:], mode=mode) if mid.startswith("rMatch-")
                      else service.match_detail(int(mid), mode=mode) if mid.isdigit() else None)
-                return self._send(200, private(d)) if d else self._send(404, {"error": "no such match"})
+                if not d:
+                    return self._send(404, {"error": "no such match"})
+                out = private(d)
+                out["watch"] = bool(d.get("video")) and not d.get("limited") and "watch" in (dev.get("perms") or [])
+                return self._send(200, out)
             return self._send(404, {"error": "not found"})
 
         def do_POST(self):

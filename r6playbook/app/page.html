@@ -1125,8 +1125,8 @@ async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phon
  else if(ph.error=="no_tailscale"){st.className="ph-status warn";st.innerHTML=`<b>Waiting for Tailscale</b>Install Tailscale on this PC and sign in (tailscale.com/download), then on your phone with the same account. The app starts phone access once it finds Tailscale; press Save again after installing.`}
  else{st.className="ph-status warn";st.innerHTML=`<b>Couldn't start</b>${E(ph.error)}`}
  $("ph-pair").disabled=!ph.running;
- $("ph-devices").innerHTML=ph.devices.length?`<table class="tbl"><thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th>Can call plays</th><th></th></tr></thead><tbody>`+
-  ph.devices.map(d=>`<tr><td>${E(d.name)}</td><td>${E(fmtWhen(d.paired))}</td><td>${E(fmtWhen(d.last_seen))}</td><td><input type="checkbox" data-callperm="${E(d.id)}" ${(d.perms||[]).includes("call")?"checked":""} title="Let this phone call plays from its Playbook"></td><td><button class="link" data-unpair="${E(d.id)}">Remove</button></td></tr>`).join("")+`</tbody></table>`:
+ $("ph-devices").innerHTML=ph.devices.length?`<table class="tbl"><thead><tr><th>Phone</th><th>Paired</th><th>Last seen</th><th>Can call plays</th><th>Can watch recordings</th><th></th></tr></thead><tbody>`+
+  ph.devices.map(d=>`<tr><td>${E(d.name)}</td><td>${E(fmtWhen(d.paired))}</td><td>${E(fmtWhen(d.last_seen))}</td><td><input type="checkbox" data-callperm="${E(d.id)}" ${(d.perms||[]).includes("call")?"checked":""} title="Let this phone call plays from its Playbook"></td><td><input type="checkbox" data-watchperm="${E(d.id)}" ${(d.perms||[]).includes("watch")?"checked":""} title="Let this phone watch your recordings, streamed from this PC"></td><td><button class="link" data-unpair="${E(d.id)}">Remove</button></td></tr>`).join("")+`</tbody></table>`:
   '<div class="sub">No phones yet.</div>';
  $("s-snapshot_folder").value=sn.folder||"";$("sn-drive").disabled=!sn.suggested;$("sn-drive").title=sn.suggested?sn.suggested:"Google Drive for desktop wasn't found";
  $("sn-now").disabled=!sn.folder;
@@ -1139,7 +1139,9 @@ $("ph-pair").onclick=async()=>{const r=await post("/api/phone/pair");if(r.error)
  $("ph-qr").innerHTML=r.qr||'<div class="sub">Open this link on your phone:</div>';$("ph-url").textContent=r.url;$("ph-modal").classList.remove("hidden")};
 $("ph-done").onclick=()=>{$("ph-modal").classList.add("hidden");phoneSettings()};
 document.addEventListener("change",async e=>{const c=e.target.closest("[data-callperm]");if(!c)return;
- await post("/api/phone/perms",{id:c.dataset.callperm,call:c.checked});toast(c.checked?"This phone can call plays now":"This phone can only view now")});
+ await post("/api/phone/perms",{id:c.dataset.callperm,perm:"call",on:c.checked});toast(c.checked?"This phone can call plays now":"This phone can't call plays now")});
+document.addEventListener("change",async e=>{const c=e.target.closest("[data-watchperm]");if(!c)return;
+ await post("/api/phone/perms",{id:c.dataset.watchperm,perm:"watch",on:c.checked});toast(c.checked?"This phone can watch your recordings now":"This phone can't watch your recordings now")});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-unpair]");if(!b)return;
  await post("/api/phone/remove",{id:b.dataset.unpair});toast("Phone removed: it can't open your stats any more");phoneSettings()});
 $("sn-drive").onclick=async()=>{const sn=await (await fetch("/api/snapshot")).json();if(sn.suggested)$("s-snapshot_folder").value=sn.suggested};

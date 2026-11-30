@@ -19,6 +19,51 @@ PAGE = Path(__file__).with_name("page.html")
 HOSTS = ("127.0.0.1", "localhost")
 
 
+def send_file(self, f: Path, ctype: str, headers: dict | None = None):
+    """A file with byte ranges, so the video player can seek (self: the request handler; the
+    phone server uses it too)."""
+    size = f.stat().st_size
+    start, end = 0, size - 1
+    rng = self.headers.get("Range")
+    if rng and rng.startswith("bytes="):
+        a, _, b = rng[6:].split(",")[0].partition("-")
+        try:
+            if a:
+                start, end = int(a), (int(b) if b else size - 1)
+            else:
+                start = max(0, size - int(b))
+        except ValueError:
+            start, end = 0, size - 1
+        end = min(end, size - 1)
+        if start > end:
+            self.send_response(416)
+            self.send_header("Content-Range", f"bytes */{size}")
+            self.end_headers()
+            return
+        self.send_response(206)
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+    else:
+        self.send_response(200)
+    self.send_header("Content-Type", ctype)
+    self.send_header("Accept-Ranges", "bytes")
+    for k, v in (headers or {}).items():
+        self.send_header(k, v)
+    self.send_header("Content-Length", str(end - start + 1))
+    self.end_headers()
+    left = end - start + 1
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(start)
+            while left > 0:
+                chunk = fh.read(min(left, 1 << 20))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+    except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+        pass                    # the player moved on (a seek): normal
+
+
 def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn=None) -> ThreadingHTTPServer:
     token = secrets.token_urlsafe(24)
     tips_fn = tips_fn or service.tips
@@ -133,49 +178,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 f = service.match_file(int(parts[1]), "video")
                 if f is None:
                     return self._send(404, {"error": "no video"})
-                return self._send_file(f, "video/mp4")
+                return send_file(self, f, "video/mp4")
             return self._send(404, {"error": "not found"})
-
-        def _send_file(self, f: Path, ctype: str):
-            """A file with byte ranges, so the video player can seek."""
-            size = f.stat().st_size
-            start, end = 0, size - 1
-            rng = self.headers.get("Range")
-            if rng and rng.startswith("bytes="):
-                a, _, b = rng[6:].split(",")[0].partition("-")
-                try:
-                    if a:
-                        start, end = int(a), (int(b) if b else size - 1)
-                    else:
-                        start = max(0, size - int(b))
-                except ValueError:
-                    start, end = 0, size - 1
-                end = min(end, size - 1)
-                if start > end:
-                    self.send_response(416)
-                    self.send_header("Content-Range", f"bytes */{size}")
-                    self.end_headers()
-                    return
-                self.send_response(206)
-                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
-            else:
-                self.send_response(200)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Accept-Ranges", "bytes")
-            self.send_header("Content-Length", str(end - start + 1))
-            self.end_headers()
-            left = end - start + 1
-            try:
-                with open(f, "rb") as fh:
-                    fh.seek(start)
-                    while left > 0:
-                        chunk = fh.read(min(left, 1 << 20))
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        left -= len(chunk)
-            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
-                pass                    # the player moved on (a seek): normal
 
         def do_POST(self):
             if not self._host_ok():
@@ -317,8 +321,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/phone/pair":
                 return self._send(200, service.phone.pair_link())
             if path == "/api/phone/perms":
+                dev_id = str(body.get("id") or "")
+                if "perm" in body:                  # one permission on or off: {id, perm, on}
+                    return self._send(200, {"ok": service.phone.devices.set_perm(dev_id, str(body["perm"]), bool(body.get("on")))})
                 perms = ["view", "call"] if body.get("call") else ["view"]
-                return self._send(200, {"ok": service.phone.devices.set_perms(str(body.get("id") or ""), perms)})
+                return self._send(200, {"ok": service.phone.devices.set_perms(dev_id, perms)})
             if path == "/api/phone/remove":
                 return self._send(200, {"removed": service.phone.devices.remove(str(body.get("id") or ""))})
             if path == "/api/snapshot/now":

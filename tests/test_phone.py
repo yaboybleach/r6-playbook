@@ -29,9 +29,12 @@ def service(tmp_path):
     reps.mkdir()
     r = rep()
     (reps / f"{r['key']}.json").write_text(json.dumps(r), encoding="utf-8")
-    return Service(settings_path=tmp_path / "s.json", scans_dir=tmp_path / "scans", db=tmp_path / "h.db",
-                   replay_store=reps, playbook_dir=tmp_path, profile_path=tmp_path / "profile.json",
-                   phone_devices=tmp_path / "devices.json", phone_ip_fn=lambda: "127.0.0.1")
+    s = Service(settings_path=tmp_path / "s.json", scans_dir=tmp_path / "scans", db=tmp_path / "h.db",
+                replay_store=reps, playbook_dir=tmp_path, profile_path=tmp_path / "profile.json",
+                phone_devices=tmp_path / "devices.json", phone_ip_fn=lambda: "127.0.0.1")
+    # not this PC's real Tailscale name and certificate: plain http on 127.0.0.1
+    s.phone = phone.PhoneAccess(s, s.phone.devices, ip_fn=lambda: "127.0.0.1", name_fn=lambda: None)
+    return s
 
 
 def test_pairing_is_one_time_and_expires(tmp_path):
@@ -322,5 +325,46 @@ def test_phone_paired_before_the_rename_still_works(service):
         key = headers["Set-Cookie"].split(";")[0].split("=", 1)[1]
         assert headers["Set-Cookie"].startswith("r6playbook_phone=")
         assert _get(base + "api/home", "r6hud_phone=" + key)[0] == 200
+    finally:
+        service.phone.stop()
+
+
+def test_phone_watches_recordings_only_when_allowed(service, tmp_path):
+    scans, video = tmp_path / "scans", tmp_path / "2026-11-28_20-00 Bank.mp4"
+    scans.mkdir()
+    video.write_bytes(bytes(range(256)) * 400)
+    name = "2026-11-28_20-00 Bank"
+    (scans / (name + "_meta.json")).write_text(json.dumps({"video": str(video), "map": "bank", "total": 5}))
+    (scans / (name + "_fights.csv")).write_text("round,side,outcome,start_s\n1,attack,won,100\n")
+    (scans / (name + "_rounds.csv")).write_text("round,side,fights,scored,total\n1,attack,1,1,5\n")
+    (scans / (name + "_plays.csv")).write_text("play,round,side,fight,start_s,fight_start_s,clock,room,outcome,score,reasons\n"
+                                               "1,1,attack,1,85,100,170,Lobby,won,3,engagement +3\n")
+    assert service.sync_history() == 1
+    mid = next(m["id"] for m in service._history_matches())
+    service.phone.apply(True, 0)
+    try:
+        base = service.phone.address
+        code, headers, _ = _get(service.phone.pair_link()["url"])
+        cookie = headers["Set-Cookie"].split(";")[0]
+        dev = service.phone.devices.list()[0]
+        d = json.loads(_get(base + f"api/match/{mid}", cookie)[2])
+        assert d["watch"] is False and "video" not in d
+        assert _get(base + f"video/{mid}", cookie)[0] == 403                    # not allowed yet
+        assert service.phone.devices.set_perm(dev["id"], "call", True)
+        assert service.phone.devices.set_perm(dev["id"], "watch", True)
+        assert service.phone.devices.list()[0]["perms"] == ["view", "call", "watch"]
+        assert json.loads(_get(base + f"api/match/{mid}", cookie)[2])["watch"] is True
+        assert json.loads(_get(base + "api/home", cookie)[2])["match"]["watch"] is True
+        req = urllib.request.Request(base + f"video/{mid}", headers={"Cookie": cookie, "Range": "bytes=256-511"})
+        with urllib.request.urlopen(req, timeout=5) as r:
+            assert r.status == 206 and r.headers["Content-Range"] == f"bytes 256-511/{256 * 400}"
+            assert r.read() == bytes(range(256))
+        assert _get(base + f"video/{mid}")[0] == 401                            # no key
+        assert _get(base + "video/999", cookie)[0] == 404
+        assert _get(base + "video/..%2Fs.json", cookie)[0] == 404              # ids only, never paths
+        assert service.phone.devices.set_perm(dev["id"], "watch", False)
+        assert service.phone.devices.list()[0]["perms"] == ["view", "call"]
+        assert _get(base + f"video/{mid}", cookie)[0] == 403
+        assert not service.phone.devices.set_perm(dev["id"], "view", False)     # view stays
     finally:
         service.phone.stop()
