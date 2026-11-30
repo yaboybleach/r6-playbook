@@ -58,6 +58,7 @@ select{width:100%;background:var(--card2);color:var(--ink);border:1px solid var(
 .callb{border:0;border-radius:10px;background:var(--acc);color:#111;font-weight:800;font-size:15px;padding:10px 16px;margin-top:10px;width:100%}
 .callb.sm{width:auto;padding:7px 14px;font-size:14px;margin-top:8px}
 .callb:disabled{opacity:.5}
+.maplink{display:inline-block;margin-top:6px;color:var(--acc);font-size:13.5px;font-weight:600;text-decoration:none}
 .go{color:var(--acc);font-weight:700;font-size:13px;white-space:nowrap;padding-left:8px}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));background:#1b1e23;border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;z-index:9}
 .toast button{margin-left:auto;background:none;border:0;color:var(--acc);font-weight:700;font-size:15px}
@@ -179,7 +180,7 @@ async function match(id,t){$("matches").innerHTML='<div class="empty">loading…
  const top=Math.max(0,...rs.map(r=>r.total||0));rs.forEach(r=>r.best=top>0&&r.total==top);
  const plays=(d.plays||[]).filter(p=>p.score!=null).sort((a,b)=>Math.abs(b.score)-Math.abs(a.score)).slice(0,8);
  $("matches").innerHTML=`<button class="back" id="back">‹ Matches</button>
-  <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>${d.stats&&d.stats.line.intel?`<div class="sub">You: ${E(KDA(d.stats.line).slice(3))} · opening duels ${d.stats.line.opening.won}–${d.stats.line.opening.lost}</div>`:""}
+  <div class="card"><div class="map">${E(d.map)} ${result(d.result)}</div><div class="sub">${E(d.played||"")}${d.limited?" · from the game's match report only":""}</div>${d.map_link?`<a class="maplink" href="${E(d.map_link)}" target="_blank" rel="noopener noreferrer">Floor plans on Stratbook ↗</a>`:""}${d.stats&&d.stats.line.intel?`<div class="sub">You: ${E(KDA(d.stats.line).slice(3))} · opening duels ${d.stats.line.opening.won}–${d.stats.line.opening.lost}</div>`:""}
   ${d.score!=null?`<div class="big">${PTS(d.score)}</div><div class="sub">points</div>`:""}</div>
   ${d.watch?player(d.id):""}
   <h2>Rounds</h2>${rounds(rs)}`+
@@ -211,7 +212,8 @@ async function playbook(){let b;const q=new URLSearchParams({map:PBQ.map||"",sid
  PBQ={map:b.map,side:b.side};localStorage.setItem("pbq",JSON.stringify(PBQ));
  const base=b.base,k=b.picks[0];
  let s=`<div class="ctl"><select id="pq-map">${b.maps.map(m=>`<option${m==b.map?" selected":""}>${E(m)}</option>`).join("")}</select>
-  <div class="seg"><button data-sd="attack" class="${b.side=="attack"?"on":""}">Attack</button><button data-sd="defense" class="${b.side=="defense"?"on":""}">Defense</button></div></div>`;
+  <div class="seg"><button data-sd="attack" class="${b.side=="attack"?"on":""}">Attack</button><button data-sd="defense" class="${b.side=="defense"?"on":""}">Defense</button></div></div>`+
+  (b.map_link?`<a class="maplink" href="${E(b.map_link)}" target="_blank" rel="noopener noreferrer" style="margin:0 2px 10px">Floor plans on Stratbook ↗</a>`:"");
  s+=k?`<div class="card pick"><div class="eyebrow">Call this</div><div style="font-size:19px;font-weight:800;margin-top:4px">${E(k.name)}${k.site?` <span class="sub">on ${E(k.site)}</span>`:""}</div>
    <div class="sub" style="margin-top:4px">${PCT(k.rate)} a round over ${k.n} rounds (${k.won} won), against your usual ${PCT(base.rate)}. ${Math.min(99,Math.round(k.sure*100))}% sure it's better.</div>
    ${CAN_CALL()?`<button class="callb" data-call="${E(k.id)}" data-name="${E(k.name)}" data-site="${E(k.site||"")}">Call ${E(k.name)}</button>`:""}</div>`:

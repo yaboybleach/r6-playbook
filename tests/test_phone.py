@@ -383,3 +383,19 @@ def test_phone_watches_recordings_only_when_allowed(service, tmp_path):
         assert not service.phone.devices.set_perm(dev["id"], "view", False)     # view stays
     finally:
         service.phone.stop()
+
+
+def test_stratbook_links():
+    from r6playbook.maplinks import stratbook
+    assert stratbook("Calypso Casino") == "https://stratbook.gg/maps/casino"
+    assert stratbook("kafedostoyevsky") == "https://stratbook.gg/maps/kafe-dostoyevsky"
+    assert stratbook("Theme Park") == "https://stratbook.gg/maps/theme-park"
+    assert stratbook("Nighthaven Labs").endswith("/nighthaven-labs") and stratbook("bank").endswith("/bank")
+    assert stratbook("House") is None and stratbook(None) is None and stratbook("Unknown map") is None
+
+
+def test_match_and_playbook_carry_the_map_link(service):
+    d = service.replay_detail("Match-2026-11-28_20-00-00-1")
+    assert d["map_link"] == "https://stratbook.gg/maps/bank"
+    assert service.playbook("Bank", "attack")["map_link"] == "https://stratbook.gg/maps/bank"
+    assert service.playbook("House", "attack")["map_link"] is None

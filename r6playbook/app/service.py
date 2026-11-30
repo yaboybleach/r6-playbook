@@ -711,6 +711,7 @@ class Service:
         intel = _intel(rep, prefix)
         called = self.round_plays(rep, [m])
         return {"id": m["id"], "name": Path(prefix).name, "map": map_title(m["map"]), "played": m["played"],
+                "map_link": stratbook(m["map"]),
                 "callouts": mode, "playlist": _playlist(prefix, intel["intel"], intel["checks"], mode,
                                                         (rep or {}).get("match_type")),
                 "score": _json(Path(prefix + "_meta.json")).get("total"),
@@ -906,7 +907,7 @@ class Service:
         row = _replay_row(r)
         intel = _intel(r, None)
         called = self.round_plays(r)
-        return {**row, "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
+        return {**row, "map_link": stratbook(row["map"]), "plays": [], "items": [], "replay": _replay_rounds(r), **intel,
                 "playlist": _playlist(None, intel["intel"], [], mode or self.settings.get("callouts", "full")),
                 "team": [{"name": p["name"], "me": p["me"], "operators": p["operators"]} for p in r.get("team", [])],
                 "stats": match_stats.detail(r, self._player_names()),
@@ -1189,6 +1190,7 @@ class Service:
         for p in b["plays"]:
             p["folder"], p["fav"] = playbook.folder(p), p["id"] in fav
         return {**b, "team": team_info, "maps": ranked + [m for m in MAP_NAMES if m not in ranked],
+                "map_link": stratbook(b.get("map")),
                 "sites": playbook.sites(map_name, reps) if map_name else [], "kinds": list(playbook.KINDS),
                 "recent": recent[:20], "uses": len(uses),
                 "all": [{k: p.get(k) for k in ("id", "name", "side", "map", "site", "kind", "summary", "steps",
@@ -2095,6 +2097,9 @@ def _replay_row(r: dict) -> dict:
             "played": r["started"][:10], "at": r["started"][:16], "rounds": len(r["rounds"]), "score": None,
             "fights": None, "sides": ", ".join(f"{n} {k}" for k, n in sides.most_common()),
             "video": False, "report": False, "limited": True, "result": _result(r)}
+
+
+from ..maplinks import stratbook  # noqa: E402  (the map's floor plans on Stratbook)
 
 
 def map_title(slug) -> str:

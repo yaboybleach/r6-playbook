@@ -363,6 +363,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <select id="pb-map" title="Map"></select>
   <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
   <select id="pb-site" title="Site"></select>
+  <button class="b hidden" id="pb-maplink" title="Open this map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>
   <button class="b" id="pb-caller-btn" style="margin-left:auto" title="A small window to call your starred plays (also Numpad 1-9 in game)">Play caller</button><button class="b" id="pb-inbox-btn">Inbox</button><button class="b" id="pb-new">New play</button></div>
  <div class="hidden" id="pb-inbox">
   <div class="card" style="margin-bottom:14px"><h2 style="margin-top:0">Play inbox <small>turn a strategy guide into draft plays with Claude, then pick the ones worth keeping</small></h2>
@@ -698,6 +699,7 @@ async function playbook(){const q=new URLSearchParams();if(pbState.map)q.set("ma
  try{PB=await (await fetch("/api/playbook?"+q,{cache:"no-store"})).json()}catch(e){return}
  if(PB.error){$("pb-pick").innerHTML=`<div class="sub">${E(PB.error)}</div>`;return}
  pbState.map=PB.map;pbState.side=PB.side;if(pbState.site&&!PB.sites.includes(pbState.site))pbState.site="";pbSave();
+ $("pb-maplink").classList.toggle("hidden",!PB.map_link);
  $("pb-map").innerHTML=PB.maps.map(m=>`<option${m==PB.map?" selected":""}>${E(m)}</option>`).join("");
  document.querySelectorAll("#pb-side button").forEach(b=>b.classList.toggle("on",b.dataset.side==PB.side));
  $("pb-site").innerHTML=`<option value="">Any site</option>`+PB.sites.map(x=>`<option${x==pbState.site?" selected":""}>${E(x)}</option>`).join("");
@@ -886,6 +888,7 @@ $("pb-m-del").onclick=async()=>{const q=pbEditing,starter=q.origin=="starter";
  if(!starter&&!confirm(`Delete ${q.name}? Rounds it was called in stay in the record under its name.`))return;
  await post("/api/playbook/remove",{id:q.id});$("pb-modal").classList.add("hidden");toast((starter?"Hid ":"Deleted ")+q.name);playbook()};
 $("pb-new").onclick=()=>pbEdit(null);
+$("pb-maplink").onclick=()=>{if(PB&&PB.map_link)post("/api/open",{url:PB.map_link})};
 $("pb-map").onchange=()=>{pbState.map=$("pb-map").value;pbState.site="";pbSave();playbook()};
 $("pb-site").onchange=()=>{pbState.site=$("pb-site").value;pbSave();playbook()};
 document.querySelectorAll("#pb-side button").forEach(b=>b.onclick=()=>{pbState.side=b.dataset.side;pbSave();playbook()});
@@ -1222,7 +1225,7 @@ function filterRound(r){document.querySelectorAll("#d-playlist .pl-round").forEa
 let current=null;
 async function openMatch(id,t=null,round=null,report=false){show("matches");const d=await (await fetch("/api/match/"+encodeURIComponent(id),{cache:"no-store"})).json();current=d;$("d-film").classList.toggle("hidden",!d.video||!!d.limited);
  $("m-list").classList.add("hidden");$("m-hist").classList.add("hidden");$("m-head").classList.add("hidden");$("m-detail").classList.remove("hidden");renderStats(d);$("d-report-card").classList.add("hidden");$("d-iframe").src="about:blank";
- $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`;
+ $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`+(d.map_link?` <button class="link" data-open="${E(d.map_link)}" style="font-size:13px;font-weight:500;vertical-align:middle" title="This map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>`:"");
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
  ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
  ["d-split","d-plays-wrap","d-report"].forEach(x=>$(x).classList.toggle("hidden",!!d.limited));
