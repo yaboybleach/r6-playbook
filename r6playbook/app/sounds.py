@@ -19,13 +19,10 @@ VERSION = 1                     # bump when the sounds change (new cached files)
 DEFAULT_VOLUME = 35             # percent
 
 # note frequencies
-C5, E5, G5, A4, A5, C6, D4 = 523.25, 659.25, 783.99, 440.0, 880.0, 1046.5, 293.66
-# kind -> notes as (frequency, start s, loudness 0-1, decay s)
+C5, E5, G5, D4 = 523.25, 659.25, 783.99, 293.66
+# kind -> notes as (frequency, start s, loudness 0-1, decay s). Only these three: the player's
+# choice (2026-12-02). Other kinds (a play called, a side switch, a take-back) are silent.
 SOUNDS = {
-    "ok":      [(E5, 0.0, 1.0, 0.12)],                                        # a single soft tick
-    "back":    [(A4, 0.0, 0.9, 0.14)],                                        # lower: taken back
-    "attack":  [(C5, 0.0, 0.85, 0.10), (G5, 0.07, 1.0, 0.13)],                # rising
-    "defense": [(G5, 0.0, 0.85, 0.10), (C5, 0.07, 1.0, 0.13)],                # falling
     "on":      [(C5, 0.0, 0.7, 0.10), (E5, 0.06, 0.8, 0.10), (G5, 0.12, 1.0, 0.16)],   # up: started
     "off":     [(G5, 0.0, 0.7, 0.10), (E5, 0.06, 0.8, 0.10), (C5, 0.12, 1.0, 0.16)],   # down: stopped / saved
     "error":   [(D4, 0.0, 0.9, 0.07), (D4, 0.13, 0.9, 0.07)],                 # two short low knocks
@@ -40,7 +37,7 @@ def gain(volume: int) -> float:
 
 
 def samples(kind: str, volume: int = DEFAULT_VOLUME) -> list[float]:
-    notes = SOUNDS.get(kind, SOUNDS["ok"])
+    notes = SOUNDS[kind]
     length = max(start + decay * 5 for _, start, _, decay in notes) + 0.01
     n = int(length * RATE)
     out = [0.0] * n
@@ -78,7 +75,6 @@ def sound_file(kind: str, volume: int, folder: Path | None = None) -> Path:
     if folder is None:
         from ..paths import data
         folder = data("sounds")
-    kind = kind if kind in SOUNDS else "ok"
     p = Path(folder) / f"{kind}_{int(volume)}_v{VERSION}.wav"
     if not p.exists():
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -89,8 +85,8 @@ def sound_file(kind: str, volume: int, folder: Path | None = None) -> Path:
 
 
 def play(kind: str = "ok", volume: int = DEFAULT_VOLUME) -> None:
-    """Play a sound without waiting for it. Volume 0: nothing."""
-    if sys.platform != "win32" or int(volume) <= 0:
+    """Play a sound without waiting for it. Volume 0, or a kind with no sound: nothing."""
+    if sys.platform != "win32" or int(volume) <= 0 or kind not in SOUNDS:
         return
     import winsound
     try:

@@ -226,7 +226,7 @@ class Hotkeys:
 
 def beep(kind: str = "ok", volume: int | None = None) -> None:
     """A short soft chime for a key pressed in game (no overlay: the ear tells you it worked).
-    ok: a tick, back: lower, attack/defense: rising or falling, on/off: three notes up or down,
-    error: two low knocks. See r6playbook.app.sounds."""
+    on/off: three notes up or down (recording or a match started / stopped), error: two low
+    knocks. Other kinds are silent. See r6playbook.app.sounds."""
     from . import sounds
     sounds.play(kind, sounds.DEFAULT_VOLUME if volume is None else volume)

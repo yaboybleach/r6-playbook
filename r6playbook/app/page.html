@@ -632,9 +632,9 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
  <table class="tbl" style="margin-top:10px"><tbody id="hk-rows"></tbody></table>
  <div class="sub" id="hk-err" style="color:var(--neg);margin-top:6px"></div></div>
 <div class="card" style="max-width:720px;margin-bottom:16px"><h2>Calling plays from the numpad</h2>
- <div class="sub">Numpad <b>1</b>–<b>9</b> call the play in that slot for your side, <b>0</b> takes the last call back (within 3 minutes), <b>.</b> switches between attack and defense. A short tone tells you it worked: nothing shows over the game.</div>
+ <div class="sub">Numpad <b>1</b>–<b>9</b> call the play in that slot for your side, <b>0</b> takes the last call back (within 3 minutes), <b>.</b> switches between attack and defense. Calls are silent; you hear a sound only if one fails. Nothing shows over the game.</div>
  <label>Numpad keys</label><select id="hk-numpad"><option value="game">Only while Siege is running</option><option value="always">Always (the numpad keys are the app's while it runs)</option><option value="off">Off</option></select>
- <div class="check"><input type="checkbox" id="hk-sound"><span>Play a soft sound when a key is pressed in game</span></div>
+ <div class="check"><input type="checkbox" id="hk-sound"><span>Play a sound when recording or a match starts or stops, and when a key fails</span></div>
  <label>Volume <span class="sub" id="hk-vol-n"></span></label><div class="btns"><input type="range" id="hk-vol" min="0" max="100" step="5" style="width:220px"><button class="b" id="hk-try">Try it</button></div>
  <div class="btns"><button class="b primary" id="hk-save">Save</button><button class="b" id="hk-caller">Open the play caller</button><span class="sub" id="hk-saved"></span></div>
  <div class="sub" id="hk-held" style="margin-top:6px"></div></div>

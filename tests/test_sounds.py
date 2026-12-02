@@ -16,9 +16,10 @@ def test_sounds_are_soft_and_click_free():
 
 
 def test_sound_files_are_valid_wavs_cached_per_volume(tmp_path):
-    p = sounds.sound_file("attack", 40, tmp_path)
+    p = sounds.sound_file("on", 40, tmp_path)
     with wave.open(io.BytesIO(p.read_bytes())) as w:
         assert w.getframerate() == sounds.RATE and w.getnchannels() == 1 and w.getnframes() > 1000
-    assert sounds.sound_file("attack", 40, tmp_path) == p
-    assert sounds.sound_file("nope", 40, tmp_path).name.startswith("ok_")
-    sounds.play("ok", 0)                                               # volume 0: nothing, no error
+    assert sounds.sound_file("on", 40, tmp_path) == p
+    assert set(sounds.SOUNDS) == {"on", "off", "error"}
+    sounds.play("on", 0)                                               # volume 0: nothing, no error
+    sounds.play("ok", 50)                                              # a play called: silent
