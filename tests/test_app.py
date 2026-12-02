@@ -425,7 +425,7 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     monkeypatch.setattr(dissect, "available", lambda: False)                # synthetic headers: no decoder
     srv, port = server
     src = tmp_path / "MatchReplay"
-    make_match(src / "Match-2026-11-27_20-02-00-1", [(0, 0), (1, 0), (2, 0), (3, 0)], world=446546313105,
+    make_match(src / "Match-2026-11-27_20-02-00-1", [(0, 0), (1, 0), (2, 0), (3, 0)], world=999000000001,
                when="2026-11-27-20-04-57")                                  # recorded below; map unknown to the lists
     make_match(src / "Match-2026-11-27_21-34-00-1", [(0, 0), (0, 1), (1, 1), (1, 2)], world=413779563590,
                when="2026-11-27-21-35-32")                                  # not recorded
@@ -452,7 +452,7 @@ def test_replays_join_matches_and_unrecorded_ones_are_limited(server, service, t
     assert h["match"]["limited"] and h["match"]["map"] == "Bank"            # the last match wasn't recorded
     assert [x["map"] for x in h["session"]] == ["House", "Bank"] and h["session"][0]["score"] == 30
     from r6playbook import replays
-    assert replays.learned_maps(service.replay_store) == {"446546313105": "House"}
+    assert replays.learned_maps(service.replay_store) == {"999000000001": "House"}
 
 
 def test_outplayed_recordings_are_named_by_their_end():

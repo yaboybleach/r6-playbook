@@ -80,10 +80,10 @@ def test_import_keeps_finished_matches_in_the_apps_own_store(tmp_path):
 
 def test_unknown_map_ids_are_learned_from_a_scan(tmp_path):
     m = tmp_path / "Match-2026-11-27_20-03-00-1"
-    make_match(m, [(0, 0), (1, 0)], world=446546313105)
+    make_match(m, [(0, 0), (1, 0)], world=999000000001)
     store = tmp_path / "store"
     assert replays.read_match(m)["map"] is None
-    replays.learn_map(446546313105, "House", store)
+    replays.learn_map(999000000001, "House", store)
     assert replays.read_match(m, replays.learned_maps(store))["map"] == "House"
 
 

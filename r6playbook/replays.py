@@ -49,14 +49,18 @@ MAP_IDS = {
     413845419788: "Kafe Dostoyevsky", 417890697769: "Lair", 418119057546: "Nighthaven Labs",
     418126004176: "Consulate", 398899676157: "Fortress", 434715462383: "Oregon", 409325881472: "Villa",
     419965653950: "Calypso Casino", 436375283234: "Coastline", 441825219764: "Outback",
+    # Y11S4 map versions (named by the user on the first new-season matches)
+    446546313105: "House", 447442858240: "Nighthaven Labs", 430788891316: "Theme Park", 441408792952: "Kanal",
+    423767322185: "Skyscraper",
 }
 MATCH_TYPES = {1: "Quick Match", 2: "Ranked", 3: "Custom game", 4: "Custom game", 7: "Unranked",
-               8: "Standard", 9: "Unranked"}        # 7: Unranked in Y11 (confirmed by the user), not in r6-dissect
+               8: "Standard", 9: "Unranked", 22: "Ranked Solo/Duo"}        # 7: Unranked in Y11 (confirmed by the user), not in r6-dissect
 # The queue: each playlist has its own id (playlistcategory), next to the match type. Y11S3 ids
 # below (from the user's replays). Y11S4 splits Ranked into Solo/Duo and Flex: those come as new
 # types or new playlists; a match from one the app doesn't know gets a provisional name, and the
 # user names it once on the match page (learned in _queues.json, like new map ids).
-PLAYLISTS = {245225348570: "Ranked", 416350367764: "Unranked", 414625537378: "Quick Match"}
+PLAYLISTS = {245225348570: "Ranked", 416350367764: "Unranked", 414625537378: "Quick Match",
+             459529061869: "Ranked Solo/Duo"}           # Y11S4: Solo/Duo is type 22 with its own playlist
 QUEUE_NAMES = ("Ranked Solo/Duo", "Ranked Flex", "Ranked", "Unranked", "Quick Match", "Arcade", "Other")
 NEW_QUEUE = "New queue"
 GAME_MODES = {327933806: "Bomb", 1983085217: "Secure Area", 2838806006: "Hostage", 400168582901: "Bomb"}
@@ -143,7 +147,7 @@ def queue_key(mtype: int | None, playlist: int | None) -> str:
 
 
 SPLIT_SEASON = (11, 4)            # Y11S4: Ranked split into Solo/Duo and Flex
-OLD_RANKED = 245225348570
+OLD_RANKED = 245225348570         # from Y11S4 it's Ranked Flex (type 2, the old playlist id kept)
 
 
 def _season_tuple(season: str | None):
@@ -155,14 +159,16 @@ def _season_tuple(season: str | None):
 def queue_of(mtype: int | None, playlist: int | None, learned: dict | None = None,
              season: str | None = None) -> tuple[str, bool]:
     """(the queue's name, whether it's known). Named by you > the playlist > the match type.
-    From the split season on, even the old Ranked playlist is asked about: one of the new queues
-    may have kept its id."""
+    From the split season on, the old Ranked playlist is Ranked Flex (seen on the first Y11S4
+    matches); Solo/Duo has its own type (22) and playlist."""
+    st = _season_tuple(season)
+    if playlist in PLAYLISTS and st and st < SPLIT_SEASON:   # before the split the ids meant what they say:
+        return PLAYLISTS[playlist], True                    # a name learned since doesn't relabel them
     named = (learned or {}).get(queue_key(mtype, playlist))
     if named:
         return named, True
-    st = _season_tuple(season)
     if playlist == OLD_RANKED and st and st >= SPLIT_SEASON:
-        return f"Ranked ({NEW_QUEUE.lower()})", False
+        return "Ranked Flex", True
     if playlist in PLAYLISTS:
         return PLAYLISTS[playlist], True
     if playlist is None and mtype in MATCH_TYPES:
@@ -390,9 +396,15 @@ def stored(store: Path = STORE) -> list[dict]:
             continue
         if not m.get("map") and learned.get(str(m.get("map_id"))):
             m["map"] = learned[str(m["map_id"])]
-        if m.get("queue_key") and queues.get(m["queue_key"]):        # a queue you named after the match
-            m["match_type"], m["queue_known"] = queues[m["queue_key"]], True
         m.setdefault("season", season_of(m.get("version")))
+        if m.get("queue_key"):
+            pl, st = m.get("playlist"), _season_tuple(m["season"])
+            if pl in PLAYLISTS and st and st < SPLIT_SEASON:          # the old season's ids: as they were
+                m["match_type"], m["queue_known"] = PLAYLISTS[pl], True
+            elif queues.get(m["queue_key"]):                          # a queue you named after the match
+                m["match_type"], m["queue_known"] = queues[m["queue_key"]], True
+            elif m.get("queue_known") is False and m.get("match_type_id") is not None:
+                m["match_type"], m["queue_known"] = queue_of(m["match_type_id"], pl, None, m["season"])
         m.setdefault("queue_known", True)
         out.append(m)
     return sorted(out, key=lambda m: m["started"])

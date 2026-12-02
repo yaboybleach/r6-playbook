@@ -12,11 +12,15 @@ def test_queues_from_type_playlist_and_season():
     q = replays.queue_of
     assert q(2, 245225348570, season="Y11S3") == ("Ranked", True)
     assert q(7, 416350367764, season="Y11S4") == ("Unranked", True) and q(1, 414625537378) == ("Quick Match", True)
-    assert q(2, 245225348570, season="Y11S4") == ("Ranked (new queue)", False)     # may be Solo/Duo or Flex now
+    assert q(2, 245225348570, season="Y11S4") == ("Ranked Flex", True)             # Flex kept the old ids
+    assert q(22, 459529061869, season="Y11S4") == ("Ranked Solo/Duo", True)
+    assert q(22, None) == ("Ranked Solo/Duo", True)
     assert q(2, 999, season="Y11S4") == ("Ranked (new queue)", False)
     assert q(12, 555, season="Y11S4") == ("New queue (type 12)", False)
     assert q(2, None) == ("Ranked", True)                                          # older files: no playlist id
     assert q(2, 999, {"p999": "Ranked Flex"}, "Y11S4") == ("Ranked Flex", True)
+    learned = {"p245225348570": "Ranked Flex"}                      # named on a new-season match...
+    assert q(2, 245225348570, learned, "Y11S3") == ("Ranked", True)  # ...doesn't relabel the old season's
     assert replays.season_of("Y11S4_Alpha01") == "Y11S4" and replays.season_of(None) is None
 
 
