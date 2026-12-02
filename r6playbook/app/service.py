@@ -144,6 +144,7 @@ class Service:
         self.blueprint_dir = Path(playbook_dir) / "blueprints" if playbook_dir else _data("blueprints")
         self._gpu_proc = None
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
+        self.log_dir = Path(playbook_dir) / "logs" if playbook_dir else _data("logs")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
         self._upd_stop = threading.Event()
@@ -295,7 +296,14 @@ class Service:
             if info.get("path"):
                 with self.lock:
                     self.saved.append(info["path"])
+                    self.info = {**self.info, "last_saved": {"name": Path(info["path"]).name,
+                                                             "at": datetime.now().isoformat(timespec="seconds")}}
                 self._log(f"saved {Path(info['path']).name}")
+                if self.notify_fn and not game_running():     # no pop-up over the game
+                    try:
+                        self.notify_fn("Match saved", Path(info["path"]).name)
+                    except Exception:   # noqa: BLE001
+                        pass
             self._set(self.state, self.info)
             return
         if name == "match":             # in or out of a match, while recording
@@ -303,6 +311,27 @@ class Service:
                 info = {**self.info, "in_match": info.get("in_match"), "match_since": info.get("since")}
                 state = self.state
             self._set(state, info)
+            return
+        if name == "saving":            # a match being saved (or, once, whether the replay folder was found)
+            s = info.get("saving")
+            with self.lock:
+                cur, state = dict(self.info), self.state
+            if isinstance(s, dict) and set(s) == {"replays"}:
+                cur["replays_found"] = s["replays"]
+                if not s["replays"]:
+                    self._log("no replay folder found: a match is saved 4 min after its last round "
+                              "(Settings, Recording: choose Siege's MatchReplay folder)")
+            elif s:
+                if not cur.get("saving"):
+                    self._log("match over: saving it")
+                cur["saving"] = {**(cur.get("saving") or {}), **s}
+            else:
+                cur.pop("saving", None)
+            if info.get("quiet"):
+                with self.lock:
+                    self.info = cur
+                return
+            self._set(state, cur)
             return
         if name == "stopped":
             return                      # the thread's finally sets "off"
@@ -321,6 +350,65 @@ class Service:
         line = " ".join(str(p) for p in parts)
         with self.lock:
             self.log.append(f"{datetime.now():%H:%M:%S} {line}")
+        self._log_file(line)
+
+    LOG_MAX = 2_000_000
+
+    def _log_file(self, line: str) -> None:
+        """The recorder and scan messages, kept in logs/recorder.log (2 MB, then one older file)
+        so a tester can send them after the app has closed."""
+        try:
+            self.log_dir.mkdir(parents=True, exist_ok=True)
+            f = self.log_dir / "recorder.log"
+            if f.exists() and f.stat().st_size > self.LOG_MAX:
+                f.replace(self.log_dir / "recorder.1.log")
+            with open(f, "a", encoding="utf-8", errors="replace") as fh:
+                fh.write(f"{datetime.now():%Y-%m-%d %H:%M:%S} {line}\n")
+        except OSError:
+            pass
+
+    def diagnostics(self, dest: Path | None = None) -> Path:
+        """A zip for a bug report: the logs, the version, settings without paths, the graphics card
+        check, the recorder's state and whether Siege's replay folder was found. No video, no
+        voice, no match data."""
+        import platform
+        import re
+        import zipfile
+        from .. import __version__, replays
+        home = str(Path.home())
+
+        def scrub(s: str) -> str:
+            s = s.replace(home, "%USERPROFILE%").replace(home.replace("\\", "/"), "%USERPROFILE%")
+            return re.sub(r"(?i)(token|key|secret)([\"'=: ]+)[A-Za-z0-9_\-]{12,}", r"\1\2<removed>", s)
+        dest = Path(dest) if dest else Path.home() / "Downloads"
+        dest.mkdir(parents=True, exist_ok=True)
+        out = dest / f"R6 Playbook diagnostics {datetime.now():%Y-%m-%d %H-%M}.zip"
+        with self.lock:
+            st = {"state": self.state, **{k: v for k, v in self.info.items() if k != "folder"}}
+            log = list(self.log)
+        settings = {k: ("<path>" if isinstance(v, str) and (":\\" in v or v.startswith("\\\\")) else v)
+                    for k, v in self.settings.items()}
+        rf = None
+        try:
+            rf = replays.find_folder(self.settings.get("replay_folder"))
+        except Exception:               # noqa: BLE001
+            pass
+        info = {"version": __version__, "windows": platform.platform(), "python": platform.python_version(),
+                "recorder": st, "settings": settings, "game_running": game_running(),
+                "replay_folder": {"found": rf is not None, "where": replays.folder_kind(rf) if rf else None},
+                "made": datetime.now().isoformat(timespec="seconds")}
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("info.json", scrub(json.dumps(info, indent=1, default=str)))
+            z.writestr("recent.log", scrub("\n".join(log)))
+            for f in [self.log_dir / "app.log", self.log_dir / "recorder.log", self.log_dir / "recorder.1.log",
+                      self.updates_dir / "install.log", self.updates_dir / "pending.json", _data("gpu.json")]:
+                try:
+                    if f.is_file():
+                        data = f.read_bytes()[-3_000_000:].decode("utf-8", "replace")
+                        z.writestr(f.name, scrub(data))
+                except OSError:
+                    continue
+        return out
 
     # --- scans ------------------------------------------------------------------------------
     def _after_save(self, path) -> None:

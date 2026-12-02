@@ -338,6 +338,15 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/update/check":
                 threading.Thread(target=service.prepare_update, daemon=True).start()
                 return self._send(200, {"ok": True})
+            if path == "/api/diagnostics":            # a zip for a bug report, shown in Explorer
+                import subprocess
+                try:
+                    f = service.diagnostics()
+                except OSError as e:
+                    return self._send(500, {"error": str(e)})
+                if body.get("show", True):
+                    subprocess.Popen(["explorer", "/select,", str(f)])
+                return self._send(200, {"file": str(f), "name": f.name})
             if path == "/api/update/open":           # show the installer in Explorer (only the one latest.json names)
                 info = service.update_info()
                 if not info.get("installer"):

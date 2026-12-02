@@ -292,9 +292,47 @@ def read_match(folder: Path, learned: dict | None = None) -> dict | None:
 
 # ---- finding the folder ----------------------------------------------------------------
 
-def find_folder() -> Path | None:
-    """The MatchReplay folder with the newest match: Steam libraries (libraryfolders.vdf), then
-    Ubisoft Connect's default install."""
+def _ubisoft_installs() -> list[Path]:
+    """Where Ubisoft Connect installed its games (the launcher's registry keys), so a Siege
+    installed outside the default folder is found too."""
+    out = []
+    try:
+        import winreg
+    except ImportError:
+        return out
+    for base in (r"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs", r"SOFTWARE\Ubisoft\Launcher\Installs"):
+        try:
+            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, base)
+        except OSError:
+            continue
+        i = 0
+        while True:
+            try:
+                sub = winreg.EnumKey(k, i)
+            except OSError:
+                break
+            i += 1
+            try:
+                with winreg.OpenKey(k, sub) as g:
+                    d, _ = winreg.QueryValueEx(g, "InstallDir")
+                if d and "rainbow" in d.lower():
+                    out.append(Path(d))
+            except OSError:
+                continue
+    return out
+
+
+def folder_kind(folder: Path | None) -> str | None:
+    """'Steam', 'Ubisoft Connect' or 'other' (for diagnostics: never the path itself)."""
+    s = str(folder or "").lower()
+    return None if not folder else "Steam" if "steamapps" in s else "Ubisoft Connect" if "ubisoft" in s else "other"
+
+
+def find_folder(chosen: str | Path | None = None) -> Path | None:
+    """The MatchReplay folder with the newest match: the one chosen in Settings, Steam libraries
+    (libraryfolders.vdf), Ubisoft Connect's installs (from its registry keys) and its default."""
+    if chosen and Path(chosen).is_dir():
+        return Path(chosen)
     cands = []
     steam_roots = [Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Steam",
                    Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Steam"]
@@ -308,6 +346,7 @@ def find_folder() -> Path | None:
         cands += [lib / "steamapps" / "common" / "Tom Clancy's Rainbow Six Siege" / "MatchReplay" for lib in libs]
     for pf in (os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), os.environ.get("ProgramFiles", r"C:\Program Files")):
         cands.append(Path(pf) / "Ubisoft" / "Ubisoft Game Launcher" / "games" / "Tom Clancy's Rainbow Six Siege" / "MatchReplay")
+    cands += [d / "MatchReplay" for d in _ubisoft_installs()]
     found = []
     for c in dict.fromkeys(cands):
         try:

@@ -31,6 +31,13 @@ There's no game-capture hook or injection of any kind.
 - A folder `replays\session_<date>_<time>\` fills with `video.mkv`, one raw file per audio track, and `session.json`.
 - **Separate timing per track:** each audio packet is placed by the time Windows stamped on it. If Discord or the game is quiet, closed, or starts later, its track gets silence there, and nothing shifts.
 - **When it stops,** the folder becomes one MP4, and the folder is deleted once that worked.
+- **Saving is a copy, not a re-encode.** The video is encoded live in 10-second pieces. A low-priority thread encodes the sound to AAC
+  3 s behind live (`enc_<track>.aac`). When a match ends, its MP4 is built by copying packets: a 4.3-minute test session took
+  1.3 s instead of 29 s, so a 30-minute match saves in about 10-20 s instead of 3-5 minutes. The cost moves into the match:
+  about 7% of one CPU core for the four AAC tracks. A session left by a crash has no enc files and is encoded at saving, as before.
+- **What the app shows:** "Match over: saving 42%", then "last saved 2 min ago". A Windows notification appears when Siege isn't running.
+- **Logs:** the recorder's messages go to `%LOCALAPPDATA%\R6 Playbook\logsecorder.log`.
+  Settings > General > Report a problem makes a zip of the logs for a bug report.
 - **If the recorder is killed,** the folder stays. The next `r6playbook record` finishes it first, or run `r6playbook record --finish "replays\session_..."`.
 
 ## Measured on this PC (2026-11-27)

@@ -21,6 +21,11 @@ before it to POST s after it become one MP4, and pieces outside any match (menus
 deleted. Each audio packet is placed by the time Windows stamped on it, so a program that goes
 quiet, closes or starts late leaves silence, not a shift. If the recorder is stopped hard, the
 folder stays and `r6playbook record --finish <folder>` builds one MP4 from what's there.
+
+Saving is quick because the work is done while you play: an encoder thread turns the raw sound
+into AAC a few seconds behind (enc_<track>.aac, ADTS, readable while it grows), and the video is
+already encoded; a match's MP4 is then a copy of packets, seconds instead of minutes. A session
+without those files (one left by a crash) is encoded at saving time, as before.
 """
 from __future__ import annotations
 
@@ -48,6 +53,10 @@ CHUNK_S = 60                                    # audio piece length (s)
 WATCH_S = 1.0                                   # how often the match watcher looks
 KEEP_IDLE_S = matchwatch.PRE + 60               # outside a match, older pieces are deleted
 MODES = ("match", "session")
+AAC_FRAME = 1024                                # samples per AAC packet
+AAC_BITRATE = 160_000
+ENC_BEHIND_S = 3.0                              # the encoder stays this far behind live (late packets land first)
+ENC_EVERY_S = 1.0
 
 
 # --- audio pieces ------------------------------------------------------------------------------
@@ -162,10 +171,170 @@ def _session_info(folder: Path) -> tuple[dict, dict, float]:
     return sess, vinfo, off
 
 
-def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | None = None, log=print) -> Path:
-    """One MP4 from a session folder's pieces, from session second t_from to t_to (None: all).
-    The file starts at the first keyframe at or after t_from; the audio is cut to match."""
+def _adts_header(n: int, rate: int = RATE, channels: int = 2) -> bytes:
+    """The 7-byte ADTS header of one AAC-LC frame of n bytes (no CRC)."""
+    sr = {96000: 0, 88200: 1, 64000: 2, 48000: 3, 44100: 4, 32000: 5, 24000: 6, 22050: 7, 16000: 8}[rate]
+    ln = n + 7
+    return bytes([0xFF, 0xF1, (1 << 6) | (sr << 2) | (channels >> 2), ((channels & 3) << 6) | (ln >> 11),
+                  (ln >> 3) & 0xFF, ((ln & 7) << 5) | 0x1F, 0xFC])
+
+
+class AudioAhead:
+    """Encodes the session's sound while it's recorded: mix, game, mic and Discord, each into
+    enc_<name>.aac (ADTS: plain frames, safe to read while it grows). Frame j of every file holds
+    session samples [j*1024, (j+1)*1024), after the encoder's one-frame delay (the files are
+    written from frame 1: the delay frame is dropped). encoded_s(): how far it has got."""
+
+    def __init__(self, folder: Path, tracks: tuple = TRACKS, now_s=None, log=print):
+        self.folder, self.tracks, self.now_s, self.log = Path(folder), tuple(tracks), now_s, log
+        self.names = ["mix"] + list(self.tracks)
+        self.frames = 0                     # frames of samples handed to the encoders
+        self.written = 0                    # frames written to every file
+        self._stop = threading.Event()
+        self._thread = None
+        self.error = None
+        self._enc, self._fh = {}, {}
+
+    def encoded_s(self) -> float:
+        return self.written * AAC_FRAME / RATE
+
+    def start(self):
+        import av
+        for n in self.names:
+            c = av.CodecContext.create("aac", "w")
+            c.sample_rate, c.layout, c.format, c.bit_rate = RATE, "stereo", "fltp", AAC_BITRATE
+            c.open()
+            self._enc[n] = c
+            self._fh[n] = open(self.folder / f"enc_{n}.aac", "wb")
+        self._resample = {n: av.AudioResampler(format="fltp", layout="stereo", rate=RATE) for n in self.names}
+        self._skip = {n: 1 for n in self.names}     # the encoder's delay frame
+        self._done_pk = {n: 0 for n in self.names}
+        self._thread = threading.Thread(target=self._loop, name="r6playbook-audio-encoder", daemon=True)
+        self._thread.start()
+        return self
+
+    def _loop(self):
+        try:                                # the game comes first: this thread runs at the lowest priority
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.SetThreadPriority(k32.GetCurrentThread(), -2)       # THREAD_PRIORITY_LOWEST
+        except (AttributeError, OSError):
+            pass
+        try:
+            while not self._stop.wait(ENC_EVERY_S):
+                self.encode_until(self.now_s() - ENC_BEHIND_S)
+        except Exception as e:      # noqa: BLE001  (saving falls back to encoding at the end)
+            self.error = f"{type(e).__name__}: {e}"
+            self.log(f"audio encoder stopped ({self.error}): matches are encoded when saved")
+
+    def encode_until(self, t_s: float) -> None:
+        import av
+        want = int(t_s * RATE) // AAC_FRAME
+        while self.frames < want:
+            n_frames = min(want - self.frames, RATE // AAC_FRAME)      # about a second at a time
+            start, n = self.frames * AAC_FRAME, n_frames * AAC_FRAME
+            parts = {k: read_track(self.folder, k, start, n) for k in self.tracks}
+            parts["mix"] = np.clip(sum(p.astype(np.int32) for p in parts.values()), -32768, 32767).astype(np.int16)
+            for k in self.names:
+                for i in range(n_frames):
+                    fr = av.AudioFrame.from_ndarray(parts[k][i * AAC_FRAME * 2:(i + 1) * AAC_FRAME * 2].reshape(1, -1),
+                                                    format="s16", layout="stereo")
+                    fr.sample_rate, fr.pts = RATE, start + i * AAC_FRAME
+                    for f2 in self._resample[k].resample(fr):
+                        self._put(k, self._enc[k].encode(f2))
+            self.frames += n_frames
+            for fh in self._fh.values():
+                fh.flush()
+            self.written = min(self._done_pk.values())
+
+    def _put(self, k, packets):
+        for pk in packets:
+            if self._skip[k]:
+                self._skip[k] -= 1
+                continue
+            b = bytes(pk)
+            self._fh[k].write(_adts_header(len(b)) + b)
+            self._done_pk[k] += 1
+
+    def stop(self, end_s: float | None = None) -> None:
+        """Encode up to end_s (the recording's end) and close the files."""
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(30)
+        try:
+            if end_s is not None and self.error is None:
+                self.encode_until(end_s + AAC_FRAME / RATE)
+        except Exception as e:      # noqa: BLE001
+            self.error = f"{type(e).__name__}: {e}"
+        for fh in self._fh.values():
+            fh.close()
+
+
+def encoded_s(folder: Path) -> float:
+    """How far a session's enc_*.aac files reach (s), from their sizes' frame counts; 0 without them."""
+    folder = Path(folder)
+    files = [folder / f"enc_{n}.aac" for n in ["mix"] + list(TRACKS)]
+    if not all(f.exists() for f in files):
+        return 0.0
+    counts = []
+    for f in files:
+        data, n, i = f.read_bytes(), 0, 0
+        while i + 7 <= len(data) and data[i] == 0xFF:
+            ln = ((data[i + 3] & 3) << 11) | (data[i + 4] << 3) | (data[i + 5] >> 5)
+            if ln < 7 or i + ln > len(data):
+                break
+            i += ln
+            n += 1
+        counts.append(n)
+    return min(counts) * AAC_FRAME / RATE
+
+
+class _AdtsReader:
+    """Frames of one enc_<name>.aac from frame `first` on: (index, bytes)."""
+
+    def __init__(self, path: Path, first: int):
+        self.fh = open(path, "rb")
+        self.i = 0
+        while self.i < first and self._next() is not None:
+            pass
+
+    def _next(self):
+        h = self.fh.read(7)
+        if len(h) < 7 or h[0] != 0xFF:
+            return None
+        ln = ((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5)
+        body = self.fh.read(ln - 7)
+        if len(body) < ln - 7:
+            return None
+        self.i += 1
+        return body
+
+    def next(self):
+        i = self.i
+        b = self._next()
+        return None if b is None else (i, b)
+
+    def close(self):
+        self.fh.close()
+
+
+def _aac_stream(dst, name: str):
     import av
+    s = dst.add_stream("aac", rate=RATE, layout="stereo")
+    s.bit_rate = AAC_BITRATE
+    s.metadata["title"] = s.metadata["handler_name"] = TITLES.get(name, name)
+    return s
+
+
+def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | None = None, log=print,
+          progress=None, audio_reach: float | None = None) -> Path:
+    """One MP4 from a session folder's pieces, from session second t_from to t_to (None: all).
+    The file starts at the first keyframe at or after t_from; the audio is cut to match. When the
+    sound was encoded while recording (enc_*.aac reaching t_to), its packets are copied; otherwise
+    it's encoded now. progress(fraction): called as the video is copied. audio_reach: how far the
+    enc files go, if the caller knows (None: count their frames)."""
+    import av
+    from fractions import Fraction
     folder = Path(folder)
     sess, vinfo, off = _session_info(folder)
     if off is None:
@@ -178,30 +347,58 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
         lo, hi = -1e18, 1e18
     if not pieces:
         raise RuntimeError(f"{folder}: no video between {t_from} and {t_to} s")
+    names = ["mix"] + list(sess["tracks"])
+    if tuple(sess["tracks"]) != TRACKS:
+        enc_reach = 0.0
+    else:
+        enc_reach = encoded_s(folder) if audio_reach is None else audio_reach
+    last_piece_end = max((p["end"] + off for p in pieces if p["end"] is not None), default=None)
+    need = hi if hi < 1e17 else (last_piece_end if last_piece_end is not None else 1e18)
+    copy_audio = enc_reach > 0 and enc_reach >= need - 0.05
+    span = (min(hi, need) - max(lo, 0.0)) if need < 1e17 else None
     out = Path(out)
     part = out.with_name(out.name + ".part")     # renamed when it's whole: a failed save never leaves a broken .mp4 to scan
     dst = av.open(str(part), "w", format="mp4")
     ok = False
     vout = None
-    names = ["mix"] + list(sess["tracks"])
     aouts = {}
+    readers = {}
     first = None                                 # first packet's pts (video ms)
     first_sample = 0
+    first_frame = 0
     done = 0
     last = 0.0
-    chunk = 1024
+    buf = {}                                     # slow path: a second of each track read at once
+    buf_at = -1
 
     def audio_until(t_s: float):
-        nonlocal done
+        nonlocal done, buf, buf_at
         while done < t_s * RATE:
-            parts = {n: read_track(folder, n, first_sample + done, chunk) for n in sess["tracks"]}
-            parts["mix"] = np.clip(sum(p.astype(np.int32) for p in parts.values()), -32768, 32767).astype(np.int16)
+            if copy_audio:
+                for n in names:
+                    got = readers[n].next()
+                    if got is None:
+                        continue
+                    i, b = got
+                    pk = av.Packet(b)
+                    pk.pts = pk.dts = (i - first_frame) * AAC_FRAME
+                    pk.time_base = Fraction(1, RATE)
+                    pk.stream = aouts[n]
+                    dst.mux(pk)
+                done += AAC_FRAME
+                continue
+            s0 = first_sample + done
+            if buf_at < 0 or not (buf_at <= s0 and s0 + AAC_FRAME <= buf_at + RATE):
+                buf_at = s0
+                buf = {n: read_track(folder, n, s0, RATE) for n in sess["tracks"]}
+                buf["mix"] = np.clip(sum(p.astype(np.int32) for p in buf.values()), -32768, 32767).astype(np.int16)
+            a, b = (s0 - buf_at) * 2, (s0 - buf_at + AAC_FRAME) * 2
             for n in names:
-                fr = av.AudioFrame.from_ndarray(parts[n].reshape(1, -1), format="s16", layout="stereo")
+                fr = av.AudioFrame.from_ndarray(buf[n][a:b].reshape(1, -1), format="s16", layout="stereo")
                 fr.sample_rate, fr.pts = RATE, done
                 for pk in aouts[n].encode(fr):
                     dst.mux(pk)
-            done += chunk
+            done += AAC_FRAME
 
     try:
         for piece in pieces:
@@ -212,11 +409,8 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
             vin = src.streams.video[0]
             if vout is None:
                 vout = dst.add_stream_from_template(vin)
-                for n in names:
-                    s = dst.add_stream("aac", rate=RATE, layout="stereo")
-                    s.bit_rate = 160_000
-                    s.metadata["title"] = s.metadata["handler_name"] = TITLES.get(n, n)
-                    aouts[n] = s
+                for n in names:              # copied packets too: the same encoder settings give the MP4 its AAC config
+                    aouts[n] = _aac_stream(dst, n)
             tb = vin.time_base
             try:
                 for pk in src.demux(vin):
@@ -228,6 +422,9 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
                             continue
                         first = pk.pts
                         first_sample = max(0, round(t_sess * RATE))
+                        if copy_audio:
+                            first_frame = round(first_sample / AAC_FRAME)
+                            readers = {n: _AdtsReader(folder / f"enc_{n}.aac", first_frame) for n in names}
                     if t_sess > hi:
                         break
                     rel = float((pk.pts - first) * tb)
@@ -237,6 +434,8 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
                     last = max(last, rel)
                     pk.stream = vout
                     dst.mux(pk)
+                    if progress and span and int(rel) != int(rel - 0.02):
+                        progress(min(1.0, rel / span))
             except av.error.FFmpegError:
                 pass                             # a piece cut short by a crash: keep what was read
             finally:
@@ -246,18 +445,21 @@ def build(folder: Path, out: Path, t_from: float | None = None, t_to: float | No
         if first is None:
             raise RuntimeError(f"{folder}: no keyframe between {t_from} and {t_to} s")
         audio_until(last + 1.0 / max(1, sess.get("fps", 60)))
-        for s in aouts.values():
-            for pk in s.encode():
-                dst.mux(pk)
+        if not copy_audio:
+            for s in aouts.values():
+                for pk in s.encode():
+                    dst.mux(pk)
         ok = True
     finally:
+        for r in readers.values():
+            r.close()
         dst.close()
         if ok:
             os.replace(part, out)
         else:
             part.unlink(missing_ok=True)
     log(f"saved {out} ({out.stat().st_size / 1e9:.2f} GB, {last / 60:.1f} min, tracks: "
-        + ", ".join(TITLES[n] for n in names) + ")")
+        + ", ".join(TITLES[n] for n in names) + ("" if copy_audio else "; sound encoded at saving") + ")")
     return out
 
 
@@ -266,7 +468,7 @@ def delete_pieces(folder: Path, before: float | None = None) -> int:
     folder = Path(folder)
     n = 0
     if before is None:
-        for f in list(folder.glob("video_*.mkv")) + list(folder.glob("*.pcm")):
+        for f in list(folder.glob("video_*.mkv")) + list(folder.glob("*.pcm")) + list(folder.glob("enc_*.aac")):
             f.unlink(missing_ok=True)
             n += 1
         for f in ("session.json", "video.json", "video_segments.csv"):
@@ -317,7 +519,7 @@ class Session:
     def __init__(self, folder: Path, game_pid: int | None = None, monitor: int | None = None,
                  mic: str | None = None, fps: int = 60, quality: int = 23, log=print,
                  mode: str = "match", saved=None, on_match=None, probe_factory=None,
-                 replay_folder: Path | str | None = None):
+                 replay_folder: Path | str | None = None, on_saving=None, encode_ahead: bool = True):
         self.folder, self.mic, self.fps, self.quality, self.log = folder, mic, fps, quality, log
         self.replay_folder = replay_folder
         self.mode = mode if mode in MODES else "match"
@@ -330,7 +532,10 @@ class Session:
         self.targets: dict[str, int | None] = {"game": None, "discord": None}
         self.notes: list[str] = []
         self.saved_files: list[Path] = []
-        self._saved_cb, self._on_match = saved, on_match
+        self._saved_cb, self._on_match, self._on_saving = saved, on_match, on_saving
+        self.encode_ahead = encode_ahead
+        self.audio = None
+        self.replay_found = None                # True/False once the match watcher has looked
         self._probe_factory = probe_factory
         self._mic_retry = 0.0
         self._stop_video = mp.Event()
@@ -356,6 +561,13 @@ class Session:
                                  args=(str(self.folder), self.output.index, self.fps,
                                        self._stop_video, str(self.folder / "video.json"), self.quality))
         self._video.start()
+        if self.encode_ahead:
+            try:
+                self.audio = AudioAhead(self.folder, TRACKS, self.now_s, self.log).start()
+            except Exception as e:      # noqa: BLE001  (saving encodes the sound instead)
+                self.audio = None
+                self.notes.append(f"audio encoder: {e}")
+                self.log(f"audio encoder can't start ({e}): matches are encoded when saved")
         self.log(f"recording monitor {self.output.name} ({self.output.right - self.output.left}x"
                  f"{self.output.bottom - self.output.top}) -> {self.folder}"
                  + (" (one file per match)" if self.mode == "match" else " (one file for the session)"))
@@ -380,6 +592,8 @@ class Session:
         for t in self.tracks.values():
             t.pad_to(end)
             t.close()
+        if self.audio is not None:
+            self.audio.stop((end - self.t0) / 1e7)
         self._stop_video.set()
         if self._video is not None:
             self._video.join(15)
@@ -419,6 +633,8 @@ class Session:
             return
         self.watching = True
         rw = self._replay_watch()
+        self.replay_found = rw is not None
+        self._saving({"replays": self.replay_found}, quiet=True)
         next_clean = time.monotonic() + 60
         next_rec = 0.0
         while not self._stop_watch.wait(WATCH_S):
@@ -467,13 +683,21 @@ class Session:
             start, last, stopping = job[:3]
             t_from = max(0.0, start - matchwatch.PRE)
             t_to = job[3] if len(job) > 3 else last + matchwatch.POST
-            # wait until the video piece holding t_to is closed (or the video has stopped)
-            while not self._video_done.is_set() and not self._covered(t_to):
-                time.sleep(2)
             when = self.started + timedelta(seconds=start)
+            self._saving({"match_since": when.isoformat(timespec="seconds"), "progress": 0.0,
+                          "since": datetime.now().isoformat(timespec="seconds"), "step": "waiting"})
+            # wait until the video piece holding t_to is closed and the sound is encoded that far
+            while not self._video_done.is_set() and not (self._covered(t_to) and self._audio_reached(t_to)):
+                time.sleep(1)
             out = self.folder.parent / f"R6Playbook_{when:%m-%d-%Y_%H-%M-%S}.mp4"
+            self._saving({"match_since": when.isoformat(timespec="seconds"), "progress": 0.0,
+                          "since": datetime.now().isoformat(timespec="seconds"), "step": "saving"})
             try:
-                self._save(build(self.folder, out, t_from, t_to, log=self.log))
+                prog = lambda f: self._saving({"match_since": when.isoformat(timespec="seconds"),   # noqa: E731
+                                               "progress": round(f, 2), "step": "saving"}, quiet=True)
+                a = self.audio
+                reach = a.encoded_s() if a is not None and a.error is None else 0.0
+                self._save(build(self.folder, out, t_from, t_to, log=self.log, progress=prog, audio_reach=reach))
                 if not stopping:
                     delete_pieces(self.folder, before=t_to)
             except Exception as e:  # noqa: BLE001
@@ -482,6 +706,7 @@ class Session:
                 self._keep_pieces = True
             finally:
                 self._building.clear()
+                self._saving(None)
 
     def _replay_watch(self):
         """Siege's replay folder, to know a match is over as soon as it is (None: not found)."""
@@ -501,6 +726,18 @@ class Session:
         except (OSError, ValueError, KeyError):
             return False
         return off is not None and any(p["end"] is not None and p["end"] + off >= t_to for p in video_pieces(self.folder))
+
+    def _audio_reached(self, t_to: float) -> bool:
+        a = self.audio
+        return a is None or a.error is not None or a.encoded_s() >= t_to
+
+    def _saving(self, info, quiet: bool = False):
+        """Tell the app a match is being saved (info) or not any more (None)."""
+        if self._on_saving:
+            try:
+                self._on_saving(info, quiet)
+            except Exception:       # noqa: BLE001
+                pass
 
     def _save(self, path: Path):
         self.saved_files.append(path)
@@ -583,6 +820,9 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
     def on_match(in_match, since):
         state("match", in_match=in_match, since=since.isoformat(timespec="seconds") if since else None)
 
+    def on_saving(info, quiet=False):
+        state("saving", saving=info, quiet=quiet)
+
     for left in unfinished(root):
         log(f"finishing a recording left from before: {left}")
         try:
@@ -614,7 +854,7 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
                 folder = root / f"session_{datetime.now():%Y-%m-%d_%H-%M-%S}"
                 session = Session(folder, game.pid if game else None, monitor, mic, fps, quality, log,
                                   mode=mode, saved=on_saved, on_match=on_match,
-                                  replay_folder=replay_folder).start()
+                                  replay_folder=replay_folder, on_saving=on_saving).start()
                 state("recording", folder=str(folder), started=session.started.isoformat(timespec="seconds"),
                       monitor=session.output.name, mode=session.mode)
                 gone_since = None

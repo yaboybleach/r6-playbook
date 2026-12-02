@@ -720,3 +720,41 @@ def test_playbook_folders_and_stars(service):
     with pytest.raises(ValueError):
         service.play_favorite({"id": "p-nope", "on": True})
     assert service.play_favorite({"id": first, "on": False})["favorites"] == []
+
+
+def test_recorder_saving_state_log_file_and_diagnostics(tmp_path, monkeypatch):
+    import zipfile
+    from r6playbook.app import service as svc
+    monkeypatch.setattr(svc, "game_running", lambda: False)
+    s = svc.Service(settings_path=tmp_path / "s.json", scans_dir=tmp_path / "scans", db=tmp_path / "h.db",
+                    replay_store=tmp_path / "r", playbook_dir=tmp_path, profile_path=tmp_path / "p.json",
+                    phone_devices=tmp_path / "d.json")
+    shown = []
+    s.notify_fn = lambda title, text: shown.append((title, text))
+    s._set("recording", {"mode": "match", "in_match": False})
+    s._on_state("saving", {"saving": {"replays": False}, "quiet": True})
+    assert s.info["replays_found"] is False and "no replay folder" in s.log[-1]
+    s._on_state("saving", {"saving": {"match_since": "2026-12-02T20:00:00", "progress": 0.0, "step": "saving"}})
+    s._on_state("saving", {"saving": {"progress": 0.5, "step": "saving"}, "quiet": True})
+    assert s.status()["recorder"]["saving"]["progress"] == 0.5 and s.state == "recording"
+    s._on_state("saved", {"path": str(tmp_path / "R6Playbook_x.mp4")})
+    s._on_state("saving", {"saving": None})
+    r = s.status()["recorder"]
+    assert "saving" not in r and r["last_saved"]["name"] == "R6Playbook_x.mp4" and shown == [("Match saved", "R6Playbook_x.mp4")]
+    log = (tmp_path / "logs" / "recorder.log").read_text(encoding="utf-8")
+    assert "match over: saving it" in log and "saved R6Playbook_x.mp4" in log
+    s.settings["replays"] = str(tmp_path / "videos")
+    z = s.diagnostics(tmp_path / "dl")
+    with zipfile.ZipFile(z) as zf:
+        names = set(zf.namelist())
+        info = json.loads(zf.read("info.json"))
+    assert {"info.json", "recent.log", "recorder.log"} <= names
+    assert info["settings"]["replays"] == "<path>" and info["recorder"]["state"] == "recording"
+    assert "videos" not in json.dumps(info["settings"])                  # folder paths aren't sent
+
+
+def test_replay_folder_chosen_in_settings_wins(tmp_path):
+    from r6playbook import replays
+    assert replays.find_folder(tmp_path) == tmp_path
+    assert replays.folder_kind(Path(r"D:\Steam\steamapps\common\x")) == "Steam"
+    assert replays.folder_kind(Path(r"D:\Games\Ubisoft\Rainbow Six\MatchReplay")) == "Ubisoft Connect"

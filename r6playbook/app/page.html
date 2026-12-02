@@ -645,6 +645,9 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <option value="minimized">Minimized to the taskbar</option><option value="tray">Hidden in the tray (open it from the tray icon)</option></select>
  <div class="btns"><button class="b primary" id="save-win">Save</button><span class="sub" id="saved-win"></span></div>
  <div class="sub" style="margin-top:10px">Applies the next time the app starts.</div></div>
+<div class="card" style="max-width:640px;margin-bottom:16px"><h2>Report a problem</h2>
+ <div class="sub">Makes a zip in your Downloads folder with the app's logs, its version and settings (without folder paths), and the recorder's state: no video, voice or match data. Send it in the squad chat.</div>
+ <div class="btns"><button class="b" id="diag">Make a diagnostics file</button><span class="sub" id="diag-out"></span></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Graphics card <small id="gpu-name"></small></h2>
  <div class="sub">Which parts of a scan run on the graphics card. Each part falls back to the CPU by itself when it can't use it.</div>
  <div id="gpu-rows" style="margin-top:8px"></div>
@@ -976,7 +979,9 @@ $("pill").onclick=e=>{e.stopPropagation();$("panel").classList.toggle("hidden")}
 document.addEventListener("click",e=>{if(!$("panel").contains(e.target))$("panel").classList.add("hidden")});
 
 const LABEL={off:"Recorder off",starting:"Starting…",waiting:"Waiting for Siege",recording:"Recording",finishing:"Saving the recording…"};
-const label=r=>r.state=="recording"&&r.mode=="match"?(r.in_match?"Recording a match":"Siege open, waiting for a match"):(LABEL[r.state]||r.state);
+const label=r=>r.saving&&r.state=="recording"?(r.saving.step=="saving"?`Match over: saving${r.saving.progress?" "+Math.round(r.saving.progress*100)+"%":"…"}`:"Match over: finishing the last seconds…")+(r.in_match?" (next match recording)":""):
+ r.state=="recording"&&r.mode=="match"?(r.in_match?"Recording a match":"Siege open, waiting for a match"):(LABEL[r.state]||r.state);
+const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?"just now":m<60?m+" min ago":Math.round(m/60)+" h ago"};
 let lastSaved=null;
 let lastLog="";
 async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent=""}catch(e){$("conn").textContent="not connected";return}
@@ -986,6 +991,8 @@ async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("
  $("rec-state").innerHTML=`<span class="dot ${dot}"></span>${E(label(r))}`+
   (inm&&r.mode=="match"&&r.match_since?` <span class="sub">since ${E(r.match_since.slice(11,16))}</span>`:inm&&r.elapsed_s!=null?` <span class="sub">${hms(r.elapsed_s)}</span>`:"");
  $("rec-sub").innerHTML=[st=="recording"&&r.mode=="match"&&!r.in_match?"keeping the last 3 minutes, so the start of the next match is never missed":"",
+  r.replays_found===false&&st=="recording"?`<b style="color:var(--acc)">Siege's replay folder wasn't found: a match is saved 4 min after its last round. Set it in Settings (Siege's Match Replay folder).</b>`:"",
+  r.last_saved&&!r.saving?`last saved ${ago(r.last_saved.at)}`:"",
   st=="recording"&&r.monitor?`monitor ${E(r.monitor)}`:"",s.game_running?'<span class="ok">Siege is running</span>':"Siege isn't running",
   `${s.disk_free_gb} GB free for replays`].filter(Boolean).join(" · ");
  const on=st!="off";$("watch").disabled=on;$("now").disabled=on;$("stop").disabled=!on||st=="finishing";
@@ -1238,6 +1245,9 @@ async function gpuView(){let g;try{g=await (await fetch("/api/gpu",{cache:"no-st
   `<div class="sub">${g.checking?"Checking…":"Not checked yet."}</div>`;
  $("gpu-when").textContent=g.checking?"checking…":c?"checked "+fmtWhen(c.checked):"";$("gpu-check").disabled=g.checking;
  if(g.checking)gpuTimer=setTimeout(gpuView,3000)}
+$("diag").onclick=async()=>{$("diag").disabled=true;$("diag-out").textContent="Making it…";
+ const r=await post("/api/diagnostics",{show:true}).catch(()=>null);$("diag").disabled=false;
+ $("diag-out").textContent=r&&r.name?`Saved in Downloads: ${r.name}`:"Couldn't make it"+(r&&r.error?": "+r.error:"")};
 $("gpu-check").onclick=async()=>{const r=await post("/api/gpu/check");if(r.error){toast(r.error);return}setTimeout(gpuView,500)};
 $("save-msg").onclick=async()=>{const r=await post("/api/settings",{notify_messages:$("s-notify_messages").checked});
  $("saved-msg").textContent=r.error?r.error:"Saved";setTimeout(()=>$("saved-msg").textContent="",2000)};

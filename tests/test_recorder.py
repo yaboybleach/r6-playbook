@@ -212,7 +212,7 @@ def test_a_failed_save_leaves_no_broken_mp4(tmp_path, monkeypatch):
 
     def flaky(*a, **k):
         calls.append(1)
-        if len(calls) > 40:
+        if len(calls) > 3:              # reads are a second at a time: fail in the second second
             raise OSError("disk full")
         return real(*a, **k)
     monkeypatch.setattr(recorder, "read_track", flaky)
@@ -231,3 +231,38 @@ def test_scanning_a_damaged_file_says_so(tmp_path, capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["scan", str(bad), "--out", str(tmp_path / "scan" / "x")])
     assert e.value.code == 2 and "damaged or wasn't saved completely" in capsys.readouterr().out
+
+
+def test_sound_encoded_while_recording_is_copied_into_the_match(tmp_path):
+    """The encoder thread's AAC files make saving a copy: the beep lands where it does when the
+    sound is encoded at saving time."""
+    av = pytest.importorskip("av")
+    folder = _record_pieces(tmp_path / "session_x")
+    a = recorder.AudioAhead(folder, recorder.TRACKS, lambda: 0.0, log=lambda *_: None).start()
+    a.stop(end_s=7.0)
+    assert a.error is None and 6.9 < a.encoded_s() < 7.2
+    assert abs(recorder.encoded_s(folder) - a.encoded_s()) < 0.03
+    logs = []
+    out = recorder.build(folder, tmp_path / "fast.mp4", 2.5, 5.5, log=logs.append)
+    assert "encoded at saving" not in logs[-1]
+    slow = recorder.build(folder, tmp_path / "slow.mp4", 2.5, 5.5, log=logs.append, audio_reach=0.0)
+    assert "encoded at saving" in logs[-1]
+
+    def beep(p):
+        c = av.open(str(p))
+        assert [s.metadata.get("title") or s.metadata.get("handler_name") for s in c.streams.audio] == \
+            ["Mix", "Game (with in-game voice)", "Microphone", "Discord"]
+        x = np.concatenate([f.to_ndarray().reshape(-1)[::2] for f in c.decode(audio=1)])
+        return np.flatnonzero(np.abs(x) > 0.05)[0] / RATE
+    assert abs(beep(out) - beep(slow)) < 0.025                   # within one AAC frame
+    # the encoder can't reach t_to (a crash): saving encodes the rest instead
+    assert recorder.build(folder, tmp_path / "late.mp4", 2.5, 5.5, log=logs.append, audio_reach=4.0).is_file()
+    assert "encoded at saving" in logs[-1]
+    recorder.delete_pieces(folder)
+    assert not folder.exists()
+
+
+def test_adts_header_is_valid_for_the_reader():
+    h = recorder._adts_header(300)
+    assert h[0] == 0xFF and (h[1] & 0xF6) == 0xF0
+    assert ((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5) == 307

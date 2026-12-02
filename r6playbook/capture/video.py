@@ -5,8 +5,8 @@ Desktop Duplication copies what Windows shows on the monitor, from outside the g
 OBS's "display capture". It doesn't hook or inject into the game.
 
 Frames keep their real timestamps (a frame Windows didn't deliver leaves a gap instead of
-speeding the video up), so the audio stays in sync. The video is written in one-minute pieces
-(video_00000.mkv, ...; ffmpeg's segment muxer cuts at a keyframe, every 2 s) listed with their
+speeding the video up), so the audio stays in sync. The video is written in short pieces
+(video_00000.mkv, ...; ffmpeg's segment muxer cuts at a keyframe, every 2 s; 10 s pieces) listed with their
 times in video_segments.csv, so the recorder can keep only the pieces a match needs. Matroska:
 if the recorder is killed, what was written is still readable.
 """
@@ -28,7 +28,7 @@ def pick_encoder(prefer: str | None = None) -> str:
     return "libx264"
 
 
-SEGMENT_S = 60
+SEGMENT_S = 10                      # short pieces: a match's last one closes within 10 s of its end
 
 
 REOPEN_TRIES = 60          # capture lost (the game left fullscreen, a resolution change, UAC): try again for ~1 min

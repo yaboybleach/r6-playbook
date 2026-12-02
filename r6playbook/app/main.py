@@ -193,7 +193,9 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         def update_icon():
             icon.icon = icon_image(service.state, service.unread_messages)
             n = service.unread_messages
-            icon.title = TRAY_TEXT.get(service.state, TITLE) + (f" · {n} new message{'s' if n != 1 else ''}" if n else "")
+            saving = service.state == "recording" and (service.info or {}).get("saving")
+            icon.title = (f"{TITLE}: match over, saving it" if saving else TRAY_TEXT.get(service.state, TITLE)) \
+                + (f" · {n} new message{'s' if n != 1 else ''}" if n else "")
             icon.update_menu()
         service.listeners.append(update_icon)
         icon.run_detached()
