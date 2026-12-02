@@ -14,6 +14,12 @@ live enemy information, no auto-downloaded YouTube captions, map art never shipp
   - Ranked Flex kept type 2 and the old Ranked playlist (245225348570).
   - Five new map versions: House, Nighthaven Labs, Theme Park, Kanal, Skyscraper.
   - A name learned on a new-season match no longer relabels the old season's matches.
+- **Recorder** (c4e52c1):
+  - Saving takes seconds: the sound is encoded to AAC while recording, and video pieces are 10 s.
+  - "Match over: saving 42%" and "last saved" in the status.
+  - A warning when the replay folder isn't found; Ubisoft Connect installs are found from the registry.
+  - logs/recorder.log, and Settings > Report a problem (a diagnostics zip).
+- **Capture branch planned:** docs/plan_capture_branch.md. It waits on your answers.
 - **Checked on the first Y11S4 replays:** r6-dissect still decodes Y11S4 replays: players, operators
   (Doc, Thunderbird), kills, plants and sites.
 
