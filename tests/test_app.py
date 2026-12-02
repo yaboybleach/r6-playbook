@@ -758,3 +758,26 @@ def test_replay_folder_chosen_in_settings_wins(tmp_path):
     assert replays.find_folder(tmp_path) == tmp_path
     assert replays.folder_kind(Path(r"D:\Steam\steamapps\common\x")) == "Steam"
     assert replays.folder_kind(Path(r"D:\Games\Ubisoft\Rainbow Six\MatchReplay")) == "Ubisoft Connect"
+
+
+def test_mark_match_toggles_start_and_end(service):
+    from r6playbook.capture.matchwatch import MatchTracker
+    assert service.mark_match() == "off"                            # recorder not on
+
+    class Sess:
+        mode, tracker, marks = "match", MatchTracker(), []
+
+        def mark(self, what):
+            self.marks.append(what)
+            return True
+    sess = Sess()
+    service._control = {"session": sess}
+    alive = threading.Event()
+    service._thread = threading.Thread(target=alive.wait)          # a recorder thread that is running
+    service._thread.start()
+    assert service.mark_match() == "start" and sess.marks == ["start"]
+    sess.tracker.begin(0.0, 1.0, "manual")
+    assert service.mark_match() == "end" and sess.marks[-1] == "end"
+    sess.mode = "session"
+    assert service.mark_match() == "session"
+    alive.set()

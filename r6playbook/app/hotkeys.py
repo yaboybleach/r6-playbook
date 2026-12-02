@@ -42,6 +42,7 @@ ACTIONS = {                         # name: (label, default combo)
     "window": ("Show the R6 Playbook window", "Ctrl+Alt+W"),
     "scan": ("Start / stop scans", "Ctrl+Alt+S"),
     "caller": ("Open the play caller", "Ctrl+Alt+P"),
+    "match": ("Mark a match start / match over (save it now)", "Ctrl+Alt+M"),
 }
 NUMPAD_MODES = ("game", "always", "off")
 NUMPAD = {f"slot{d}": f"Numpad{d}" for d in range(1, 10)} | {"undo": "Numpad0", "side": "Numpad."}

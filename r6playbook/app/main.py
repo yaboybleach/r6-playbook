@@ -230,6 +230,9 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
             else:
                 service.start_recorder(now=True)
                 sound("on")
+        elif name == "match":
+            r = service.mark_match("toggle")
+            sound({"start": "on", "end": "off"}.get(r, "error"))
         elif name == "window":
             show()
         elif name == "caller":

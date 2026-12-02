@@ -2,6 +2,7 @@
 timestamps, one-minute pieces, the match tracker, finding a program's top process, and
 cutting a match out of the pieces (with a synthetic video made on the CPU)."""
 import json
+import time
 import threading
 
 import numpy as np
@@ -266,3 +267,103 @@ def test_adts_header_is_valid_for_the_reader():
     h = recorder._adts_header(300)
     assert h[0] == 0xFF and (h[1] & 0xF6) == 0xF0
     assert ((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5) == 307
+
+
+def test_a_match_started_from_its_replay_or_by_hand_ignores_the_hud_gap():
+    from r6playbook.capture.matchwatch import MatchTracker
+    tr = MatchTracker(end_gap=10)
+    assert tr.begin(5.0, 300.0) == [("start", 5.0)] and tr.held == "replay"
+    assert tr.update(400.0, False) == [] and tr.in_match           # no HUD for minutes: still the match
+    assert tr.finish(410.0) == [("end", 5.0, 300.0)] and tr.held is None
+    tr = MatchTracker(end_gap=10)                                  # the HUD started it; the replay moves it earlier
+    for t in (100, 101, 102):
+        tr.update(t, True)
+    assert tr.begin(40.0, 103.0) == [] and tr.start == 40.0 and tr.held == "replay"
+    assert tr.update(200.0, False) == []
+    tr = MatchTracker(end_gap=10)                                  # HUD only: ends on the gap, as before
+    for t in (100, 101, 102):
+        tr.update(t, True)
+    assert tr.update(120.0, False) == [("end", 100, 102)]
+
+
+def test_replay_watch_reports_new_match_folders_once(tmp_path):
+    import os
+    from r6playbook.capture import matchwatch
+    old = tmp_path / "Match-2026-12-01_19-00-00-1"
+    old.mkdir()
+    (old / "Match-x-R01.rec").write_bytes(b"x")
+    rw = matchwatch.ReplayWatch(tmp_path, since_epoch=time.time() + 1)   # the old folder was there first
+    assert rw.new_match() is None
+    from datetime import datetime, timedelta
+    when = datetime.now().replace(microsecond=0) - timedelta(minutes=4)
+    d = tmp_path / f"Match-{when:%Y-%m-%d_%H-%M-%S}-39752"
+    d.mkdir()
+    r1 = d / "R01.rec"
+    r1.write_bytes(b"x")
+    assert rw.new_match() is None                                  # still being written
+    past = time.time() - 5
+    os.utime(r1, (past, past))
+    name, start = rw.new_match()
+    assert name == d.name and abs(start - when.timestamp()) < 1 and rw.new_match() is None
+    assert abs(rw.last_round(d.name) - past) < 1
+    assert matchwatch.ReplayWatch.folder_time("Match-bad") is None
+
+
+class _FakeRW:
+    def __init__(self):
+        self.new, self.decided, self.last = None, False, None
+
+    def new_match(self):
+        n, self.new = self.new, None
+        return n
+
+    def decided_since(self, since):
+        return self.decided
+
+    def last_round(self, name):
+        return self.last
+
+
+def _session(tmp_path):
+    from datetime import datetime, timedelta
+    s = recorder.Session.__new__(recorder.Session)
+    from r6playbook.capture import matchwatch
+    s.started = datetime.now() - timedelta(minutes=20)
+    s.tracker = matchwatch.MatchTracker()
+    s._replay_match, s.mode, s.log = None, "match", lambda *_: None
+    import queue as q
+    s._marks = q.Queue()
+    return s
+
+
+def test_replay_folders_start_and_end_matches(tmp_path):
+    from r6playbook.capture import matchwatch
+    s, rw = _session(tmp_path), _FakeRW()
+    now = s._sess(time.time())
+    rw.new = ("Match-a", s.started.timestamp() + 300)              # began 5 min into the session
+    ev = s._replay_events(rw, now)
+    assert ev == [("start", 300 - matchwatch.START_MARGIN_S)] and s.tracker.held == "replay"
+    rw.decided = True                                              # its last round says it's over
+    ev = s._replay_events(rw, now + 60)
+    assert ev[0][0] == "end" and ev[0][4] == now + 60 + matchwatch.END_POST and not s.tracker.in_match
+    rw.decided = False                                             # the next match: no score rule (custom)
+    rw.new = ("Match-b", s.started.timestamp() + 900)
+    s._replay_events(rw, now + 100)
+    rw.new = ("Match-c", s.started.timestamp() + 1100)             # ...and another folder appears: b is over
+    rw.last = s.started.timestamp() + 1350                         # its last round, after its folder was found
+    ev = s._replay_events(rw, now + 200)
+    assert ev[0][0] == "end" and abs(ev[0][4] - (1350 + matchwatch.END_POST)) < 1e-6 and ev[1][0] == "start"
+    rw.last = time.time() - matchwatch.IDLE_END_S - 5             # c: no new round for 10 min
+    ev = s._replay_events(rw, now + 900)
+    assert ev and ev[0][0] == "end" and not s.tracker.in_match
+
+
+def test_marks_start_and_end_a_match(tmp_path):
+    s = _session(tmp_path)
+    assert s.mark("start") and not s.mark("nope")
+    ev = s._mark(s._marks.get_nowait(), 500.0)
+    assert ev == [("start", 495.0)] and s.tracker.held == "manual"
+    assert s.tracker.update(900.0, False) == []                    # no HUD: still the match
+    ev = s._mark("end", 1000.0)
+    assert ev[0][:2] == ("end", 495.0) and ev[0][4] == 1005.0 and not s.tracker.in_match
+    assert s._mark("end", 1100.0) == []

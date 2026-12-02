@@ -19,6 +19,12 @@ live enemy information, no auto-downloaded YouTube captions, map art never shipp
   - "Match over: saving 42%" and "last saved" in the status.
   - A warning when the replay folder isn't found; Ubisoft Connect installs are found from the registry.
   - logs/recorder.log, and Settings > Report a problem (a diagnostics zip).
+- **Matches start and end without the HUD:**
+  - Siege's replay folder starts the match. It appears when round 1 ends and its name holds the
+    start time, so the recorder keeps the last 12 minutes and starts the match from there.
+  - The match ends on a decided round, the next match's folder, 10 minutes with no new round, or
+    Siege closing. The HUD is now only the fallback, for players without Match Replay.
+  - Ctrl+Alt+M and a "Match started" / "Match over: save it now" button cover anything missed.
 - **Capture branch planned:** docs/plan_capture_branch.md. It waits on your answers.
 - **Checked on the first Y11S4 replays:** r6-dissect still decodes Y11S4 replays: players, operators
   (Doc, Thunderbird), kills, plants and sites.

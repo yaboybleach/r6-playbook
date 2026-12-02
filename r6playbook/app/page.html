@@ -358,6 +358,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
  <div class="big" id="rec-state" style="margin-top:6px">…</div>
  <div class="sub" id="rec-sub" style="margin-top:4px"></div>
  <div class="btns"><button class="b primary" id="watch">Watch for Siege</button><button class="b" id="now">Record now</button><button class="b" id="stop">Stop</button></div>
+ <div class="btns hidden" id="mark-row"><button class="b" id="mark">Match started</button><span class="sub">Matches start and end by themselves; this is for one that didn't (Ctrl+Alt+M in game).</span></div>
  <div class="sub" style="margin-top:12px">Captured from outside the game: the screen through Windows, game and Discord sound through Windows' audio, and your mic. Nothing is drawn over the game.</div>
  <div class="eyebrow" style="margin-top:16px">Activity</div><div class="log" id="log"></div>
 </div>
@@ -995,6 +996,7 @@ async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("
   r.last_saved&&!r.saving?`last saved ${ago(r.last_saved.at)}`:"",
   st=="recording"&&r.monitor?`monitor ${E(r.monitor)}`:"",s.game_running?'<span class="ok">Siege is running</span>':"Siege isn't running",
   `${s.disk_free_gb} GB free for replays`].filter(Boolean).join(" · ");
+ $("mark-row").classList.toggle("hidden",!(st=="recording"&&r.mode=="match"));$("mark").textContent=r.in_match?"Match over: save it now":"Match started";
  const on=st!="off";$("watch").disabled=on;$("now").disabled=on;$("stop").disabled=!on||st=="finishing";
  const busy=s.scans.filter(j=>!j.done),q=busy.filter(j=>j.queued).length;
  $("h-foot").textContent=[`${s.disk_free_gb} GB free`,busy.length?(q==busy.length?`${q} scan${q>1?"s":""} waiting for Siege to close`:`scanning ${busy.find(j=>!j.queued).video}`):"Scans: all caught up"].join(" · ");
@@ -1245,6 +1247,8 @@ async function gpuView(){let g;try{g=await (await fetch("/api/gpu",{cache:"no-st
   `<div class="sub">${g.checking?"Checking…":"Not checked yet."}</div>`;
  $("gpu-when").textContent=g.checking?"checking…":c?"checked "+fmtWhen(c.checked):"";$("gpu-check").disabled=g.checking;
  if(g.checking)gpuTimer=setTimeout(gpuView,3000)}
+$("mark").onclick=async()=>{const r=await post("/api/recorder/mark",{what:"toggle"});
+ toast({start:"Marked: the match started",end:"Saving the match now",off:"The recorder isn't on",session:"Recording the whole session: nothing to mark"}[r&&r.result]||"Couldn't mark it")};
 $("diag").onclick=async()=>{$("diag").disabled=true;$("diag-out").textContent="Making it…";
  const r=await post("/api/diagnostics",{show:true}).catch(()=>null);$("diag").disabled=false;
  $("diag-out").textContent=r&&r.name?`Saved in Downloads: ${r.name}`:"Couldn't make it"+(r&&r.error?": "+r.error:"")};

@@ -35,6 +35,13 @@ There's no game-capture hook or injection of any kind.
   3 s behind live (`enc_<track>.aac`). When a match ends, its MP4 is built by copying packets: a 4.3-minute test session took
   1.3 s instead of 29 s, so a 30-minute match saves in about 10-20 s instead of 3-5 minutes. The cost moves into the match:
   about 7% of one CPU core for the four AAC tracks. A session left by a crash has no enc files and is encoded at saving, as before.
+- **When a match starts and ends:** Siege's own replay files decide (Match Replay on). Siege creates a
+  match's folder when round 1 ends, named with the time the match began. Outside a match the recorder keeps
+  the last 12 minutes, so the match is cut from 30 s before that time. It ends on a round that decides it, the
+  next match's folder, 10 minutes with no new round (a forfeit), or Siege closing. The HUD model is the
+  fallback when there's no replay folder, and it can't end a match the replay started.
+- **By hand:** Ctrl+Alt+M (or the "Match started" / "Match over: save it now" button) marks a match the
+  recorder missed, or saves the current one now.
 - **What the app shows:** "Match over: saving 42%", then "last saved 2 min ago". A Windows notification appears when Siege isn't running.
 - **Logs:** the recorder's messages go to `%LOCALAPPDATA%\R6 Playbook\logs\recorder.log`.
   Settings > General > Report a problem makes a zip of the logs for a bug report.

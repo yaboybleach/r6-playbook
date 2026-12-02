@@ -51,7 +51,8 @@ CHECK_S = 2.0                                   # how often programs are looked 
 GONE_S = 15.0                                   # the game must be gone this long to stop
 CHUNK_S = 60                                    # audio piece length (s)
 WATCH_S = 1.0                                   # how often the match watcher looks
-KEEP_IDLE_S = matchwatch.PRE + 60               # outside a match, older pieces are deleted
+KEEP_IDLE_S = matchwatch.REPLAY_BUFFER_S + matchwatch.PRE   # outside a match, older pieces are deleted
+                                                # (long enough to start a match when its replay folder appears)
 MODES = ("match", "session")
 AAC_FRAME = 1024                                # samples per AAC packet
 AAC_BITRATE = 160_000
@@ -547,6 +548,8 @@ class Session:
         self._building = threading.Event()      # a match is being built: leave the pieces alone
         self._video_done = threading.Event()
         self.tracker = matchwatch.MatchTracker()
+        self._marks: queue.Queue = queue.Queue()  # "start" / "end" pressed by the player
+        self._replay_match = None                # the replay folder of the match in progress
         self.watching = False
         self.started = datetime.now()
 
@@ -607,8 +610,9 @@ class Session:
         self._write_session(stopped=datetime.now().isoformat(timespec="seconds"))
         end_s = (end - self.t0) / 1e7
         if self.mode == "match" and self.watching:
-            for ev in self.tracker.close(end_s):
-                self._cuts.put((ev[1], ev[2], True))
+            held = self.tracker.held
+            for ev in self.tracker.close(end_s):     # a HUD-only match keeps POST after its last HUD, as before
+                self._cuts.put((ev[1], ev[2], True, end_s if held else min(end_s, ev[2] + matchwatch.POST)))
             self._cuts.put(None)
             if self._cutter is not None:
                 self._cutter.join()
@@ -628,9 +632,12 @@ class Session:
                 probe = matchwatch.HudProbe((o.left, o.top, o.right, o.bottom))
         except Exception as e:      # noqa: BLE001
             self.notes.append(f"match watcher: {e}")
-            self.log(f"match watcher can't start ({e}): this session is saved as one file")
-            self.mode = "session"
-            return
+            probe = None
+            if self._replay_watch() is None:
+                self.log(f"match watcher can't start ({e}): this session is saved as one file")
+                self.mode = "session"
+                return
+            self.log(f"the HUD reader can't start ({e}): matches start and end from Siege's replays")
         self.watching = True
         rw = self._replay_watch()
         self.replay_found = rw is not None
@@ -640,30 +647,27 @@ class Session:
         while not self._stop_watch.wait(WATCH_S):
             t = self.now_s()
             try:
-                hud = probe.hud()
+                hud = probe.hud() if probe is not None else False
             except Exception as e:  # noqa: BLE001
                 self.log(f"match watcher: {e}")
-                continue
+                hud = False
             events = self.tracker.update(t, hud)
-            if rw is not None and self.tracker.in_match and time.monotonic() >= next_rec:
+            while not self._marks.empty():                  # the player's own marks come first
+                events += self._mark(self._marks.get_nowait(), t)
+            if rw is not None and time.monotonic() >= next_rec:
                 next_rec = time.monotonic() + matchwatch.REC_POLL_S
-                since = (self.started + timedelta(seconds=self.tracker.start)).timestamp()
-                if rw.decided_since(since):
-                    self.log("the replay says the match is over: saving it")
-                    for ev in self.tracker.finish(t):
-                        self._cuts.put((ev[1], ev[2], False, t + matchwatch.END_POST))
-                        if self._on_match:
-                            self._on_match(False, None)
-                    continue
+                events += self._replay_events(rw, t)
             for ev in events:
                 if ev[0] == "start":
                     when = self.started + timedelta(seconds=ev[1])
-                    self.log(f"match started ({when:%H:%M:%S})")
+                    how = {"replay": " (from its replay)", "manual": " (marked by you)"}.get(self.tracker.held or "", "")
+                    self.log(f"match started ({when:%H:%M:%S}){how}")
                     if self._on_match:
                         self._on_match(True, when)
                 else:
                     self.log("match over: saving it")
-                    self._cuts.put((ev[1], ev[2], False))
+                    self._cuts.put(tuple(ev[1:]) if len(ev) > 3 else (ev[1], ev[2], False))
+                    self._replay_match = None
                     if self._on_match:
                         self._on_match(False, None)
             if (not self.tracker.in_match and time.monotonic() >= next_clean and self._cuts.empty()
@@ -674,6 +678,56 @@ class Session:
                 except Exception as e:  # noqa: BLE001
                     self.log(f"cleaning up pieces: {e}")
 
+    def _sess(self, epoch: float) -> float:
+        """Wall-clock seconds -> this session's clock."""
+        return epoch - self.started.timestamp()
+
+    def _replay_events(self, rw, t: float) -> list[tuple]:
+        """Start and end from Siege's replay folder. Ends: ('end', start, last, False, t_to)."""
+        out = []
+        tr = self.tracker
+        new = rw.new_match()
+        if new is not None:
+            name, start_epoch = new
+            if tr.in_match and self._replay_match and self._replay_match != name:   # the next match began
+                last = rw.last_round(self._replay_match)
+                t_to = self._sess(last) + matchwatch.END_POST if last else t
+                for ev in tr.finish(t, quiet_s=0):
+                    out.append(("end", ev[1], ev[2], False, max(ev[2] or 0, t_to)))
+                self.log("a new match's replay appeared: the last one is over")
+            self._replay_match = name
+            out += tr.begin(max(0.0, self._sess(start_epoch) - matchwatch.START_MARGIN_S), t, "replay")
+        if not tr.in_match:
+            return out
+        since = (self.started + timedelta(seconds=tr.start)).timestamp()
+        if rw.decided_since(since):
+            self.log("the replay says the match is over: saving it")
+            for ev in tr.finish(t):
+                out.append(("end", ev[1], ev[2], False, t + matchwatch.END_POST))
+            return out
+        if tr.held == "replay" and self._replay_match:
+            last = rw.last_round(self._replay_match)
+            if last and time.time() - last > matchwatch.IDLE_END_S:             # a forfeit, a mode without a score
+                self.log(f"no new round for {matchwatch.IDLE_END_S / 60:.0f} min: the match is over")
+                for ev in tr.finish(t):
+                    out.append(("end", ev[1], ev[2], False, self._sess(last) + matchwatch.END_POST))
+        return out
+
+    def _mark(self, what: str, t: float) -> list[tuple]:
+        if what == "start":
+            return self.tracker.begin(max(0.0, t - 5.0), t, "manual")
+        if what == "end" and self.tracker.in_match:
+            return [("end", ev[1], ev[2], False, t + matchwatch.MANUAL_END_POST)
+                    for ev in self.tracker.finish(t, quiet_s=30)]
+        return []
+
+    def mark(self, what: str) -> bool:
+        """The player's "match started" / "match over, save it now" (a hotkey or a button)."""
+        if self.mode != "match" or what not in ("start", "end"):
+            return False
+        self._marks.put(what)
+        return True
+
     def _cut_loop(self):
         while True:
             job = self._cuts.get()
@@ -681,6 +735,7 @@ class Session:
                 return
             self._building.set()
             start, last, stopping = job[:3]
+            last = last if last is not None else start
             t_from = max(0.0, start - matchwatch.PRE)
             t_to = job[3] if len(job) > 3 else last + matchwatch.POST
             when = self.started + timedelta(seconds=start)
@@ -718,7 +773,7 @@ class Session:
         if folder is None or not Path(folder).is_dir():
             self.log("no replay folder: a match is saved 4 min after its last round")
             return None
-        return matchwatch.ReplayWatch(folder)
+        return matchwatch.ReplayWatch(folder, since_epoch=self.started.timestamp())
 
     def _covered(self, t_to: float) -> bool:
         try:
@@ -796,7 +851,7 @@ class Session:
 def record(root: Path, now: bool = False, once: bool = False, monitor: int | None = None,
            mic: str | None = None, fps: int = 60, quality: int = 23, keep: bool = False,
            after=None, log=print, duration: float | None = None, stop=None, on_state=None,
-           mode: str = "match", replay_folder: Path | str | None = None) -> list[Path]:
+           mode: str = "match", replay_folder: Path | str | None = None, control: dict | None = None) -> list[Path]:
     """Wait for the game, record while it runs. mode 'match': one MP4 per match, saved as each
     match ends; 'session': one MP4 when the game closes. now: start at once and record until
     Ctrl+C. after(path): called with each MP4 (e.g. scan it). duration: stop after this many
@@ -855,6 +910,8 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
                 session = Session(folder, game.pid if game else None, monitor, mic, fps, quality, log,
                                   mode=mode, saved=on_saved, on_match=on_match,
                                   replay_folder=replay_folder, on_saving=on_saving).start()
+                if control is not None:
+                    control["session"] = session
                 state("recording", folder=str(folder), started=session.started.isoformat(timespec="seconds"),
                       monitor=session.output.name, mode=session.mode)
                 gone_since = None
@@ -868,6 +925,8 @@ def record(root: Path, now: bool = False, once: bool = False, monitor: int | Non
                         log("game closed: finishing the recording")
                         close()
                         session = None
+                        if control is not None:
+                            control["session"] = None
                         if once:
                             break
                         log("waiting for Rainbow Six Siege to start (Ctrl+C to quit)")

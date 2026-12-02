@@ -268,13 +268,15 @@ class Service:
             from ..recorder import record as fn
         s = dict(self.settings)
         self._stop = threading.Event()
+        self._control = {"session": None}
         self._set("starting", {})
 
         def run():
             try:
                 fn(Path(s["replays"]), now=now, monitor=s["monitor"], mic=s["mic"], fps=s["fps"],
                    quality=s["quality"], after=self._after_save, log=self._log, stop=self._stop,
-                   on_state=self._on_state, mode=s["mode"], replay_folder=s.get("replay_folder"))
+                   on_state=self._on_state, mode=s["mode"], replay_folder=s.get("replay_folder"),
+                   control=self._control)
             except Exception as e:      # noqa: BLE001  (show it on the page instead of dying quietly)
                 self._log(f"recorder error: {e}")
             finally:
@@ -283,6 +285,21 @@ class Service:
         self._thread = threading.Thread(target=run, name="r6playbook-recorder", daemon=True)
         self._thread.start()
         return True
+
+    def mark_match(self, what: str = "toggle") -> str:
+        """The player's own mark: "start" (a match began), "end" (it's over: save it now) or
+        "toggle" (whichever fits). Returns "start", "end" or why it can't ("off", "session")."""
+        sess = (getattr(self, "_control", None) or {}).get("session")
+        if not self.running or sess is None:
+            return "off"
+        if sess.mode != "match":
+            return "session"
+        if what == "toggle":
+            what = "end" if sess.tracker.in_match else "start"
+        if what not in ("start", "end") or not sess.mark(what):
+            return "off"
+        self._log("you marked the match " + ("start" if what == "start" else "over: saving it"))
+        return what
 
     def stop_recorder(self, wait: float = 0.0) -> None:
         """Stop; a recording in progress is finished into its MP4 first."""

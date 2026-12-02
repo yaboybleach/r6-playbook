@@ -222,6 +222,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/recorder/start":
                 ok = service.start_recorder(now=bool(body.get("now")))
                 return self._send(200, {"started": ok})
+            if path == "/api/recorder/mark":          # "match started" / "match over, save now"
+                return self._send(200, {"result": service.mark_match(str(body.get("what") or "toggle"))})
             if path == "/api/recorder/stop":
                 service.stop_recorder()
                 return self._send(200, {"stopping": True})
