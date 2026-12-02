@@ -36,8 +36,7 @@ There's no game-capture hook or injection of any kind.
   1.3 s instead of 29 s, so a 30-minute match saves in about 10-20 s instead of 3-5 minutes. The cost moves into the match:
   about 7% of one CPU core for the four AAC tracks. A session left by a crash has no enc files and is encoded at saving, as before.
 - **What the app shows:** "Match over: saving 42%", then "last saved 2 min ago". A Windows notification appears when Siege isn't running.
-- **Logs:** the recorder's messages go to `%LOCALAPPDATA%\R6 Playbook\logs
-ecorder.log`.
+- **Logs:** the recorder's messages go to `%LOCALAPPDATA%\R6 Playbook\logs\recorder.log`.
   Settings > General > Report a problem makes a zip of the logs for a bug report.
 - **If the recorder is killed,** the folder stays. The next `r6playbook record` finishes it first, or run `r6playbook record --finish "replays\session_..."`.
 
