@@ -3,7 +3,14 @@
 **Goal:** find the cheapest way to record a match, measured in the game's own frame rate. The
 question is whether a "game capture" approach like Outplayed's beats what the recorder does now.
 
-**Status (2026-12-02):** planned, not started. It waits on the anti-cheat question below.
+**Status (2026-12-02): on hold. The current recorder stays.** The user's decision:
+- No hook of our own, ever (BattlEye).
+- No OBS install for players.
+- The long-term route to game capture is publishing the app on Overwolf, whose signed hook and
+  Siege game events come with the platform.
+
+If the recorder's frame-rate cost needs fixing before then, do option A (zero-copy Desktop
+Duplication) first. It needs no hook.
 
 ## What costs frame rate today
 
