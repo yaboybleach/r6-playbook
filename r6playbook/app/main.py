@@ -222,7 +222,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
 
     def on_key(name):                   # a hotkey (r6playbook.app.hotkeys); a tone says it worked
         from .hotkeys import beep
-        sound = (lambda k: beep(k)) if service.settings.get("call_sound", True) else (lambda k: None)
+        vol = service.settings.get("sound_volume", 35)
+        sound = (lambda k: beep(k, vol)) if service.settings.get("call_sound", True) else (lambda k: None)
         if name == "record":
             if service.running:
                 service.stop_recorder()

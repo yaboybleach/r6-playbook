@@ -634,7 +634,8 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 <div class="card" style="max-width:720px;margin-bottom:16px"><h2>Calling plays from the numpad</h2>
  <div class="sub">Numpad <b>1</b>–<b>9</b> call the play in that slot for your side, <b>0</b> takes the last call back (within 3 minutes), <b>.</b> switches between attack and defense. A short tone tells you it worked: nothing shows over the game.</div>
  <label>Numpad keys</label><select id="hk-numpad"><option value="game">Only while Siege is running</option><option value="always">Always (the numpad keys are the app's while it runs)</option><option value="off">Off</option></select>
- <div class="check"><input type="checkbox" id="hk-sound"><span>Play a tone when a key is pressed in game</span></div>
+ <div class="check"><input type="checkbox" id="hk-sound"><span>Play a soft sound when a key is pressed in game</span></div>
+ <label>Volume <span class="sub" id="hk-vol-n"></span></label><div class="btns"><input type="range" id="hk-vol" min="0" max="100" step="5" style="width:220px"><button class="b" id="hk-try">Try it</button></div>
  <div class="btns"><button class="b primary" id="hk-save">Save</button><button class="b" id="hk-caller">Open the play caller</button><span class="sub" id="hk-saved"></span></div>
  <div class="sub" id="hk-held" style="margin-top:6px"></div></div>
 <div class="card" style="max-width:720px"><h2>Slots <small>your starred plays, in this order</small></h2>
@@ -1177,7 +1178,7 @@ const HK_ST=s=>HK&&!HK.running?'<span class="sub">–</span>':s=="ok"?'<span cla
 async function hotkeys(){HK=await (await fetch("/api/hotkeys",{cache:"no-store"})).json();
  $("hk-rows").innerHTML=HK.actions.map(a=>`<tr><td>${E(a.label)}</td><td><button class="b keycap" data-hk="${a.name}">${E(a.combo||"none")}</button></td><td>${HK_ST(a.status)}</td>
   <td><button class="link" data-hk-def="${a.name}">${a.combo==a.default?"":"Default ("+E(a.default)+")"}</button></td></tr>`).join("");
- $("hk-numpad").value=HK.numpad;$("hk-sound").checked=HK.sound;
+ $("hk-numpad").value=HK.numpad;$("hk-sound").checked=HK.sound;$("hk-vol").value=HK.volume;$("hk-vol-n").textContent=HK.volume+"%";
  $("hk-held").textContent=!HK.running?"Hotkeys start with the app (not running here).":HK.numpad_held?"The numpad keys are the app's right now.":HK.numpad=="off"?"":"The numpad keys aren't held right now"+(HK.numpad=="game"?": they are while Siege runs.":".");
  ["attack","defense"].forEach(sd=>{const L=HK.slots[sd];$("hk-slots-"+sd).innerHTML=L.length?L.map((p,i)=>`<div class="slot-row"><span class="slot-n">${p.n}</span><span class="slot-name">${E(p.name)}${p.map?` <span class="sub">${E(p.map)}</span>`:""}</span>
    <button class="link" data-up="${sd}:${i}" ${i?"":"disabled"} title="Up">▲</button><button class="link" data-down="${sd}:${i}" ${i<L.length-1?"":"disabled"} title="Down">▼</button></div>`).join(""):'<div class="sub">No starred plays for this side yet.</div>'});
@@ -1196,9 +1197,12 @@ document.addEventListener("keydown",e=>{if(!hkCapture)return;e.preventDefault();
  const k=HK_CODE(e.code);if(!k){b.textContent="That key can't be used";return}
  const combo=[e.ctrlKey&&"Ctrl",e.altKey&&"Alt",e.shiftKey&&"Shift",e.metaKey&&"Win",k].filter(Boolean).join("+");
  hkCapture=null;b.classList.remove("on");b.textContent=combo;hkSet(b.dataset.hk,combo)},true);
-$("hk-save").onclick=async()=>{const r=await post("/api/settings",{numpad_calls:$("hk-numpad").value,call_sound:$("hk-sound").checked});
+$("hk-save").onclick=async()=>{const r=await post("/api/settings",{numpad_calls:$("hk-numpad").value,call_sound:$("hk-sound").checked,sound_volume:+$("hk-vol").value});
  $("hk-saved").textContent=r.error?r.error:"Saved";setTimeout(()=>$("hk-saved").textContent="",2000);setTimeout(hotkeys,600)};
 $("hk-caller").onclick=()=>post("/api/caller/open");
+$("hk-vol").oninput=()=>$("hk-vol-n").textContent=$("hk-vol").value+"%";
+$("hk-vol").onchange=()=>post("/api/settings",{sound_volume:+$("hk-vol").value});
+$("hk-try").onclick=()=>post("/api/sound/test",{kind:"on",volume:+$("hk-vol").value});
 // ---- phone access and snapshots ----
 async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phone").then(r=>r.json()),fetch("/api/snapshot").then(r=>r.json())]);
  $("s-phone").checked=ph.enabled;$("s-phone_transcripts").checked=ph.transcripts;

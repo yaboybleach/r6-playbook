@@ -224,17 +224,9 @@ class Hotkeys:
             self.log(f"hotkey {name}: {type(e).__name__}: {e}")
 
 
-def beep(kind: str = "ok") -> None:
-    """A short tone for a key pressed in game (no overlay: the ear tells you it worked).
-    ok: high, back: low, attack/defense: a rising or falling pair, error: two lows."""
-    if sys.platform != "win32":
-        return
-    import winsound
-    tones = {"ok": [(1175, 70)], "back": [(587, 90)], "attack": [(880, 60), (1320, 60)],
-             "defense": [(1320, 60), (880, 60)], "error": [(330, 80), (330, 80)], "on": [(988, 60), (1319, 80)],
-             "off": [(1319, 60), (988, 80)]}
-    for f, ms in tones.get(kind, tones["ok"]):
-        try:
-            winsound.Beep(f, ms)
-        except RuntimeError:
-            return
+def beep(kind: str = "ok", volume: int | None = None) -> None:
+    """A short soft chime for a key pressed in game (no overlay: the ear tells you it worked).
+    ok: a tick, back: lower, attack/defense: rising or falling, on/off: three notes up or down,
+    error: two low knocks. See r6playbook.app.sounds."""
+    from . import sounds
+    sounds.play(kind, sounds.DEFAULT_VOLUME if volume is None else volume)

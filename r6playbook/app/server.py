@@ -321,6 +321,10 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                         return self._send(200, {"undone": service.caller_undo()})
                     if path == "/api/caller/side":
                         return self._send(200, {"side": service.caller_side(body.get("side"))})
+                    if path == "/api/sound/test":            # Settings > Hotkeys: try the volume
+                        from . import sounds
+                        sounds.play(str(body.get("kind") or "on"), max(0, min(100, int(body.get("volume", 35)))))
+                        return self._send(200, {"played": True})
                     if path == "/api/caller/open":
                         if service.open_caller:
                             service.open_caller()

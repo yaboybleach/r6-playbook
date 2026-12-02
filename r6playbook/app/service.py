@@ -44,6 +44,7 @@ DEFAULTS = {
     "hotkeys": None,                        # {action: "Ctrl+Alt+R" or "" (off)}; None: the defaults (app.hotkeys)
     "numpad_calls": "game",                 # numpad play keys: "game" (while Siege runs), "always", "off"
     "call_sound": True,                     # a short tone for keys pressed in game
+    "sound_volume": 35,                     # its volume, percent
     "caller_side": "attack",                # the side the numpad calls plays for (Numpad . switches)
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
@@ -99,6 +100,8 @@ def clean_settings(new: dict, old: dict) -> dict:
             s[k] = v if v in ("game", "always", "off") else "game"
         elif k == "call_sound":
             s[k] = bool(v)
+        elif k == "sound_volume":
+            s[k] = max(0, min(100, int(v)))
         elif k == "caller_side":
             s[k] = v if v in ("attack", "defense") else "attack"
         elif k == "phone_port":
@@ -1467,6 +1470,7 @@ class Service:
                              "status": st.get(k) if b.get(k) else "off"} for k, (lab, d) in ACTIONS.items()],
                 "numpad": self.settings.get("numpad_calls") or "game", "numpad_keys": NUMPAD,
                 "numpad_held": st.get("numpad") == "held", "sound": bool(self.settings.get("call_sound")),
+                "volume": int(self.settings.get("sound_volume", 35)),
                 "running": self.hotkeys is not None, "slots": self.caller_slots()}
 
     def numpad_wanted(self) -> bool:
