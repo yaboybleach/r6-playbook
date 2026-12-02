@@ -141,6 +141,7 @@ class Service:
         self.gpu_path = Path(playbook_dir) / "gpu.json" if playbook_dir else _data("gpu.json")
         self.scrim_store = Path(playbook_dir) / "scrims.json" if playbook_dir else _data("scrims.json")
         self.board_dir = Path(playbook_dir) / "boards" if playbook_dir else _data("boards")
+        self.blueprint_dir = Path(playbook_dir) / "blueprints" if playbook_dir else _data("blueprints")
         self._gpu_proc = None
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
@@ -1534,7 +1535,12 @@ class Service:
         plays = {p["id"]: p for p in playbook.load(self.play_store)
                  + (teamplay.plays(ctx["folder"], ctx["team"]) if ctx["on"] else [])}
         p = plays.get(play_id) or {}
-        return {"board": b or boards.empty(play_id, map_name), "new": b is None, "editable": w["write"] is not None,
+        bps = boards.blueprints(self.blueprint_dir, map_name)
+        if b is None and w["write"] is not None:
+            b0 = boards.from_blueprints(play_id, map_name, bps)
+        else:
+            b0 = boards.empty(play_id, map_name)
+        return {"board": b or b0, "new": b is None, "editable": w["write"] is not None, "blueprints": bps,
                 "team": w["team"], "play": {"id": play_id, "name": p.get("name") or play_id, "side": p.get("side"),
                                              "operators": p.get("operators") or [], "site": p.get("site")}}
 
@@ -1554,7 +1560,7 @@ class Service:
         if w["write"] is None:
             raise PermissionError("only the IGL or a backup IGL changes a team play's board")
         b = boards.clean(body.get("board") or {}, play_id, map_name)
-        return boards.save(w["write"], b, by=w.get("me"), images_from=src)
+        return boards.save(w["write"], b, by=w.get("me"), images_from=[src, self.blueprint_dir])
 
     def board_image(self, body: dict) -> dict:
         from .. import boards
@@ -1570,11 +1576,40 @@ class Service:
             w = self._board_dirs(play_id)
         except boards.BoardError:
             return None
-        for d in ([w["write"]] if w["write"] else []) + list(w["read"]):
+        for d in ([w["write"]] if w["write"] else []) + list(w["read"]) + ([self.blueprint_dir] if w["write"] else []):
             f = boards.image_file(d, name)
             if f:
                 return f
         return None
+
+    # --- blueprints: your own map pictures for the boards, imported in bulk ----------------------
+    def blueprints_view(self) -> dict:
+        from .. import boards
+        lib = boards.bp_load(self.blueprint_dir)
+        return {"maps": boards.map_names(),
+                "library": [{"map": m, "floors": boards.blueprints(self.blueprint_dir, m)} for m in sorted(lib)]}
+
+    def blueprints_match(self, names: list) -> list[dict]:
+        from .. import boards
+        lib = boards.bp_load(self.blueprint_dir)
+        out = boards.match_names([str(n) for n in (names or [])[:500]])
+        for m in out:
+            m["exists"] = bool(m["map"] and m["floor"] and m["floor"] in (lib.get(m["map"]) or {}))
+        return out
+
+    def blueprint_add(self, body: dict) -> dict:
+        from .. import boards
+        return boards.bp_add(self.blueprint_dir, str(body.get("map") or ""), str(body.get("floor") or ""),
+                             str(body.get("data") or ""))
+
+    def blueprint_remove(self, body: dict) -> dict:
+        from .. import boards
+        boards.bp_remove(self.blueprint_dir, str(body.get("map") or ""), body.get("floor") or None)
+        return self.blueprints_view()
+
+    def blueprint_file(self, name: str):
+        from .. import boards
+        return boards.image_file(self.blueprint_dir, name)
 
     def board_list(self, map_name: str | None, play_ids: list[str]) -> dict:
         """{play id: True} for the plays with a board on this map (the Playbook shows a button)."""

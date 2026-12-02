@@ -117,6 +117,15 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 if f is None:
                     return self._send(404, {"error": "no picture"})
                 return self._send(200, f.read_bytes(), "image/jpeg")
+            if path == "/api/blueprints":
+                return self._send(200, service.blueprints_view())
+            if path == "/api/blueprints/img":
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                f = service.blueprint_file(q.get("name") or "")
+                if f is None:
+                    return self._send(404, {"error": "no picture"})
+                return self._send(200, f.read_bytes(), "image/jpeg")
             if path == "/api/scrims":
                 return self._send(200, service.scrims_view())
             if path == "/api/history":
@@ -382,6 +391,16 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (PlaybookError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
+            if path in ("/api/blueprints/match", "/api/blueprints/add", "/api/blueprints/remove"):
+                from ..boards import BoardError
+                try:
+                    if path == "/api/blueprints/match":
+                        return self._send(200, service.blueprints_match(body.get("names") or []))
+                    if path == "/api/blueprints/add":
+                        return self._send(200, service.blueprint_add(body))
+                    return self._send(200, service.blueprint_remove(body))
+                except BoardError as e:
+                    return self._send(400, {"error": str(e)})
             if path in ("/api/board/save", "/api/board/image"):
                 from ..boards import BoardError
                 try:

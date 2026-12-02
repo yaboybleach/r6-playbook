@@ -23,3 +23,6 @@ r6playbook/bin/
 # packaging output (tools/build.py)
 build/
 dist/
+
+# your own map blueprints (game art): never committed
+/maps/

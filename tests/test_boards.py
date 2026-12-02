@@ -79,3 +79,46 @@ def test_service_board_for_your_own_play(tmp_path):
     assert s.board_list("Bank", ["s-fast-hit", "s-split"]) == {"s-fast-hit": True}
     with pytest.raises(boards.BoardError):
         s.board_get("t-123", "Bank")                                # a team play without a team folder
+
+
+@pytest.mark.parametrize("name,want", [
+    ("Bank 2F.png", ("Bank", "2F")), ("bank_basement.jpg", ("Bank", "Basement")),
+    ("Bank/1st floor.png", ("Bank", "1F")), ("Kafe - Roof.webp", ("Kafe Dostoyevsky", "Roof")),
+    ("calypso casino b.png", ("Calypso Casino", "Basement")), ("StadiumBravo_2F.png", ("Stadium Bravo", "2F")),
+    ("bank2f.png", ("Bank", "2F")), ("Villa Ground Floor.png", ("Villa", "1F")),
+    ("maps/Clubhouse/Clubhouse 3rd floor.png", ("Clubhouse", "3F")), ("Bank.png", ("Bank", None)),
+    ("random.png", (None, "Random")), ("Coastline/east wing.png", ("Coastline", "East Wing")),
+])
+def test_blueprint_names(name, want):
+    m = boards.match_name(name)
+    assert (m["map"], m["floor"]) == want
+
+
+def test_blueprint_library_and_new_boards(tmp_path):
+    from r6playbook.app.service import Service
+    s = Service(settings_path=tmp_path / "s.json", scans_dir=tmp_path / "scans", db=tmp_path / "h.db",
+                replay_store=tmp_path / "r", playbook_dir=tmp_path, profile_path=tmp_path / "p.json",
+                phone_devices=tmp_path / "d.json")
+    for fl in ("Roof", "2F", "Basement", "1F"):
+        s.blueprint_add({"map": "Bank", "floor": fl, "data": png_data_url(3000, 1500)})
+    lib = s.blueprints_view()["library"]
+    assert lib[0]["map"] == "Bank" and [f["name"] for f in lib[0]["floors"]] == ["Basement", "1F", "2F", "Roof"]
+    assert lib[0]["floors"][0]["w"] == boards.BLUEPRINT_W
+    with pytest.raises(boards.BoardError):
+        s.blueprint_add({"map": "Nowhere", "floor": "1F", "data": png_data_url()})
+    m = s.blueprints_match(["Bank 2F.png", "Bank/3F.png", "x.png"])
+    assert [(x["map"], x["floor"], x["exists"]) for x in m] == [("Bank", "2F", True), ("Bank", "3F", False), (None, "X", False)]
+
+    g = s.board_get("s-fast-hit", "Bank")                       # a new board starts with the blueprints
+    assert [f["name"] for f in g["board"]["floors"]] == ["Basement", "1F", "2F", "Roof"] and len(g["blueprints"]) == 4
+    assert s.board_image_file("s-fast-hit", "Bank", g["board"]["floors"][1]["image"]).exists()
+    s.board_save({"play": "s-fast-hit", "map": "Bank", "board": g["board"]})
+    img = g["board"]["floors"][1]["image"]
+    assert (s.board_dir / img).exists()                         # the board keeps its own copy
+    s.blueprint_add({"map": "Bank", "floor": "1F", "data": png_data_url(800, 450)})   # replacing one...
+    assert not (s.blueprint_dir / img).exists() and s.board_image_file("s-fast-hit", "Bank", img).exists()
+    assert boards.from_blueprints("p", "Bank", [])["floors"][0]["name"] == "1F"
+    assert s.board_get("s-split", "Chalet")["board"]["floors"][0]["image"] is None    # no blueprints for Chalet
+    left = s.blueprint_remove({"map": "Bank", "floor": "Roof"})["library"][0]["floors"]
+    assert [f["name"] for f in left] == ["Basement", "1F", "2F"]
+    assert s.blueprint_remove({"map": "Bank"})["library"] == []

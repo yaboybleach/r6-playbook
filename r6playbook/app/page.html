@@ -51,6 +51,15 @@ h2:first-child{margin-top:0}h2 small{letter-spacing:0;text-transform:none;font-w
 .bd-plan img{display:block;width:100%;height:auto;pointer-events:none}
 .bd-plan svg.ov{position:absolute;inset:0;width:100%;height:100%}
 .bd-plan.edit svg.ov{cursor:crosshair}.bd-plan.edit.move svg.ov{cursor:grab}
+.bp-lib{display:grid;gap:8px;max-height:30vh;overflow:auto;margin:10px 0}
+.bp-map{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.bp-map b{min-width:130px}
+.bp-fl{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);border-radius:8px;padding:3px 4px 3px 3px;font-size:12.5px}
+.bp-fl img{width:46px;height:28px;object-fit:cover;border-radius:5px;display:block}
+.bp-fl button{background:none;border:0;color:var(--sub,#8a929c);cursor:pointer;font-size:14px;padding:0 2px}
+.bp-rows{max-height:42vh;overflow:auto;margin-top:8px}
+.bp-rows select,.bp-rows input[type=text]{padding:5px 7px;border:1px solid var(--line);border-radius:8px;background:var(--bg2);color:var(--ink);font:inherit;font-size:13px}
+.bp-rows td{font-size:13px;vertical-align:middle}
 .bd-empty{aspect-ratio:16/9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--sub,#8a929c);text-align:center;padding:20px}
 .bd-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:12px}
 .bd-step{border:1px solid var(--line,#252b33);border-radius:12px;padding:10px;display:grid;gap:6px;cursor:pointer;background:var(--card,#14181e)}
@@ -392,6 +401,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <select id="pb-map" title="Map"></select>
   <div class="subtabs" id="pb-side"><button data-side="attack" class="on">Attack</button><button data-side="defense">Defense</button></div>
   <select id="pb-site" title="Site"></select>
+  <button class="b" id="pb-bp-btn" title="Your own map pictures for the strat boards, imported in bulk">Blueprints</button>
   <button class="b hidden" id="pb-maplink" title="Open this map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>
   <button class="b" id="pb-caller-btn" style="margin-left:auto" title="A small window to call your starred plays (also Numpad 1-9 in game)">Play caller</button><button class="b" id="pb-inbox-btn">Inbox</button><button class="b" id="pb-new">New play</button></div>
  <div class="hidden" id="pb-inbox">
@@ -682,6 +692,14 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
  <textarea id="sm-text" maxlength="2000" placeholder="Add a note (optional)" style="min-height:60px"></textarea>
  <div class="sub" id="sm-err" style="color:var(--neg);margin-top:6px"></div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="sm-cancel">Cancel</button><button class="b primary" id="sm-go">Send</button></div></div></div>
+<div class="modal hidden" id="bp-modal"><div class="wide" style="width:760px"><h3>Map blueprints</h3>
+ <div class="sub">Your own map pictures, one per floor. A new strat board on a map starts with its blueprints as the floors.
+  Pick a folder: files named like <b>Bank 2F.png</b>, <b>bank_basement.jpg</b> or <b>Bank/Roof.png</b> are matched by themselves. They stay on this PC.</div>
+ <div class="btns" style="margin-top:12px"><button class="b primary" id="bp-pick-dir">Import a folder…</button><button class="b" id="bp-pick-files">Import files…</button>
+  <input type="file" id="bp-dir" class="hidden" webkitdirectory multiple><input type="file" id="bp-files" class="hidden" accept="image/*" multiple></div>
+ <div id="bp-review" class="hidden"></div>
+ <div id="bp-lib" class="bp-lib"></div>
+ <div class="btns"><button class="b" id="bp-close">Close</button><span class="sub" id="bp-status"></span></div></div></div>
 <div class="modal hidden" id="pb-talk"><div class="wide"><h3 id="pb-t-title">Comments</h3>
  <div class="sub" id="pb-t-sub"></div>
  <div id="pb-t-list" style="max-height:52vh;overflow:auto;margin:12px 0"></div>
@@ -1473,7 +1491,7 @@ function bdRender(){if(!BD)return;const b=BD.board,f=bdFloor(),ed=BD.editable,pl
     <span class="sub" id="bd-status">${ed?(BD.new?"New board":""):(BD.team?"The IGL's board (view only)":"")}</span></div></div>
   ${ed?`<div class="bd-tools">${BD_TOOLS.map(([k,t,d])=>`<button class="b${BD.tool==k?" on":""}" data-bdt="${k}" title="${t}"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>${t}</button>`).join("")}
    <input type="text" id="bd-op" list="bd-ops" placeholder="Operator" value="${E(BD.label)}" title="The operator for paths, markers and holds" maxlength="30"><datalist id="bd-ops">${ops.map(o=>`<option value="${E(o)}">`).join("")}</datalist>
-   <button class="b" id="bd-undo" title="Undo (Ctrl+Z)">Undo</button><button class="b" id="bd-shot">${f.image?"Change screenshot":"Add screenshot"}</button><input type="file" id="bd-file" accept="image/*" class="hidden"></div>`:""}
+   <button class="b" id="bd-undo" title="Undo (Ctrl+Z)">Undo</button><button class="b" id="bd-shot">${f.image?"Change screenshot":"Add screenshot"}</button>${(BD.blueprints||[]).length?'<button class="b" id="bd-usebp" title="Set the floors to this map\'s blueprints">Use blueprints</button>':""}<input type="file" id="bd-file" accept="image/*" class="hidden"></div>`:""}
   <div class="bd-plan${ed?" edit":""}${BD.tool=="move"?" move":""}" id="bd-plan">${img||`<div class="bd-empty"><b style="color:var(--ink)">No screenshot for ${E(f.name)} yet</b><span>Take one in the game (the drone view or the map), then ${ed?"add it here or paste it with Ctrl+V":"ask the IGL to add one"}.</span>${ed?'<button class="b primary" id="bd-shot2">Add screenshot</button>':""}</div>`}${bdOverlay()}</div>
   <div class="bd-steps">${b.steps.map((s,i)=>`<div class="bd-step${s.id==BD.step?" on":""}" data-bds="${E(s.id)}">${ed&&s.id==BD.step?
      `<input data-bdst="title" value="${E(s.title)}" placeholder="Step ${i+1}" maxlength="40"><textarea data-bdst="text" placeholder="What happens in this step" maxlength="300">${E(s.text)}</textarea>${b.steps.length>1?'<button class="link" data-bddel="1" style="justify-self:start">Remove step</button>':""}`:
@@ -1494,6 +1512,15 @@ function bdRender(){if(!BD)return;const b=BD.board,f=bdFloor(),ed=BD.editable,pl
  $("bd-undo").onclick=bdUndo;
  const pick=()=>$("bd-file").click();$("bd-shot").onclick=pick;if($("bd-shot2"))$("bd-shot2").onclick=pick;
  $("bd-file").onchange=e=>{const file=e.target.files[0];if(file)bdImage(file)};
+ if($("bd-usebp"))$("bd-usebp").onclick=()=>{const bps=BD.blueprints,low=s=>s.trim().toLowerCase();
+  const swap=bps.filter(x=>{const fl=b.floors.find(q=>low(q.name)==low(x.name));return fl&&fl.image&&fl.image!=x.image});
+  if(swap.length&&!confirm(`Replace the picture on ${swap.map(x=>x.name).join(", ")} with the blueprint? Things drawn there stay where they are on the plan, so check they still line up.`))return;
+  bdSnap();for(const x of bps){const fl=b.floors.find(q=>low(q.name)==low(x.name));
+   if(fl)Object.assign(fl,{image:x.image,w:x.w,h:x.h});
+   else if(b.floors.length<6){let id;do{id="f"+Math.random().toString(36).slice(2,7)}while(b.floors.some(q=>q.id==id));b.floors.push({id,name:x.name,image:x.image,w:x.w,h:x.h})}}
+  const empty=b.floors.filter(q=>!q.image&&!b.items.some(i=>i.floor==q.id));          // drop blank floors the blueprints replaced
+  if(empty.length&&empty.length<b.floors.length)b.floors=b.floors.filter(q=>!empty.includes(q));
+  if(!b.floors.some(q=>q.id==BD.floor))BD.floor=b.floors[0].id;bdRender();bdChanged()};
  $("bd-addf").onclick=()=>{bdSnap();let n=b.floors.length+1,id;do{id="f"+Math.random().toString(36).slice(2,7)}while(b.floors.some(q=>q.id==id));
   b.floors.push({id,name:n+"F",image:null});BD.floor=id;bdRender();bdChanged()};
  if($("bd-delf"))$("bd-delf").onclick=()=>{if(!confirm(`Remove ${f.name} and everything drawn on it?`))return;bdSnap();b.floors=b.floors.filter(q=>q.id!=f.id);b.items=b.items.filter(i=>i.floor!=f.id);BD.floor=b.floors[0].id;bdRender();bdChanged()};
@@ -1648,6 +1675,45 @@ $("sc-go").onclick=async()=>{const r=await post("/api/scans/queue",{names:[...pi
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)tick()});
 if(!CALLER){tick();tips();home();setInterval(tick,1000);setInterval(tips,60000);setInterval(()=>{if(!$("home").classList.contains("hidden"))home()},30000)}
 $("pb-caller-btn").onclick=()=>post("/api/caller/open");
+let BP=null;
+async function bpOpen(){$("bp-modal").classList.remove("hidden");$("bp-review").classList.add("hidden");$("bp-status").textContent="";await bpLib()}
+async function bpLib(){BP=await (await fetch("/api/blueprints",{cache:"no-store"})).json();
+ $("bp-lib").innerHTML=BP.library.length?BP.library.map(m=>`<div class="bp-map"><b>${E(m.map)}</b>${m.floors.map(f=>`<span class="bp-fl"><img src="/api/blueprints/img?name=${encodeURIComponent(f.image)}" alt="">${E(f.name)}<button title="Remove" data-bprm="${E(m.map)}" data-bpfl="${E(f.name)}">&times;</button></span>`).join("")}
+   <button class="link" style="margin-left:auto" data-bprm="${E(m.map)}">Remove all</button></div>`).join(""):'<div class="sub">No blueprints yet.</div>';
+ document.querySelectorAll("[data-bprm]").forEach(x=>x.onclick=async()=>{const fl=x.dataset.bpfl;
+  if(!confirm(fl?`Remove the ${fl} blueprint of ${x.dataset.bprm}?`:`Remove all of ${x.dataset.bprm}'s blueprints?`))return;
+  await post("/api/blueprints/remove",{map:x.dataset.bprm,floor:fl||null});bpLib()})}
+async function bpPicked(list){const junk=p=>/(^|\/)__MACOSX\//.test(p)||/(^|\/)\.[^\/]*$/.test(p);
+ const files=[...list].filter(f=>/^image\//.test(f.type)&&!junk(f.webkitRelativePath||f.name));if(!files.length){toast("No pictures in that selection");return}
+ const byName={};files.forEach(f=>byName[f.webkitRelativePath||f.name]=f);
+ const m=await post("/api/blueprints/match",{names:Object.keys(byName)});
+ const rows=m.map(x=>({...x,file:byName[x.name],on:!!(x.map&&x.floor)}));
+ const seen={};rows.forEach(r=>{if(!r.map||!r.floor)return;const k=r.map+"|"+r.floor;if(seen[k]){r.dup=true;r.on=false}seen[k]=1});
+ const R=$("bp-review");R.classList.remove("hidden");
+ const draw=()=>{const n=rows.filter(r=>r.on&&r.map&&r.floor).length;
+  R.innerHTML=`<div class="sub" style="margin-top:12px">${rows.length} picture${rows.length==1?"":"s"}. Check the map and floor of each, then import.${rows.some(r=>!r.map)?" <b style='color:var(--acc)'>Some names didn't say the map: pick it.</b>":""}</div>
+  <div class="bp-rows"><table class="tbl"><thead><tr><th></th><th>File</th><th>Map</th><th>Floor</th><th></th></tr></thead><tbody>${rows.map((r,i)=>`<tr>
+   <td><input type="checkbox" data-bpon="${i}"${r.on?" checked":""}></td><td>${E(r.name)}</td>
+   <td><select data-bpmap="${i}"><option value="">Pick a map</option>${BP.maps.map(x=>`<option${x==r.map?" selected":""}>${E(x)}</option>`).join("")}</select></td>
+   <td><input type="text" data-bpfloor="${i}" value="${E(r.floor||"")}" placeholder="1F" maxlength="20" style="width:100px" list="bp-floors"></td>
+   <td class="sub">${r.dup?"Same floor twice":r.exists?"Replaces the one you have":r.index&&!r.floor&&r.map?`Picture ${r.index}, from the bottom up: which floor?`:""}</td></tr>`).join("")}</tbody></table>
+   <datalist id="bp-floors"><option value="Basement"><option value="1F"><option value="2F"><option value="3F"><option value="Roof"></datalist></div>
+  <div class="btns"><button class="b primary" id="bp-go"${n?"":" disabled"}>Import ${n}</button><button class="b" id="bp-cancel">Cancel</button></div>`;
+  R.querySelectorAll("[data-bpon]").forEach(x=>x.onchange=()=>{rows[x.dataset.bpon].on=x.checked;draw()});
+  R.querySelectorAll("[data-bpmap]").forEach(x=>x.onchange=()=>{const r=rows[x.dataset.bpmap];r.map=x.value||null;r.on=!!(r.map&&r.floor);draw()});
+  R.querySelectorAll("[data-bpfloor]").forEach(x=>x.onchange=()=>{const r=rows[x.dataset.bpfloor];r.floor=x.value.trim()||null;if(r.floor&&r.map)r.on=true;draw()});
+  $("bp-cancel").onclick=()=>R.classList.add("hidden");
+  $("bp-go").onclick=async()=>{const todo=rows.filter(r=>r.on&&r.map&&r.floor);let ok=0,bad=[];$("bp-go").disabled=true;
+   for(const [i,r] of todo.entries()){$("bp-status").textContent=`Importing ${i+1} of ${todo.length}…`;
+    const data=await new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.readAsDataURL(r.file)});
+    const x=await post("/api/blueprints/add",{map:r.map,floor:r.floor,data}).catch(()=>null);
+    if(x&&!x.error)ok++;else bad.push(`${r.name}: ${(x&&x.error)||"failed"}`)}
+   $("bp-status").textContent=`Imported ${ok} blueprint${ok==1?"":"s"}.`+(bad.length?` ${bad.length} failed.`:"");if(bad.length)alert(bad.join("\n"));
+   R.classList.add("hidden");bpLib()}};
+ draw()}
+$("pb-bp-btn").onclick=bpOpen;$("bp-close").onclick=()=>$("bp-modal").classList.add("hidden");
+$("bp-pick-dir").onclick=()=>$("bp-dir").click();$("bp-pick-files").onclick=()=>$("bp-files").click();
+$("bp-dir").onchange=e=>{bpPicked(e.target.files);e.target.value=""};$("bp-files").onchange=e=>{bpPicked(e.target.files);e.target.value=""};
 // ---- team messages (r6playbook.messages) ----
 let MS=null,msgTimer=null,msgThread="all",msgReply=null,sendBody=null;
 const toBoxes=(el,members,pick)=>{el.innerHTML=`<label><input type="checkbox" data-to="team" ${!pick||!pick.length?"checked":""}> Whole team</label>`+
