@@ -110,3 +110,16 @@ def test_shared_habits():
                               SHADOW: {"player": "Shadow", "fights": fights(1)}})
     h = next(x for x in got if x["id"] == "push_without_utility")
     assert [x["player"] for x in h["players"]] == ["Me", "Dawson"]
+
+
+def test_roster_candidates_follow_only_known_players():
+    from collections import Counter
+    from r6playbook import team
+    seen = Counter({"me": 30, "mate": 20, "rando": 12, "fill": 1})
+    names = {"me": "Me", "mate": "Mate", "rando": "Rando-123", "fill": "Fill"}
+    latest = {"rep": {"team": [{"profile_id": "me", "name": "Streamer-77"}, {"profile_id": "fill", "name": "Fill-9"}]}}
+    c = team.candidates(seen, names, {"me", "mate"}, latest, {"profile_id": "me"})
+    assert [x["profile_id"] for x in c] == ["me", "mate", "fill"]          # rando (12 matches, not on the team) is gone
+    assert c[0]["me"] and c[1]["matches"] == 20 and c[1]["known"]
+    fill = c[2]
+    assert fill["name"] == "Fill-9" and fill["matches"] is None and not fill["known"]   # name from that match, no count

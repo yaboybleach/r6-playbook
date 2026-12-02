@@ -205,18 +205,21 @@ def add_impact(team: list[dict], rep: dict, ctx: dict) -> None:
 
 
 def impact_trends(reps: list[dict], ctx: dict, me_id: str | None, names: dict | None = None,
-                  min_matches: int = 3) -> dict:
+                  min_matches: int = 3, known: set | None = None) -> dict:
     """Your impact over the history (reps oldest first): one point per match, windows, by map,
-    and the teammates you played with at least min_matches times."""
+    and your squad's ratings: teammates you played with at least min_matches times who are on your
+    team (`known`: the roster, by default the players in `names`). Other players are never followed
+    across matches (Siege's custom-name privacy rules)."""
     from . import impact
     names = names or {}
+    known = set(names) if known is None else set(known)
     base, mine, by_map, mates = ctx["base"], [], {}, {}
     for r in reps:
         for l in ctx["lines"].get(r.get("key"), []):
             if l["me"] or l["profile_id"] == me_id:
                 mine.append((r, l))
                 by_map.setdefault(r.get("map") or "Unknown map", []).append(l)
-            else:
+            elif l["profile_id"] in known:
                 mates.setdefault(l["profile_id"], []).append((r, l))
     series = [{"key": r["key"], "started": r.get("started"), "map": r.get("map"), "won": r.get("won"),
                "mode": r.get("match_type"), "impact": impact.rate(l, base)["rating"]} for r, l in mine]

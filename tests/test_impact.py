@@ -87,5 +87,5 @@ def test_match_report_and_history_carry_the_rating():
     assert [x["impact"] for x in h["impact"]["series"]] == [me["impact"]] * 3
     assert h["matches"][0]["impact"] == me["impact"]
     assert h["impact"]["windows"][-1]["label"] == "all" and h["impact"]["ranked_matches"] == 3
-    assert {p["name"] for p in h["impact"]["squad"]} == {"Annie", "Bo", "Cy", "Di"}
+    assert {p["name"] for p in h["impact"]["squad"]} == {"Annie"}           # roster only: Bo, Cy, Di aren't followed
     assert [m["name"] for m in h["impact"]["by_map"]] == ["Bank"]               # Oregon only once

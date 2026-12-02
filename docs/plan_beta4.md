@@ -25,6 +25,12 @@ live enemy information, no auto-downloaded YouTube captions, map art never shipp
   - The match ends on a decided round, the next match's folder, 10 minutes with no new round, or
     Siege closing. The HUD is now only the fallback, for players without Match Replay.
   - Ctrl+Alt+M and a "Match started" / "Match over: save it now" button cover anything missed.
+- **Siege privacy rules (for Overwolf, and right anyway):** players are followed across matches
+  only if they're you, on the team roster, or shared their stats in the team folder.
+  - The Roster window offers those players, plus your team in your latest match, under the names
+    they had there and without a match count.
+  - History's "Your squad" lists roster players only.
+- **Soft key sounds:** only recording start, stop and error, with a volume slider and "Try it".
 - **Capture branch planned:** docs/plan_capture_branch.md. It waits on your answers.
 - **Checked on the first Y11S4 replays:** r6-dissect still decodes Y11S4 replays: players, operators
   (Doc, Thunderbird), kills, plants and sites.

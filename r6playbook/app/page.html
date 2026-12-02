@@ -518,7 +518,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
   <div class="charts"><div class="card chart" style="grid-column:1/-1"><div class="sub">Impact per match <span class="dim">· line: the last 5 together</span></div><div id="hs-imp"></div>
     <div class="legend"><span><i style="background:var(--pos)"></i>Won</span><span><i style="background:var(--neg)"></i>Lost</span><span><i style="background:var(--acc);height:2px;vertical-align:3px"></i>Last 5</span><span>- - 1.00 (average)</span></div></div></div>
   <div class="grid2"><div><h2>Impact by map <small>2 matches or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Map</th><th class="n">Played</th><th>Impact</th></tr></thead><tbody id="hs-imp-maps"></tbody></table></div></div>
-   <div><h2>Your squad <small>teammates in 3 matches or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Matches</th><th>Impact</th><th>Last 10</th><th>Trend</th></tr></thead><tbody id="hs-imp-squad"></tbody></table></div></div></div>
+   <div><h2>Your squad <small>your team roster, 3 matches or more</small></h2><div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Player</th><th class="n">Matches</th><th>Impact</th><th>Last 10</th><th>Trend</th></tr></thead><tbody id="hs-imp-squad"></tbody></table></div></div></div>
   <h2>Totals</h2>
   <div class="card" style="padding:6px 8px"><table class="tbl"><thead><tr><th>Matches</th><th class="n">Played</th><th>Win rate</th><th class="n">K/D</th><th class="n">K – D – A</th><th class="n">HS %</th><th>Opening duels won</th><th>Rounds won</th></tr></thead><tbody id="hs-windows"></tbody></table></div>
   <h2>Over time <small>one bar per match, oldest on the left; hover a bar for the match</small></h2>
@@ -1097,10 +1097,10 @@ async function team(){const t=await (await fetch("/api/team")).json();if(t.error
  $("tm-lineups").innerHTML=t.lineups.map(l=>`<tr><td>${l.players.map(E).join(", ")}</td><td>${l.match_won}–${l.match_lost}</td><td>${WR(l.rounds_won,l.rounds)}</td></tr>`).join("")||'<tr><td colspan="3" class="sub">No squad matches yet.</td></tr>'}
 function rosterModal(){const t=TM;if(!t)return;const cur=t.team||{members:[],igl:t.me&&t.me.profile_id,backups:[]};
  const inTeam=new Set(cur.members.map(m=>m.profile_id)),main={};cur.members.forEach(m=>main[m.profile_id]=m.main);
- const people=[...t.candidates];cur.members.forEach(m=>{if(!people.some(c=>c.profile_id==m.profile_id))people.push({profile_id:m.profile_id,name:m.name,matches:0})});
+ const people=[...t.candidates];cur.members.forEach(m=>{if(!people.some(c=>c.profile_id==m.profile_id))people.push({profile_id:m.profile_id,name:m.name,matches:0,known:true})});
  $("tm-m-name").value=cur.name||"";$("tm-m-err").textContent="";
  $("tm-m-rows").innerHTML=people.map(c=>{const id=E(c.profile_id),on=inTeam.has(c.profile_id)||(!t.team&&c.me);
-  return `<tr data-pid="${id}" data-name="${E(c.name)}"><td><input type="checkbox" class="tm-in"${on?" checked":""}></td><td><input type="text" class="tm-nm" value="${E(c.name)}" maxlength="40" style="width:150px">${c.me?' <span class="badge">YOU</span>':""}</td><td>${c.matches} matches</td>
+  return `<tr data-pid="${id}" data-name="${E(c.name)}"><td><input type="checkbox" class="tm-in"${on?" checked":""}></td><td><input type="text" class="tm-nm" value="${E(c.name)}" maxlength="40" style="width:150px">${c.me?' <span class="badge">YOU</span>':""}</td><td>${c.known?c.matches+" matches":'<span class="sub">last match</span>'}</td>
    <td><select class="tm-main"><option value="1"${main[c.profile_id]!==false?" selected":""}>Main</option><option value="0"${main[c.profile_id]===false?" selected":""}>Secondary</option></select></td>
    <td><input type="radio" name="tm-igl" value="${id}"${cur.igl==c.profile_id?" checked":""}></td><td><input type="checkbox" class="tm-bk"${(cur.backups||[]).includes(c.profile_id)?" checked":""}></td></tr>`}).join("");
  $("tm-modal").classList.remove("hidden")}

@@ -335,6 +335,23 @@ def gather(folder: Path | None, own_reps: list[dict], my_name: str | None = None
     return v
 
 
+def candidates(seen: Counter, names: dict, known: set, latest: dict | None, me: dict | None) -> list[dict]:
+    """Players the Roster window offers.
+    - Known players (you, the roster, players who joined the team folder) come with their count of
+      matches together.
+    - Anyone else only appears if they were on your team in your latest match, under the name they
+      had there, with no count and nothing linking them to other matches (Siege's no-backtracking
+      rule)."""
+    my_id = (me or {}).get("profile_id")
+    out = [{"profile_id": p, "name": names.get(p, "?"), "matches": seen.get(p, 0), "me": p == my_id, "known": True}
+           for p in sorted(known, key=lambda p: -seen.get(p, 0)) if p]
+    for p in ((latest or {}).get("rep") or {}).get("team") or []:
+        pid = p.get("profile_id")
+        if pid and pid not in known:
+            out.append({"profile_id": pid, "name": p.get("name") or "?", "matches": None, "me": False, "known": False})
+    return out[:20]
+
+
 def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, _raw: bool = False) -> dict:
     """Everything the Team tab shows. Names: a player's own name on the team (their snapshot,
     or my_name for you), else the roster's, else the in-game name of the latest match (which
@@ -354,7 +371,9 @@ def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, 
                 continue                      # your own snapshot: your reports are read directly
         copies += [(s.get("player") or s["_folder"], r) for r in s.get("replays") or []]
     matches = join(copies)
-    # who you play with: candidates for the roster
+    # who you play with. Siege's privacy rules (custom names, private mode): a player is followed
+    # across matches only if they're you, on the roster, or shared their stats in the team folder
+    # (they joined). Anyone else is only ever shown as they were named in one match.
     seen = Counter()
     names = {}
     for m in matches:
@@ -362,6 +381,7 @@ def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, 
             if p.get("profile_id"):
                 seen[p["profile_id"]] += 1
                 names[p["profile_id"]] = p.get("name") or names.get(p["profile_id"], "?")
+    latest = max(matches, key=lambda m: m["rep"].get("started") or "", default=None)
     if team and team["members"]:
         roster = {m["profile_id"] for m in team["members"]}
         names.update({m["profile_id"]: m["name"] for m in team["members"] if m.get("name") and m["name"] != "?"})
@@ -404,6 +424,6 @@ def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, 
         "lineups": lineups(squad, rounds, names)[:8],
         "players": players,
         "habits": shared_habits({p: s for p, s in snap_by_pid.items() if p in roster}),
-        "candidates": [{"profile_id": p, "name": names.get(p, "?"), "matches": k, "me": bool(me and p == me["profile_id"])}
-                       for p, k in seen.most_common() if k >= 2 or p in roster][:20],
+        "candidates": candidates(seen, names, roster | set(snap_by_pid) | ({me["profile_id"]} if me else set()),
+                                 latest, me),
     }
