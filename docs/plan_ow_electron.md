@@ -53,7 +53,9 @@ Sources are listed at the end (read 2026-12-03).
 
 - **Size:** they recommend keeping the app **under 400 MB**.
 - **The name can contain "R6".**
-- **Game events come from Overwolf's GEP API** (below).
+- **Game events come from Overwolf's GEP API** (below). **Siege is a supported game.**
+- **Legal pages:** the GitHub repo is public now, so the Terms of Use and Privacy Policy are hosted
+  there (GitHub Pages).
 
 ## Installing and wiring the APIs (npm page and the Electron APIs overview)
 
@@ -97,11 +99,126 @@ Sources are listed at the end (read 2026-12-03).
   - `disableAnonymousAnalytics()` has to be called on **every** launch, before `whenReady`;
   - `isCMPRequired()`, `openCMPWindow()` and the first-layer window handle the consent prompt.
     It goes in first-run onboarding, styled with our colours.
-- **Ads:** `<owadview/>` in a `<div>` sized to an IAB unit, with a transparent background so our
-  own fallback image shows when there's no ad.
+- **Ads:** `<owadview cid="…"/>` in a `<div>` sized to a supported unit, with a transparent
+  background so our own fallback image shows when there's no ad.
   - Ads start muted.
-  - **Overwolf has to set up their backend for our app id before any ad shows.** Contact them
-    once the name is fixed.
+  - Overwolf has to set up their backend for our app id before any ad shows.
+  - See "Ads, consent, signing and release" below.
+
+## Ads, consent, signing and release (release-your-app and the pages it links)
+
+### Ads
+
+**Supported container sizes:**
+
+| Container | Video | Banners |
+|---|---|---|
+| 400×300 | 400×300, 300×250 | 336×280, 300×250, 250×250 |
+| 400×600 | 400×300, 300×250 | 336×280, 300×600, 300×250, 250×250 |
+| 300×250 | no | 300×250, 250×250 |
+| 160×600 | no | 160×600, 120×600 |
+| 728×90 / 970×90 | no | leaderboards |
+| 400×60 | no | 400×60 (only at the top of an ad area) |
+
+**Container rules:**
+- the box is at least the size of the largest ad it can show;
+- the box holds nothing but the ad;
+- it's always visible; to pause ads, set the box to `display: none`;
+- no lowered opacity;
+- **it doesn't change between views of the same window**: if it must, close it and open a new one,
+  never move or reuse it;
+- it sits directly next to app content, with no empty gap between them;
+- never in a window of its own, or on login, empty, error or notification screens;
+- **one video ad per window at a time.** Two identical boxes in one window need unique container
+  ids (`cid`, at most 20 characters, as `appname_WxH_window_position`).
+
+**What this means for us:** the app is one window with tabs, and boxes may not change between
+views.
+- So there's **one ad rail in the window's frame, not an ad box on each page**:
+  - it stays put across tabs;
+  - each tab retags it with `customTracking` (`{"page": "match"}`, …), which updates without
+    reloading the ad (ow-electron 42.7.1 or later);
+  - it's hidden (`display: none`) on Settings, the editors, first run, and empty or error states.
+- **Proposed layout:** a 400 px right-hand rail with one 400×600 box (video and banners),
+  `cid="r6pb_400x600_dt_rt"`.
+  - This is Overwolf's "Tower" family, rated high on revenue.
+  - "Tower Plus" adds a 400×60 strip at the top of the rail and can come later.
+  - Below about 1200 px of window width the rail hides, so small windows keep the content.
+- `--test-ad` shows a test ad. **Real ads start only after Overwolf's QA tests them and turns ads
+  on for our app id.**
+- **This replaces the per-page ad slot in `plan_release_gui.md`:** the edit-mode grid fills the
+  space left of the rail.
+
+### Consent (CMP)
+
+With the Overwolf installer:
+- the installer shows the first consent screen during install;
+- **on every launch, the app still checks** `app.overwolf.shouldShowCMPFirstLayer()` and, if true,
+  calls `openCMPFirstLayerWindow({parent: mainWindow})`. Both calls are wrapped in try/catch, so
+  the app always starts;
+- **the ad rail is created only after that step finishes;**
+- **Settings > Privacy has a "Manage" button** that opens `app.overwolf.openAdPrivacySettingsWindow()`
+  (the second layer).
+
+### Signing and dev mode
+
+- **Dev mode:**
+  - the Overwolf packages (GEP, recorder) load in local development only with `OW_CLI_EMAIL` and
+    `OW_CLI_API_KEY` set;
+  - the key is generated in the Developer Console under Profile > API Keys;
+  - they go in a `.env` that is **never committed**, and in the VS Code launch config's `env`
+    block for F5.
+  - Without them the app runs, but with no game events or recorder.
+- **Distributed builds:**
+  - Overwolf signs the packages, and we sign the exe;
+  - **without our signature, GEP and the recorder don't load**;
+  - building also needs `OW_BUILD_KEY` (Console > Release management > App Keys).
+- **First QA submission:**
+  - goes in **unsigned**; Overwolf signs it for QA only;
+  - our certificate is needed from the first real release.
+  - So the certificate can be ordered while QA runs, not before phase 1.
+
+### Installer
+
+**Use the Overwolf installer.** It:
+- downloads the app from their CDN;
+- shows consent and Overwolf's terms;
+- needs no signing of its own;
+- is **the only way to use the Console's testing channels**, which is how the beta players move
+  over.
+- DevRel sets it up.
+
+What we provide:
+- an `.ico` with 16, 32, 48 and 256 px;
+- a 144×144 PNG splash;
+- a 521×145 transparent PNG shown while it downloads;
+- optionally, a custom install folder (DevRel enables it).
+
+### Legal (required before submission)
+
+- **Public Terms of Use and Privacy Policy pages:** in English, with no login, on a stable domain.
+  The installer asks players to accept them.
+- **The Privacy Policy must include:** "R6 Playbook uses services provided by Overwolf Ltd.
+  ("Overwolf"). Any information Overwolf processes in connection with those services is governed
+  by Overwolf's privacy policy." The last words link to https://www.overwolf.com/legal/privacy/.
+- **Ours must also describe:**
+  - what stays on the player's PC (recordings, matches);
+  - team sync through the team's own Google Drive;
+  - the play inbox sending text to Claude with the player's own key;
+  - Overwolf's analytics (minimum) and ads.
+- **Hosting:** the code repo is private, so the pages need a public home: a GitHub Pages site
+  from a separate public repo, or any simple site.
+
+### The rest of the pre-submission checklist
+
+- `productName` and `author` never change between versions.
+- At least one desktop window; **no background-only app**.
+- **First-run experience** introducing the main features (the app tour).
+- **A hotkey reminder in Settings** (the open/close key and the call keys).
+- **Works on a second screen** while Siege is on the first.
+- Tested at various resolutions without overlap.
+- Latest ow-electron version.
+- Game compliance (Siege's rules).
 
 ## Size budget (under 400 MB)
 
@@ -222,6 +339,36 @@ The helper's `MIC_TRACK`, `TEAM_TRACK` and `DISCORD_TRACK` don't change. The fir
 no voice calls (see the size budget), but the tracks are recorded so the comms play back in
 review and voice calls can be added later.
 
+## Phase 1 status (2026-12-03)
+
+Built and run on this PC (2026-12-03):
+- **`desktop/`:**
+  - package.json: "R6 Playbook" by "yaboybleach", ow-electron 44.11.3, with the packages gep,
+    recorder and utility;
+  - `src/main.ts`: window and play caller window (sizes remembered), tray, single instance, the
+    analytics opt-out, Overwolf package logging, external links in the browser;
+  - `src/helper.ts`: the helper's start, ready check, event long poll and quit.
+- **Python:**
+  - `app --headless --parent-pid N`, with the token from `R6PLAYBOOK_TOKEN`;
+  - `r6playbook/app/shell.py`;
+  - `POST /api/shell/events` and `/api/shell/quit`;
+  - exit code 3 when another copy runs.
+- **The page loads from the helper** (`http://localhost:8766/`), not from the app's files, so
+  there's one copy of page.html. Revisit in phase 7 if `<owadview/>` needs a local page and a
+  preload.
+- **Checked:**
+  - the headless helper starts in about 1 s;
+  - a second copy exits with 3;
+  - quit ends it cleanly (exit 0);
+  - it quits by itself when its parent process dies;
+  - 527 Python tests pass; the TypeScript build is clean.
+- **First run with the window:**
+  - the app id is `hocdklgpgpacmkclghhgjooohmpihembagkjhebl`;
+  - in dev mode, Overwolf's packages loaded: utility 2.12.10, gep 319.2.0, recorder 0.32.71;
+  - the page loaded from the helper about 1 s after start.
+- **Left for phase 1:** the user's check of the window, the tray, close-to-tray and Quit.
+- The hotkeys and the FFmpeg recorder still run in the helper until phases 3 and 5 move them.
+
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6
@@ -229,16 +376,16 @@ replaces them.
 
 | # | What | Done when | Size |
 |---|---|---|---|
-| 0 | **Before code:** name and author set ("R6 Playbook" by "yaboybleach"); buy the code-signing certificate; ask Overwolf to set up ads for the app id, and about the CDN, installer and updater | Name in `package.json`; certificate ordered | S |
+| 0 | **Before code:** name and author set ("R6 Playbook" by "yaboybleach"); generate the Console API key for dev mode (in a git-ignored `.env`); ask DevRel the open questions below | Dev mode loads GEP and the recorder on this PC | S |
 | 1 | **Shell:** fork the sample into `desktop/` in this repo; strip React demo screens; window, tray, single instance, the analytics opt-out; load page.html; helper `--headless` started and stopped by main | The app opens, the page works on the helper's data, closing the app stops the helper | M |
 | 2 | **Game events:** a log of every Siege event to a file; one live match logged; compare with the replay file and our scan | A logged match where events and our match page agree on rounds, score, kills and operators | M |
 | 3 | **Recorder:** game capture, NVENC/AMF/x264 choice, the four tracks, the replay buffer, start/stop by events; recorder stats into diagnostics; Settings page for quality and devices | A full match recorded with four tracks, no dropped frames, FPS cost measured against today's recorder | M |
 | 4 | **Handoff:** event log next to the video; `/api/recording/new`; the helper uses events for rounds, kills, deaths, operators and plants; HUD scan only for what's missing; events-down fallback | A match page built from events, scanning in a fraction of today's time | L |
 | 5 | **Hotkeys and play caller:** `globalShortcut` for the call keys, active only while Siege runs (from game events); the match mark key | Calls and marks land in the match like today | S |
-| 6 | **Packaging:** ow-electron-builder with the helper in `resources/helper/`, built `--no-voice`; the page hides callout sections when voice is off; signing; Overwolf's installer and updater; data folder carried over from the Python app | A signed installer under 400 MB that upgrades a beta 4 install and keeps its matches | M |
-| 7 | **Monetization:** consent prompt; the fixed ad slot (Home, one match, History & trends); test with `--test-ad`; Tebex tiers if chosen | Ads show only in the desktop window, next to content, never in game | M |
-| 8 | **Store assets and compliance:** assets below; privacy policy; the Siege rules check (Private Mode, names as in game, no labels); the app tour | Everything in "Store assets" ready; compliance list ticked | M |
-| 9 | **Testing channel:** the beta players move to Overwolf's package channels; the Drive releases stop | The team runs the Overwolf build for a week of matches | S |
+| 6 | **Packaging:** ow-electron-builder with the helper in `resources/helper/`, built `--no-voice`; the page hides callout sections when voice is off; Overwolf installer assets (.ico, splash, download image); the data folder in %LOCALAPPDATA% is reused as is | An unsigned build under 400 MB that finds a beta 4 install's matches (the first QA submission is unsigned) | M |
+| 7 | **Monetization:** the consent check on every launch and Settings > Privacy > Manage; the 400×600 ad rail in the window frame, retagged per tab and hidden on Settings, editors and empty states; test with `--test-ad`; Tebex tiers if chosen | Test ads show only in the desktop window, next to content, never in game | M |
+| 8 | **Submission:** public Terms of Use and Privacy Policy pages (with Overwolf's statement); store assets; the Siege rules check (Private Mode, names as in game, no labels); the app tour; the hotkey reminder; second-screen and resolution checks; submit to QA unsigned; order the code-signing certificate while QA runs | QA passes; the Console unlocks releasing | M |
+| 9 | **Testing channel and first release:** signed builds (`OW_BUILD_KEY` and our certificate); the beta players install through the Overwolf installer on a Console testing channel; the Drive releases stop | The team runs the signed build for a week of matches | S |
 
 Phases 2 and 3 can run in parallel once phase 1 is in. The full-release GUI (plan_release_gui.md)
 fits beside phases 7–8, and its ad slot must be in its grid from the start.
@@ -284,9 +431,11 @@ Answered: the size (under 400 MB), the name ("R6" is allowed) and game events (G
 1. Is a bundled helper exe (the headless Python service and r6-dissect) fine inside that
    400 MB?
 2. Is `damage` available in ranked?
-3. How do we get ads set up for our app id, the custom installer and the updater endpoint?
+3. Setting up ads for our app id and the Overwolf installer (we'll use it).
 4. Reading Siege's own replay files after a match: allowed?
 5. The play caller (numpad calls during a match, nothing on screen): acceptable?
+6. Is the single 400×600 rail, hidden on settings and empty pages and retagged per tab, fine
+   under the ad policy?
 
 ## Sources (read 2026-12-03)
 
@@ -296,6 +445,10 @@ Answered: the size (under 400 MB), the name ("R6" is allowed) and game events (G
 - npmjs.com/package/@overwolf/ow-electron (readme and registry data: 44.11.3, Node 22.12 or newer)
 - dev.overwolf.com/ow-electron/reference/Overwolf-electron-APIs/Overview, and the app, gep,
   packages and utility overviews
+- dev.overwolf.com/ow-electron/getting-started/release-your-app, and from it: monetization/advertising/overview,
+  …/standard-ads/working-with-ads, …/standard-ads/recommended-ads-layouts,
+  reference/ads/ads-sdk-api/overwolf-ad-view, reference/ads/consent-management-platform,
+  guides/dev-tools/app-signing, …/dev-mode, …/overwolf-installer, live-game-data-gep/supported-environment
 - github.com/overwolf/ow-electron-packages-sample: package.json, docs/packages.md,
   docs/high-elevation-helper.md (only for overlays, so not needed), the game events and replay
   services

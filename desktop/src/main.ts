@@ -1,0 +1,303 @@
+/**
+ * R6 Playbook on ow-electron: the desktop shell (docs/plan_ow_electron.md, phase 1).
+ *
+ * This process owns the window, the tray, single instance and Overwolf's packages. The Python
+ * helper (helper.ts) serves the page and does the analysis, as the app always has.
+ */
+import { app, BrowserWindow, dialog, Menu, Notification, shell, Tray } from "electron";
+import * as fs from "fs";
+import * as path from "path";
+import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
+
+const TITLE = "R6 Playbook";
+const BG = "#0b0d10"; // the page's --bg
+const PORT = Number(process.env.R6PB_PORT) || 8766;
+const REPO = path.resolve(__dirname, "..", ".."); // dev: desktop/dist -> the repo
+const ICON = path.join(__dirname, "..", "assets", "icon.ico");
+const DATA = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), TITLE); // the helper's data folder too
+
+// ---- log -------------------------------------------------------------------------------------
+
+const LOG_FILE = path.join(DATA, "logs", "shell.log");
+try {
+  fs.mkdirSync(path.dirname(LOG_FILE), { recursive: true });
+  if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 5_000_000) fs.renameSync(LOG_FILE, LOG_FILE + ".1");
+} catch {
+  /* logging is best effort */
+}
+function log(line: string): void {
+  const s = `${new Date().toISOString()} ${line}`;
+  console.log(s);
+  try {
+    fs.appendFileSync(LOG_FILE, s + "\n", "utf8");
+  } catch {
+    /* best effort */
+  }
+}
+
+// ---- Overwolf ----------------------------------------------------------------------------------
+
+// Overwolf's usage analytics down to the minimum. Not remembered between launches: every start.
+// (undefined when run as plain Electron)
+const ow: typeof app.overwolf | undefined = app.overwolf;
+try {
+  ow?.disableAnonymousAnalytics?.();
+} catch (e) {
+  log(`analytics opt-out failed: ${(e as Error).message}`);
+}
+
+function watchPackages(): void {
+  // gep, recorder, utility (package.json). In dev they load only with OW_CLI_EMAIL and OW_CLI_API_KEY.
+  const pk = ow?.packages;
+  if (!pk) {
+    log("not running as ow-electron: no Overwolf packages");
+    return;
+  }
+  pk.on("ready", (_e, name, version) => log(`Overwolf package ready: ${name} ${version}`));
+  pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
+  pk.on("crashed", (_e, canRecover) => log(`an Overwolf package crashed (recovers: ${canRecover})`));
+  if (!process.env.OW_CLI_API_KEY && !app.isPackaged) {
+    log("no OW_CLI_API_KEY: Overwolf's packages won't load in dev (desktop/.env)");
+  }
+}
+
+// ---- windows -------------------------------------------------------------------------------------
+
+let helper: Helper;
+let main: BrowserWindow | null = null;
+let caller: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
+let helperQuitMeant = false; // the helper said "quit" first (an update's hand-over, Quit from the page)
+
+type Bounds = { x?: number; y?: number; width: number; height: number; maximized?: boolean };
+const BOUNDS_FILE = (kind: string) => path.join(DATA, `shell_${kind}.json`);
+
+function loadBounds(kind: string, dflt: Bounds): Bounds {
+  try {
+    const b = JSON.parse(fs.readFileSync(BOUNDS_FILE(kind), "utf8"));
+    if (b.width > 200 && b.height > 200) return b;
+  } catch {
+    /* first run */
+  }
+  return dflt;
+}
+
+function keepBounds(win: BrowserWindow, kind: string): void {
+  let t: NodeJS.Timeout | null = null;
+  const save = () => {
+    if (t) clearTimeout(t);
+    t = setTimeout(() => {
+      if (win.isDestroyed() || win.isMinimized()) return;
+      const b = { ...win.getNormalBounds(), maximized: win.isMaximized() };
+      try {
+        fs.writeFileSync(BOUNDS_FILE(kind), JSON.stringify(b));
+      } catch {
+        /* best effort */
+      }
+    }, 500);
+  };
+  win.on("resize", save);
+  win.on("move", save);
+  win.on("maximize", save);
+  win.on("unmaximize", save);
+}
+
+function isAppUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.hostname === "localhost" || u.hostname === "127.0.0.1") && u.port === String(PORT);
+  } catch {
+    return false;
+  }
+}
+
+function guard(win: BrowserWindow): void {
+  // The page's own links stay in the app; anything else opens in the browser. No new windows.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAppUrl(url) && new URL(url).searchParams.get("view") === "caller") openCaller();
+    else if (/^https?:\/\//i.test(url) && !isAppUrl(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("will-navigate", (e, url) => {
+    if (!isAppUrl(url)) {
+      e.preventDefault();
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+    }
+  });
+}
+
+function makeWindow(kind: "main" | "caller", dflt: Bounds, min: [number, number], title: string): BrowserWindow {
+  const b = loadBounds(kind, dflt);
+  const win = new BrowserWindow({
+    ...b,
+    minWidth: min[0],
+    minHeight: min[1],
+    show: false,
+    title,
+    icon: ICON,
+    backgroundColor: BG,
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  win.setMenuBarVisibility(false);
+  if (b.maximized) win.maximize();
+  keepBounds(win, kind);
+  guard(win);
+  return win;
+}
+
+const LOADING =
+  "data:text/html;charset=utf-8," +
+  encodeURIComponent(
+    `<!doctype html><title>${TITLE}</title><body style="margin:0;height:100vh;display:grid;place-items:center;` +
+      `background:${BG};color:#9aa4b2;font:15px system-ui,sans-serif">Starting ${TITLE}…</body>`,
+  );
+
+function createMain(): void {
+  main = makeWindow("main", { width: 1440, height: 900 }, [1000, 640], TITLE);
+  void main.loadURL(LOADING);
+  main.once("ready-to-show", () => main?.show());
+  main.on("close", (e) => {
+    if (!quitting) {
+      e.preventDefault(); // closing keeps the app in the tray, as before
+      main?.hide();
+    }
+  });
+  main.on("closed", () => (main = null));
+}
+
+function showMain(): void {
+  if (!main) createMain();
+  if (main!.isMinimized()) main!.restore();
+  main!.show();
+  main!.focus();
+}
+
+function openCaller(): void {
+  if (caller && !caller.isDestroyed()) {
+    caller.show();
+    caller.focus();
+    return;
+  }
+  caller = makeWindow("caller", { width: 420, height: 640 }, [340, 360], `${TITLE}: play caller`);
+  void caller.loadURL(helper.pageUrl + "?view=caller");
+  caller.once("ready-to-show", () => caller?.show());
+  caller.on("closed", () => (caller = null));
+}
+
+function makeTray(): void {
+  tray = new Tray(ICON);
+  tray.setToolTip(TITLE);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: `Open ${TITLE}`, click: showMain },
+      { label: "Play caller", click: openCaller },
+      { type: "separator" },
+      { label: "Quit", click: () => app.quit() },
+    ]),
+  );
+  tray.on("click", showMain);
+}
+
+function onShellEvent(e: ShellEvent): void {
+  if (e.kind === "show") showMain();
+  else if (e.kind === "caller") openCaller();
+  else if (e.kind === "quit") helperQuitMeant = true;
+  else if (e.kind === "notify" && Notification.isSupported()) {
+    new Notification({ title: e.title || TITLE, body: e.text || "", icon: ICON }).show();
+  }
+}
+
+// ---- start and quit --------------------------------------------------------------------------------
+
+function start(): void {
+  helper = new Helper({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    repoRoot: REPO,
+    port: PORT,
+    log,
+  });
+
+  app.on("window-all-closed", () => {
+    /* the tray keeps the app running */
+  });
+
+  app.on("before-quit", (e) => {
+    if (helper.running) {
+      e.preventDefault(); // the helper finishes a recording first; then we exit
+      if (!quitting) {
+        quitting = true;
+        log("quitting: asking the helper to finish");
+        main?.hide();
+        caller?.close();
+        void helper.quit();
+      }
+    }
+  });
+
+  helper.on("event", onShellEvent);
+  helper.on("exit", async (code: number) => {
+    if (quitting || helperQuitMeant) {
+      quitting = true;
+      tray?.destroy();
+      app.exit(0);
+      return;
+    }
+    quitting = true;
+    if (code === ALREADY_RUNNING) {
+      await dialog.showMessageBox({
+        type: "info",
+        title: TITLE,
+        message: `${TITLE} is already running.`,
+        detail: "Another copy (an older install, perhaps) has it open. Quit that one from its tray icon, then start this one again.",
+      });
+    } else {
+      await dialog.showMessageBox({
+        type: "error",
+        title: TITLE,
+        message: `${TITLE} stopped unexpectedly.`,
+        detail: `Its log is in ${path.join(DATA, "logs")}. Start the app again to carry on.`,
+      });
+    }
+    tray?.destroy();
+    app.exit(1);
+  });
+
+  app.whenReady().then(async () => {
+    log(`${TITLE} ${app.getVersion()} (ow-electron: ${Boolean(ow)}; app id: ${process.env.OVERWOLF_APP_UID ?? "-"})`);
+    watchPackages();
+    makeTray();
+    createMain();
+    try {
+      helper.start();
+      await helper.ready();
+    } catch (e) {
+      if (quitting) return; // the exit handler has said why
+      log(`the helper didn't start: ${(e as Error).message}`);
+      quitting = true;
+      helper.kill();
+      await dialog.showMessageBox({
+        type: "error",
+        title: TITLE,
+        message: `${TITLE} couldn't start.`,
+        detail: `${(e as Error).message}\n\nIts log is in ${path.join(DATA, "logs")}.`,
+      });
+      app.exit(1);
+      return;
+    }
+    helper.pollEvents();
+    log("the helper is up: loading the page");
+    void main?.loadURL(helper.pageUrl);
+  });
+}
+
+// ---- single instance (last, so everything above is initialized) ----------------------------------
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => showMain());
+  start();
+}

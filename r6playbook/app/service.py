@@ -149,6 +149,7 @@ class Service:
         self.updates_dir = Path(playbook_dir) / "updates" if playbook_dir else _data("updates")
         self.log_dir = Path(playbook_dir) / "logs" if playbook_dir else _data("logs")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
+        self.shell = None                       # the desktop shell link when headless (r6playbook.app.shell)
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
         self._upd_stop = threading.Event()
         self._upd_lock = threading.Lock()

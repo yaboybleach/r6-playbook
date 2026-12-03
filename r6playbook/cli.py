@@ -628,10 +628,13 @@ def cmd_record(a):
 
 def cmd_app(a):
     """The app: recorder, reports and tips in one window, with a tray icon (r6playbook.app)."""
-    from .app.main import run
-    run(port=a.port, window=not a.no_window, tray=not a.no_tray)
     import os
-    os._exit(0)                         # the recorder's threads and video process are done by now
+    from .app.main import run
+    from .app.shell import TOKEN_ENV
+    code = run(port=a.port, window=not a.no_window, tray=not a.no_tray, headless=a.headless,
+               parent_pid=a.parent_pid, token=os.environ.pop(TOKEN_ENV, None))
+    sys.stdout.flush()
+    os._exit(code or 0)                 # the recorder's threads and video process are done by now
 
 
 def cmd_window(a):
@@ -792,6 +795,9 @@ def main(argv=None):
     ap_.add_argument("--port", type=int, default=8766)
     ap_.add_argument("--no-window", action="store_true", help="no window: the page at http://localhost:8766 and the tray")
     ap_.add_argument("--no-tray", action="store_true", help="no tray icon: closing the window quits")
+    ap_.add_argument("--headless", action="store_true",
+                     help="the helper of the desktop shell (desktop/): no window, tray or notifications of its own")
+    ap_.add_argument("--parent-pid", type=int, help="with --headless: quit when this process (the shell) ends")
     ap_.set_defaults(func=cmd_app)
     wp = sub.add_parser("window", help="the app's window on its own (the app starts it)")
     wp.add_argument("url")

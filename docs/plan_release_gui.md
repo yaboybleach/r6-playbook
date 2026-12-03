@@ -129,12 +129,13 @@ and Home) should be settled before step 3, because it changes the default tab li
   everything, with hidden tabs and unplaced boxes under "Unsorted".
 - Hidden tabs live in edit mode's sidebar; there's no "More" menu.
 
-## For the Overwolf release (see docs/plan_overwolf.md)
+## For the Overwolf release (see docs/plan_ow_electron.md, "Ads")
 
-Overwolf apps must show Overwolf ads, sell Tebex subscriptions, or both. If ads are used:
-- the pages that show them (Home, one match, History & trends) get a **fixed ad slot** that edit
-  mode can't move, hide or resize;
-- it always sits next to app content, never alone or on an empty page;
-- there's at most one video ad per page;
-- the box isn't reused when the view changes.
-The grid has to leave room for it, so plan the slot before building step 2.
+Overwolf's ad rules say an ad box must not change when the view changes, so the ad isn't a box on
+each page. It's **one 400×600 rail on the right of the window frame**:
+- it stays put across tabs, and each tab retags it;
+- it's hidden on Settings, the editors, first run and empty or error states;
+- it hides below about 1200 px of window width.
+
+Edit mode's grid fills the space left of the rail and can't move, hide or resize it. Plan the
+grid's width for that before building step 2.

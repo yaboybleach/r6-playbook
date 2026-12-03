@@ -57,17 +57,28 @@ def window_options(settings: dict, tray: bool) -> dict:
     return {"monitor": settings.get("window_monitor"), "minimized": start == "minimized", "hidden": start == "tray"}
 
 
-def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None) -> None:
+ALREADY_RUNNING = 3                     # exit code: another copy has the app (the desktop shell says so)
+
+
+def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None,
+        headless: bool = False, parent_pid: int | None = None, token: str | None = None) -> int:
+    """The app. headless: the helper of the desktop shell (desktop/, ow-electron), which owns the
+    window, tray and notifications; see r6playbook.app.shell. Returns an exit code."""
     from .confine import confine_children
     from .single import Instance
     from .window import WindowProcess
+    if headless:
+        window = tray = False
     instance = Instance()
     if not instance.acquire():          # already running: show that copy's window instead of a second app
+        if headless:
+            print(f"{TITLE} is already running: quit it first", flush=True)
+            return ALREADY_RUNNING
         if instance.show_running():
             print(f"{TITLE} is already running: showing its window", flush=True)
         else:
             print(f"{TITLE} is already running (look for its icon in the tray)", flush=True)
-        return                          # (cmd_app ends with os._exit: unflushed output would be lost)
+        return ALREADY_RUNNING          # (cmd_app ends with os._exit: unflushed output would be lost)
     if not confine_children():          # from here on, nothing the app starts can outlive it
         print("note: couldn't tie child processes to the app; scans are still stopped on Quit")
     if service is None:
@@ -77,7 +88,15 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         except OSError as e:
             print(f"couldn't move the old data folder: {e}")
         service = svc.Service()
-    srv = make_server(service, port)
+    shell = None
+    if headless:                        # the desktop shell shows windows and notifications: set up
+        from .shell import Shell        # before the server answers, so its first call finds it
+        shell = Shell()
+        service.shell = shell
+        service.open_window = lambda: shell.emit("show")
+        service.open_caller = lambda: shell.emit("caller")
+        service.notify_fn = lambda title, text: shell.emit("notify", title=title, text=text)
+    srv = make_server(service, port, token=token)
     url = f"http://localhost:{port}/"
     instance.publish(port, srv.token)
     print(f"{TITLE}: {url}")
@@ -111,11 +130,16 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     caller_win = None
     icon = None
     hk = None
+    if headless and parent_pid:         # the shell gone (crashed, killed): don't carry on alone
+        from .shell import watch_parent
+        watch_parent(parent_pid, service.quit_fn)
 
     def quit_app(*_):
         if quitting.is_set():
             return
         quitting.set()
+        if shell is not None:
+            shell.emit("quit")          # the shell knows this exit is meant (an update's hand-over too)
         print("quitting: finishing any recording first")
         service.stop_watching_replays()
         service.stop_watching_messages()
@@ -140,10 +164,14 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         if win is not None:
             win.url, win.monitor = url, service.settings.get("window_monitor")
             win.open()
+        elif shell is not None:
+            shell.emit("show")
 
     def open_caller(*_):
         if caller_win is not None:
             caller_win.open()
+        elif shell is not None:
+            shell.emit("caller")
 
     def tray_call(slot):
         try:

@@ -26,3 +26,7 @@ dist/
 
 # your own map blueprints (game art): never committed
 /maps/
+
+# the desktop shell (desktop/): packages and secrets
+node_modules/
+.env

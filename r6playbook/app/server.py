@@ -64,8 +64,11 @@ def send_file(self, f: Path, ctype: str, headers: dict | None = None):
         pass                    # the player moved on (a seek): normal
 
 
-def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn=None) -> ThreadingHTTPServer:
-    token = secrets.token_urlsafe(24)
+def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn=None,
+                token: str | None = None) -> ThreadingHTTPServer:
+    """token: given by the desktop shell (r6playbook.app.shell) so it can call the API; made here
+    otherwise."""
+    token = token if token and len(token) >= 16 else secrets.token_urlsafe(24)
     tips_fn = tips_fn or service.tips
     devices_fn = devices_fn or svc.devices
 
@@ -275,6 +278,20 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(404, {"error": "not found"})
+            if path == "/api/shell/events":               # the desktop shell's long poll (app.shell)
+                sh = getattr(service, "shell", None)
+                if sh is None:
+                    return self._send(404, {"error": "not running headless"})
+                try:
+                    wait = min(30.0, max(0.0, float(body.get("wait", 25))))
+                except (TypeError, ValueError):
+                    wait = 25.0
+                return self._send(200, {"events": sh.take(wait)})
+            if path == "/api/shell/quit":                 # the desktop shell is closing
+                if service.quit_fn is None:
+                    return self._send(404, {"error": "can't quit from here"})
+                threading.Timer(0.3, service.quit_fn).start()      # answer first: quitting ends the process
+                return self._send(200, {"quitting": True})
             if path == "/api/window/open":                # the app started again: show this copy's window
                 opener = getattr(service, "open_window", None)
                 if opener:

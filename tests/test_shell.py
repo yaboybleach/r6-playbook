@@ -1,0 +1,56 @@
+"""The link to the desktop shell (r6playbook.app.shell): events, quit, the given token."""
+import json
+import subprocess
+import sys
+import threading
+import time
+
+from r6playbook.app.server import make_server
+from r6playbook.app.shell import Shell, watch_parent
+from tests.test_app import _req, service, wait_for  # noqa: F401  (the service fixture)
+
+
+def test_events_come_out_in_order_and_take_waits():
+    sh = Shell()
+    t0 = time.monotonic()
+    assert sh.take(0.2) == [] and time.monotonic() - t0 >= 0.15
+    sh.emit("show")
+    sh.emit("notify", title="Match saved", text="x.mp4")
+    assert sh.take(1) == [{"kind": "show"}, {"kind": "notify", "title": "Match saved", "text": "x.mp4"}]
+    threading.Timer(0.1, lambda: sh.emit("caller")).start()
+    assert sh.take(5) == [{"kind": "caller"}]          # a long poll ends as soon as one comes
+
+
+def test_the_shell_gives_the_token_and_reaches_events_and_quit(service):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        assert srv.token == "shell-token-1234567890"
+        assert _req(port, "/api/shell/events", {"wait": 0}, token=srv.token)[0] == 404   # not headless
+        service.shell = Shell()
+        quit_calls = []
+        service.quit_fn = lambda: quit_calls.append(1)
+        service.shell.emit("show")
+        assert _req(port, "/api/shell/events", {"wait": 0})[0] == 403                   # no token
+        code, body = _req(port, "/api/shell/events", {"wait": 0}, token=srv.token)
+        assert code == 200 and json.loads(body)["events"] == [{"kind": "show"}]
+        code, body = _req(port, "/api/shell/quit", {}, token=srv.token)
+        assert code == 200 and wait_for(lambda: quit_calls == [1])
+    finally:
+        srv.shutdown()
+
+
+def test_a_short_token_is_replaced(service):  # noqa: F811
+    srv = make_server(service, port=0, token="short")
+    try:
+        assert srv.token != "short" and len(srv.token) >= 16
+    finally:
+        srv.shutdown()
+
+
+def test_watch_parent_fires_when_the_process_ends():
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+    gone = threading.Event()
+    watch_parent(p.pid, gone.set)
+    assert gone.wait(10)
+    p.wait()

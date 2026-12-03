@@ -1,0 +1,56 @@
+{
+  "name": "r6-playbook",
+  "productName": "R6 Playbook",
+  "version": "1.0.0-beta.5",
+  "description": "Records your Rainbow Six Siege matches and turns them into fight and match reviews.",
+  "main": "dist/main.js",
+  "author": {
+    "name": "yaboybleach"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "overwolf": {
+    "packages": [
+      "gep",
+      "recorder",
+      "utility"
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && dotenv --override --no-expand -- ow-electron .",
+    "start:test-ad": "npm run build && dotenv --override --no-expand -- ow-electron --test-ad .",
+    "build:ow-electron": "npm run build && dotenv --override --no-expand -- ow-electron-builder --publish=never"
+  },
+  "devDependencies": {
+    "@overwolf/ow-electron": "44.11.3",
+    "@overwolf/ow-electron-builder": "26.18.2",
+    "@overwolf/ow-electron-packages-types": "1.1.15",
+    "@types/node": "^22.19.0",
+    "dotenv-cli": "11.1.0",
+    "typescript": "5.9.3"
+  },
+  "build": {
+    "productName": "R6 Playbook",
+    "nodeGypRebuild": false,
+    "asar": true,
+    "directories": {
+      "output": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}
