@@ -65,7 +65,7 @@ live enemy information, no auto-downloaded YouTube captions, map art never shipp
 | 3.6 | Team messages on phones, pinned messages, quiet hours. | M |
 | 3.7 | Team playbook: per-map match plans; team view on phones. | M |
 | 3.8 | Speed: skip unchanged HUD regions, a lighter tray app, cached team folder. | M |
-| 3.9 | Installer size (1.3 GB): find what's big, drop what isn't used. | M |
+| 3.9 | **Done:** installer 1.28 GB to 0.63 GB (no CUDA libraries: voice on the CPU in float32; only Tesseract's English data; no OpenCV FFmpeg). | M |
 | 3.10 | Needs you: review roles.json; measure the recorder's FPS cost (desktop test); optional signed roster. | S |
 
 ## 4. Features waiting on your go

@@ -14,8 +14,10 @@ ONNX (r6playbook/models/hud.onnx, players.onnx), r6playbook/bin/r6-dissect.exe
 Hugging Face cache (any transcription run downloads it).
 
 What goes in the installer: the app and Python, the ONNX models, voice transcription (the
-small.en model and the CUDA libraries for NVIDIA cards), Tesseract (the program and English
-data only) and r6-dissect. Not PyTorch or Ultralytics (training only).
+small.en model, run on the CPU), Tesseract's English data (tesserocr reads in-process with its
+own copy of the library) and r6-dissect. Not PyTorch or Ultralytics (training only), not
+NVIDIA's CUDA libraries (736 MB; the CPU hears the same words), not OpenCV's own FFmpeg (PyAV
+reads the videos). See prune().
 """
 from __future__ import annotations
 
@@ -49,7 +51,10 @@ EXCLUDE = ["torch", "torchvision", "torchaudio", "ultralytics", "transformers", 
            "pandas", "scipy", "sympy", "IPython", "jupyter", "notebook", "tkinter", "polars", "tensorboard",
            "huggingface_hub.inference", "pytest"]
 COLLECT_ALL = ["cryptography", "webview", "faster_whisper", "ctranslate2", "onnxruntime", "tesserocr", "segno", "av",
-               "nvidia.cublas", "tokenizers"]          # cuBLAS: whisper on NVIDIA cards (CTranslate2 brings its own cuDNN loader; the cuDNN and NVRTC packages are never loaded)
+               "tokenizers"]
+EXCLUDE += ["nvidia"]                                   # CUDA libraries: whisper runs on the CPU (r6playbook.audio)
+PRUNE = ["cv2/opencv_videoio_ffmpeg*.dll",              # OpenCV's own FFmpeg: videos are read with PyAV
+         "nvidia"]                                      # in case a hook still collects the CUDA libraries
 
 THIRD_PARTY = """R6 Playbook {v} is free software under the GNU Affero General Public License,
 version 3 (LICENSE.txt next to this file). It includes other people's work. Thank you to all of them.
@@ -60,8 +65,7 @@ version 3 (LICENSE.txt next to this file). It includes other people's work. Than
 - ONNX Runtime with DirectML (MIT), OpenCV (Apache-2.0), NumPy (BSD), PyAV and FFmpeg (BSD /
   LGPL-2.1), Pillow (MIT-CMU), pywebview (BSD), pystray (LGPL-3.0), psutil (BSD), segno (BSD),
   the Anthropic Python SDK (MIT)
-- faster-whisper and CTranslate2 (MIT); OpenAI Whisper small.en, converted by Systran (MIT);
-  NVIDIA cuBLAS and cuDNN (NVIDIA's licence for redistributing them with applications)
+- faster-whisper and CTranslate2 (MIT); OpenAI Whisper small.en, converted by Systran (MIT)
 - Tesseract OCR (Apache-2.0) and tesserocr (MIT)
 - r6-dissect by redraskal, fork by ImAAhmad (MIT), with R6 Playbook's patch (tools/r6-dissect.patch)
 
@@ -77,7 +81,7 @@ def check() -> list[str]:
     """What's missing before a build can start."""
     missing = []
     for p in (PKG / "models" / "hud.onnx", PKG / "models" / "players.onnx", PKG / "bin" / "r6-dissect.exe",
-              TESSERACT / "tesseract.exe", TESSERACT / "tessdata" / "eng.traineddata"):
+              TESSERACT / "tessdata" / "eng.traineddata"):
         if not p.exists():
             missing.append(str(p))
     if not whisper_model():
@@ -125,9 +129,6 @@ def stage() -> list[tuple[Path, str]]:
         shutil.rmtree(STAGE)
     tess = STAGE / "tesseract"
     (tess / "tessdata").mkdir(parents=True)
-    shutil.copy2(TESSERACT / "tesseract.exe", tess)
-    for dll in TESSERACT.glob("*.dll"):
-        shutil.copy2(dll, tess)
     shutil.copy2(TESSERACT / "tessdata" / "eng.traineddata", tess / "tessdata")
     if (TESSERACT / "tessdata" / "configs").exists():
         shutil.copytree(TESSERACT / "tessdata" / "configs", tess / "tessdata" / "configs")
@@ -165,7 +166,23 @@ def pyinstaller(extra: list[tuple[Path, str]]) -> Path:
     app = DIST / EXE
     if not (app / f"{EXE}.exe").exists():
         raise SystemExit("PyInstaller didn't produce the app")
+    prune(app)
     return app
+
+
+def prune(app: Path) -> None:
+    """Remove what PyInstaller collected but the app never loads (PRUNE, under _internal)."""
+    root = app / "_internal"
+    freed = 0
+    for pat in PRUNE:
+        for p in root.glob(pat):
+            if p.is_dir():
+                freed += sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+                shutil.rmtree(p)
+            else:
+                freed += p.stat().st_size
+                p.unlink()
+    log(f"pruned {freed / 1e6:.0f} MB the app doesn't use")
 
 
 ISS = r"""

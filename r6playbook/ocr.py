@@ -29,7 +29,9 @@ def _find_tesseract() -> str | None:
 
 
 TESSERACT = _find_tesseract()
-AVAILABLE = TESSERACT is not None
+# The installed app ships only tesseract's English data: tesserocr (below) reads in-process with
+# its own copy of the library, so the tesseract program and its ~54 DLLs aren't needed.
+BUNDLED_TESSDATA = Path(__file__).resolve().parent / "bin" / "tesseract" / "tessdata"
 
 # tesserocr runs tesseract inside this process: no program started per read (~0.13 s each).
 # It uses the installed tesseract's language data; R6PLAYBOOK_OCR=program goes back to the program.
@@ -37,10 +39,11 @@ _api = threading.local()
 
 
 def _tessdata() -> str | None:
-    if not TESSERACT:
-        return None
-    d = Path(TESSERACT).resolve().parent / "tessdata"
-    return str(d) if (d / "eng.traineddata").exists() else None
+    """The English data: the app's own copy, else the installed tesseract's."""
+    for d in (BUNDLED_TESSDATA, Path(TESSERACT).resolve().parent / "tessdata" if TESSERACT else None):
+        if d is not None and (d / "eng.traineddata").exists():
+            return str(d)
+    return None
 
 
 try:
@@ -50,6 +53,7 @@ try:
 except ImportError:
     tesserocr = None
 IN_PROCESS = tesserocr is not None
+AVAILABLE = IN_PROCESS or TESSERACT is not None
 
 
 def _read_in_process(img, psm: int, whitelist: str | None) -> str:

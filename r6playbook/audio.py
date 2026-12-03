@@ -112,14 +112,26 @@ def _cuda_dlls() -> None:
             os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
 
 
+def _cublas() -> bool:
+    """Whether NVIDIA's cuBLAS can be found. The installed app doesn't ship it (736 MB): the CPU
+    in float32 hears the same words, at about 10x real time, after the match."""
+    import ctypes
+    try:
+        ctypes.WinDLL("cublas64_12.dll") if os.name == "nt" else ctypes.CDLL("libcublas.so.12")
+        return True
+    except OSError:
+        return False
+
+
 def load_model(name: str = MODEL, device: str = "auto"):
-    """(model, device used). device 'auto' takes the GPU when CUDA works, else the CPU."""
+    """(model, device used). device 'auto' takes the GPU when CUDA and cuBLAS work, else the CPU.
+    The CPU runs in float32: int8 is ~20% faster but missed 16% of the words in a test."""
     _cuda_dlls()
     from faster_whisper import WhisperModel
     bundled = Path(__file__).resolve().parent / "models" / f"whisper-{name}"   # the installed app ships it
     if (bundled / "model.bin").exists():
         name = str(bundled)
-    if device in ("auto", "cuda"):
+    if device == "cuda" or (device == "auto" and _cublas()):
         try:
             import ctranslate2
             if ctranslate2.get_cuda_device_count() > 0:
@@ -128,7 +140,7 @@ def load_model(name: str = MODEL, device: str = "auto"):
             if device == "cuda":
                 raise
             print(f"GPU not usable ({e}); transcribing on the CPU")
-    return WhisperModel(name, device="cpu", compute_type="int8"), "cpu"
+    return WhisperModel(name, device="cpu", compute_type="float32"), "cpu"
 
 
 # ---- audio ---------------------------------------------------------------------------------

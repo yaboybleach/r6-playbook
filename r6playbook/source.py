@@ -67,22 +67,23 @@ class VideoSource:
         between are decoded anyway, so it costs one colour conversion, not another pass."""
         self.path, self.fps, self.start, self.end = path, fps, start, end
         self.pair_gap, self.on_pair = pair_gap, on_pair
-        cap = cv2.VideoCapture(path)
-        if not cap.isOpened():
-            why = "the file isn't there" if not Path(path).is_file() else "it's damaged or wasn't saved completely"
-            raise OSError(f"could not open video: {path} ({why})")
-        self.video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-        self.frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        self.width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        self.height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        cap.release()
-        self._duration = None
+        # PyAV, not OpenCV: the installed app leaves out OpenCV's own FFmpeg (39 MB).
+        import av
         try:
-            import av
-            with av.open(path) as c:
-                self._duration = c.duration / 1e6 if c.duration else None
-        except Exception:           # noqa: BLE001  (not a container PyAV knows: frame count / fps)
-            pass
+            c = av.open(path)
+        except (OSError, av.error.FFmpegError) as e:
+            why = "the file isn't there" if not Path(path).is_file() else "it's damaged or wasn't saved completely"
+            raise OSError(f"could not open video: {path} ({why})") from e
+        with c:
+            vs = next((s for s in c.streams if s.type == "video"), None)
+            if vs is None:
+                raise OSError(f"could not open video: {path} (it has no video)")
+            rate = vs.average_rate or vs.guessed_rate
+            self.video_fps = float(rate) if rate else 30.0
+            self.width, self.height = vs.codec_context.width, vs.codec_context.height
+            self._duration = c.duration / 1e6 if c.duration else (
+                float(vs.duration * vs.time_base) if vs.duration else None)
+            self.frame_count = vs.frames or int((self._duration or 0) * self.video_fps)
 
     @property
     def duration(self) -> float:
