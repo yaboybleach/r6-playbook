@@ -1,7 +1,7 @@
 # Plan: moving R6 Playbook to Overwolf
 
-**Status (2026-12-02):** research and plan only. The betas carry on as they are; nothing here
-starts until you say so. Sources are dev.overwolf.com pages read on 2026-12-02 (listed at the
+**Status (2026-12-03):** Overwolf approved the app; the build plan is docs/plan_ow_electron.md.
+Sources are dev.overwolf.com pages read on 2026-12-02 (listed at the
 end). Overwolf's rules change, so re-check them before each step.
 
 ## The short version
