@@ -14,6 +14,8 @@ import { importLogs } from "./core/gepMatch";
 import { latestSeason } from "./core/replays";
 import { coachRoutes } from "./api/routes/coach";
 import { homeRoutes } from "./api/routes/home";
+import { teamRoutes } from "./api/routes/team";
+import { writeSnapshot } from "./api/teamService";
 import { matchDetailRoutes } from "./api/routes/matchDetail";
 import { matchRoutes } from "./api/routes/matches";
 import { staticRoutes } from "./api/routes/static";
@@ -342,10 +344,11 @@ function start(): void {
       api = new ApiServer(helper.token, () => (helper.running ? helper.base : null), (l) => log(l));
       staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), helper.token);
       matchRoutes(api, { db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json") });
-      const ctx = { db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json"), profile: dataPath("profile.json"), playbookDir: dataPath() };
+      const ctx = apiCtx;
       matchDetailRoutes(api, ctx);
       homeRoutes(api, ctx);
       coachRoutes(api, ctx);
+      teamRoutes(api, ctx, (l) => log(l));
       await api.listen(PORT).catch((e: any) => {
         throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
       });
@@ -382,11 +385,20 @@ function start(): void {
 
 // ---- matches from game events (core/gepMatch, ported from r6playbook/gep_match.py) ---------------
 
+/** The data the app's own API reads and writes (all in %LOCALAPPDATA%\R6 Playbook). */
+const apiCtx = {
+  db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json"),
+  profile: dataPath("profile.json"), playbookDir: dataPath(),
+};
+
 function importMatches(why: string): void {
   try {
     const store = dataPath("replays");
     const got = importLogs(dataPath("gep"), store, dataPath(), latestSeason(store), (l) => log(l));
-    if (got.length) log(`matches: ${got.length} from game events (${why})`);
+    if (got.length) {
+      log(`matches: ${got.length} from game events (${why})`);
+      writeSnapshot(apiCtx, false, (l) => log(l)); // the team folder gets the new match (when there's one)
+    }
   } catch (e) {
     log(`matches: couldn't read the game events (${why}): ${(e as Error).message}`);
   }
