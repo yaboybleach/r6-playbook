@@ -10,7 +10,7 @@ import { matchLine } from "../../core/matchStats";
 import { mp4Duration } from "../../core/mp4";
 import { isoLocal, mostCommon, parseLocal, pyTitle } from "../../core/py";
 import { readCsv } from "../../core/csv";
-import { stored } from "../../core/replays";
+import { learnMap, stored } from "../../core/replays";
 import * as scrims from "../../core/scrims";
 import { loadSettings } from "../settings";
 import { ApiServer, HttpError, send, sendFile } from "../server";
@@ -67,8 +67,9 @@ function duration(video: string | null): number {
   return durations.get(video)!;
 }
 
-/** [{scanned match id: its record}, records with no recording] (Service._links, without its writes). */
-export function links(rows: history.HistoryMatch[], reps: any[]): [Map<number, any>, any[]] {
+/** [{scanned match id: its record}, records with no recording] (Service._links). */
+/** learn: the replay store, to remember a map id the scan named (Service._links does). */
+export function links(rows: history.HistoryMatch[], reps: any[], learn?: string): [Map<number, any>, any[]] {
   const taken = new Set<string>(), linked = new Map<number, any>();
   if (!reps.length) return [linked, []];
   for (const m of [...rows].sort((a, b) => playedAt(a).getTime() - playedAt(b).getTime())) {
@@ -88,7 +89,10 @@ export function links(rows: history.HistoryMatch[], reps: any[]): [Map<number, a
     if (best) {
       taken.add(best[2].key);
       linked.set(m.id, best[2]);
-      if (!best[2].map && m.map && best[2].map_id) best[2].map = mapTitle(m.map);
+      if (!best[2].map && m.map && best[2].map_id) {
+        best[2].map = mapTitle(m.map);
+        if (learn) learnMap(best[2].map_id, best[2].map, learn);   // a new map id, named by the scan
+      }
     }
   }
   return [linked, reps.filter((r) => !taken.has(r.key))];
@@ -105,7 +109,7 @@ function statsLine(r: any) {
   return out;
 }
 
-function sidesOf(prefix: string): string {
+export function sidesOf(prefix: string): string {
   return mostCommon(readCsv(prefix + "_rounds.csv").map((r) => r.side || "?")).map(([k, n]) => `${n} ${k}`).join(", ");
 }
 
@@ -148,7 +152,7 @@ const idOf = (p: string, head: string) => {
 
 export function matchList(c: MatchesCtx): any[] {
   const rows = history.matches(c.db);
-  const [linked, alone] = links(rows, stored(c.replayStore));
+  const [linked, alone] = links(rows, stored(c.replayStore), c.replayStore);
   const store = scrims.load(c.scrimStore);
   const out: any[] = [];
   for (const m of rows) {

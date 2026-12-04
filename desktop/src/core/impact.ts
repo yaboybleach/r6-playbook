@@ -132,3 +132,18 @@ export function rate(line: any, base: Record<string, number>) {
   const r3 = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, pyRound(v, 3)]));
   return { rating: pyRound(1.0 + pySum(Object.values(parts)), 2), parts: r3(parts), stats: r3(s) };
 }
+
+export const LABELS: Record<string, string> = {
+  kpr: "Kills per round", kost: "KOST", srv: "Survival", opening: "Opening duels", multi: "Multikills", obj: "Plants and defuses", trade: "Trades", clutch: "Clutches",
+};
+
+/** Several matches of one player as one line (counts added up): a rating over a period. */
+export function combine(lines: any[]): any {
+  const out: any = { rounds: 0 };
+  for (const l of lines) for (const [k, v] of Object.entries<any>(l)) if (typeof v === "number") out[k] = (out[k] || 0) + v;
+  if (lines.length) {
+    const last = lines[lines.length - 1];
+    Object.assign(out, { profile_id: last.profile_id, name: last.name, me: last.me });
+  }
+  return out;
+}

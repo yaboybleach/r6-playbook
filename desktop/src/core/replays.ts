@@ -5,6 +5,7 @@
  */
 import * as fs from "fs";
 import * as path from "path";
+import { pyJson, writeText } from "./files";
 import { parseLocal } from "./py";
 
 export const MATCH_TYPES: Record<number, string> = { 1: "Quick Match", 2: "Ranked", 3: "Custom game", 4: "Custom game", 7: "Unranked", 8: "Standard", 9: "Unranked", 22: "Ranked Solo/Duo" };
@@ -106,4 +107,23 @@ function fillRounds(f: any, g: any): void {
 export function latestSeason(store: string): string | null {
   const files = stored(store).filter((m) => m.source !== "gep");
   return files.length ? files[files.length - 1].season ?? null : null;
+}
+
+/** Name a queue the app didn't know (a key from queue_key). */
+export function learnQueue(key: string, name: string, store: string): void {
+  if (!/^(?:[pt]\d{1,15}|tNone)$/.test(key || "")) throw new Error("no such queue");
+  name = Array.from(String(name || "").split(/\s+/).filter(Boolean).join(" ")).slice(0, 30).join("");
+  if (!name) throw new Error("give the queue a name");
+  const d = learnedQueues(store);
+  d[key] = name;
+  writeText(path.join(store, "_queues.json"), pyJson(d));
+}
+
+/** A map id the lists don't know, named by the player or a scanned recording of the same match. */
+export function learnMap(mapId: number | string, name: string, store: string): void {
+  const d = learnedMaps(store);
+  if (d[String(mapId)] !== name) {
+    d[String(mapId)] = name;
+    writeText(path.join(store, "_maps.json"), pyJson(d));
+  }
 }

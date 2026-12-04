@@ -92,3 +92,21 @@ describe("Python's round and sum, exactly", () => {
     expect(pySum([1e100, 1, -1e100])).toBe(1);
   });
 });
+
+describe("writing scrim tags and queue names, like the Python app", () => {
+  it("sets, cleans and clears a scrim tag; names a queue", async () => {
+    const { setTag, load } = await import("../src/core/scrims");
+    const { learnQueue, learnedQueues } = await import("../src/core/replays");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "r6pb-scrim-")), f = path.join(dir, "scrims.json");
+    const o = setTag(" Match-1 ", { scrim: 1, opponent: "  Team   Liquid ", note: "" }, f);
+    expect([o.scrim, o.opponent, "note" in o, typeof o.updated]).toEqual([true, "Team Liquid", false, "string"]);
+    expect(Object.keys(load(f))).toEqual(["Match-1"]);
+    setTag("Match-1", { scrim: null, opponent: "" }, f);
+    expect(load(f)).toEqual({});
+    expect(() => setTag("", {}, f)).toThrow("no match");
+    learnQueue("p123", "  Ranked   Flex ", dir);
+    expect(learnedQueues(dir)).toEqual({ p123: "Ranked Flex" });
+    expect(() => learnQueue("x1", "a", dir)).toThrow("no such queue");
+    expect(fs.existsSync(path.join(dir, "scrims.tmp"))).toBe(false);
+  });
+});
