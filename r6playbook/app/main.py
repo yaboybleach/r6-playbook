@@ -96,6 +96,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         from .shell import Shell        # before the server answers, so its first call finds it
         shell = Shell()
         service.shell = shell
+        service.shell_records = not recorder        # Overwolf's recorder, in the shell
         service.open_window = lambda: shell.emit("show")
         service.open_caller = lambda: shell.emit("caller")
         service.notify_fn = lambda title, text: shell.emit("notify", title=title, text=text)
@@ -255,16 +256,8 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         from .hotkeys import beep
         vol = service.settings.get("sound_volume", 35)
         sound = (lambda k: beep(k, vol)) if service.settings.get("call_sound", True) else (lambda k: None)
-        if name == "record" and not recorder:
-            service._log("recording is done by the desktop shell (Overwolf's recorder)")
-            sound("error")
-        elif name == "record":
-            if service.running:
-                service.stop_recorder()
-                sound("off")
-            else:
-                service.start_recorder(now=True)
-                sound("on")
+        if name == "record":
+            sound(service.record_toggle())
         elif name == "match":
             r = service.mark_match("toggle")
             sound({"start": "on", "end": "off"}.get(r, "error"))

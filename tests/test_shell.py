@@ -78,3 +78,32 @@ def test_the_shell_hands_over_a_recording(service, tmp_path):  # noqa: F811
         assert service.info["last_saved"]["name"] == ok.name
     finally:
         srv.shutdown()
+
+
+def test_keys_and_buttons_drive_the_shells_recorder(service):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        service.shell, service.shell_records = Shell(), True
+        state = lambda **b: _req(port, "/api/shell/recorder", b, token=srv.token)  # noqa: E731
+        assert service.mark_match("toggle") == "off"                  # Siege isn't running
+        assert state(siege=True, in_match=False)[0] == 200
+        st = json.loads(_req(port, "/api/status")[1])["recorder"]
+        assert st["state"] == "recording" and st["in_match"] is False and st["recorder"] == "overwolf"
+        assert service.mark_match("toggle") == "start"
+        assert service.record_toggle() == "on"
+        from datetime import datetime, timedelta, timezone
+        utc = (datetime.now(timezone.utc) - timedelta(seconds=90)).isoformat().replace("+00:00", "Z")
+        state(siege=True, in_match=True, started=utc)                 # the shell's clock: UTC
+        st = json.loads(_req(port, "/api/status")[1])["recorder"]
+        assert st["in_match"] is True and 85 <= st["elapsed_s"] <= 100   # shown in local time
+        assert service.mark_match("toggle") == "end"
+        assert service.record_toggle() == "off"
+        service.stop_recorder(wait=120)                               # quitting: the shell finishes it itself
+        kinds = [(e["kind"], e.get("what")) for e in service.shell.take(0)]
+        assert kinds == [("record", "start"), ("record", "start"), ("record", "end"), ("record", "end")]
+        assert service.state == "off"                                 # this app's own recorder never ran
+        state(siege=False)
+        assert json.loads(_req(port, "/api/status")[1])["recorder"]["state"] == "waiting"
+    finally:
+        srv.shutdown()

@@ -186,3 +186,14 @@ def test_rounds_are_numbered_by_siege_even_when_the_log_starts_late():
     assert [r["n"] for r in m2.rounds] == [1, 3]
     r = g.to_record(m2)
     assert [x["round"] for x in r["rounds"]] == [1, 3] and [x["round"] for x in r["intel"]["rounds"]] == [1, 3]
+
+
+def test_calls_find_their_round_in_a_game_events_match(tmp_path):
+    from r6playbook import playbook
+    [m] = g.matches(log_lines())
+    rec = g.to_record(m)
+    w = playbook.round_windows(rec)
+    assert [n for n, _, _ in w] == [1, 2]
+    # round 1 ended at 260 s, round 2 at 380 s (the log's clock)
+    assert w[0][2] == pytest.approx(T0.timestamp() + 260, abs=0.01)
+    assert w[1][1] == w[0][2] and w[1][2] == pytest.approx(T0.timestamp() + 380, abs=0.01)

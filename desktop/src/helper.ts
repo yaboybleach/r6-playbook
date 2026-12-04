@@ -16,9 +16,10 @@ import * as path from "path";
 export const ALREADY_RUNNING = 3; // the helper's exit code when another R6 Playbook has the app
 
 export interface ShellEvent {
-  kind: "show" | "caller" | "notify" | "quit" | string;
+  kind: "show" | "caller" | "notify" | "quit" | "record" | string;
   title?: string;
   text?: string;
+  what?: string; // record: "start", "end" or "toggle"
 }
 
 export interface HelperOptions {
@@ -146,6 +147,16 @@ export class Helper extends EventEmitter {
       return r.ok ? ((await r.json()) as any) : null;
     } catch {
       return null;
+    }
+  }
+
+  /** The shell's recorder state, for the page (POST /api/shell/recorder). */
+  async recorderState(state: object): Promise<void> {
+    if (!this.running) return;
+    try {
+      await this.post("/api/shell/recorder", state, 5000);
+    } catch {
+      /* the next change reports again */
     }
   }
 

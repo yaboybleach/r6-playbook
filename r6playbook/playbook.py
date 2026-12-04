@@ -283,6 +283,10 @@ def round_windows(rep: dict) -> list[tuple[int, float, float]]:
     start, less PRE_MATCH_S, for the first) to the moment its replay file was written."""
     ends = sorted((n, float(t)) for n, t in ((_round_no(k), v) for k, v in (rep.get("files") or {}).items())
                   if n is not None)
+    # rounds known from Siege's game events (r6playbook.gep_match): their end time is in the intel
+    have = {n for n, _ in ends}
+    ends = sorted(ends + [(int(x["round"]), float(x["end_epoch"])) for x in ((rep.get("intel") or {}).get("rounds") or [])
+                          if x.get("end_epoch") and int(x["round"]) not in have])
     try:
         start = datetime.fromisoformat(rep["started"]).timestamp() - PRE_MATCH_S
     except (KeyError, TypeError, ValueError):

@@ -291,6 +291,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (TypeError, ValueError):
                     wait = 25.0
                 return self._send(200, {"events": sh.take(wait)})
+            if path == "/api/shell/recorder":             # the desktop shell's recorder state
+                return self._send(200, service.shell_recorder_state(body))
             if path == "/api/recording/new":              # the desktop shell saved a match (app.shell)
                 try:
                     return self._send(200, service.recording_new(str(body.get("video") or "")))

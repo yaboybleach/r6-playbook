@@ -230,6 +230,7 @@ function onShellEvent(e: ShellEvent): void {
   if (e.kind === "show") showMain();
   else if (e.kind === "caller") openCaller();
   else if (e.kind === "quit") helperQuitMeant = true;
+  else if (e.kind === "record") void recorder?.manual(e.what || "toggle");
   else if (e.kind === "notify" && Notification.isSupported()) {
     new Notification({ title: e.title || TITLE, body: e.text || "", icon: ICON }).show();
   }
@@ -318,7 +319,11 @@ function start(): void {
       return;
     }
     helper.pollEvents();
-    void recorder?.handOverLeftovers();
+    if (recorder) {
+      recorder.onState = (s) => void helper.recorderState(s);
+      recorder.report("started");
+      void recorder.handOverLeftovers();
+    }
     log("the helper is up: loading the page");
     void main?.loadURL(helper.pageUrl);
   });

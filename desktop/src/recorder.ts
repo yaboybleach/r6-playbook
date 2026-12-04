@@ -48,6 +48,10 @@ export class MatchRecorder {
   private siege: { pid?: number; exe: string } = { exe: "RainbowSix.exe" };
   private lastStats: any = null;
   private warnings: string[] = [];
+  private siegeRunning = false;
+  private startedAt: string | null = null;
+  /** Called with the recorder's state whenever it changes (the helper shows it on the page). */
+  onState: (s: { siege: boolean; in_match: boolean; started: string | null; why: string }) => void = () => {};
 
   constructor(
     private events: GameEventLog,
@@ -68,7 +72,31 @@ export class MatchRecorder {
       if (this.stopTimer) clearTimeout(this.stopTimer);
       this.stopTimer = setTimeout(() => void this.stop("match_end"), END_PAD_MS);
     });
-    events.on("exit", () => void this.stop("siege closed"));
+    events.on("exit", () => {
+      this.siegeRunning = false;
+      void this.stop("siege closed");
+      this.report("siege closed");
+    });
+  }
+
+  /** The state for the page: Siege running, a match being recorded, since when. */
+  report(why = ""): void {
+    const recording = this.state === "recording" || this.state === "starting";
+    this.onState({ siege: this.siegeRunning, in_match: recording, started: recording ? this.startedAt : null, why });
+  }
+
+  /** The player's own keys and buttons: "start" (record now, a match), "end" (save it now),
+   * "toggle". A recording started this way is never deleted as "no match". */
+  async manual(what: string): Promise<void> {
+    const busy = this.state === "recording" || this.state === "starting";
+    if (what === "toggle") what = busy ? "end" : "start";
+    if (what === "start" && !busy) {
+      await this.start("by hand");
+      this.matchStarted = true;
+      this.clearNoMatch();
+    } else if (what === "end" && busy) {
+      await this.stop("by hand");
+    }
   }
 
   /** The utility package: where Siege's process is (game capture wants it). */
@@ -77,7 +105,14 @@ export class MatchRecorder {
       if (g?.classId !== SIEGE && g?.id !== SIEGE) return;
       const exe = g.processInfo?.fullPath ? path.basename(g.processInfo.fullPath) : this.siege.exe;
       this.siege = { pid: g.processInfo?.pid, exe };
+      this.siegeRunning = true;
       this.log(`recorder: Siege is ${exe} (pid ${this.siege.pid ?? "?"})`);
+      this.report("siege running");
+    });
+    utility.on("game-exit", (g: any) => {
+      if (g?.classId !== SIEGE && g?.id !== SIEGE) return;
+      this.siegeRunning = false;
+      this.report("siege closed");
     });
     void utility.trackGames({ gamesIds: [SIEGE] }).catch((e: Error) => this.log(`recorder: can't track Siege: ${e.message}`));
   }
@@ -140,6 +175,8 @@ export class MatchRecorder {
       this.file = base;
       this.gepFile = this.events.current;
       this.state = "recording";
+      this.startedAt = new Date().toISOString();
+      this.report(why);
       this.events.note("recording-start", { file: base, why, epoch: Date.now() });
       this.log(`recorder: started (${why}): ${base} ${settings.videoSettings.baseWidth}x${settings.videoSettings.baseHeight}@${settings.videoSettings.fps} ${settings.videoEncoderSettings.type} ${settings.videoEncoderSettings.bitrate} kb/s`);
       if (!this.matchStarted) {
@@ -148,6 +185,7 @@ export class MatchRecorder {
     } catch (e: any) {
       this.state = "idle";
       this.log(`recorder: couldn't start: ${e?.codeStr ?? ""} ${e?.message ?? e}`);
+      this.report("couldn't start");
     }
   }
 
@@ -207,6 +245,8 @@ export class MatchRecorder {
     this.state = "idle";
     this.file = null;
     this.discard = false;
+    this.startedAt = null;
+    this.report("saved");
   }
 
   /** Give a saved recording to the helper; its .json notes when that worked. */

@@ -150,6 +150,8 @@ class Service:
         self.log_dir = Path(playbook_dir) / "logs" if playbook_dir else _data("logs")
         self.update_state: dict = {"state": "none"}     # none, downloading, ready, error, installing
         self.shell = None                       # the desktop shell link when headless (r6playbook.app.shell)
+        self.shell_records = False              # True: the shell records (Overwolf's recorder), not this app
+        self.shell_recorder: dict = {}          # its recorder's state, as the shell last reported it
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
         self._upd_stop = threading.Event()
         self._upd_lock = threading.Lock()
@@ -267,7 +269,13 @@ class Service:
         return self._thread is not None and self._thread.is_alive()
 
     def start_recorder(self, now: bool = False) -> bool:
-        """Start watching for the game (or record at once with now=True). False if it's already on."""
+        """Start watching for the game (or record at once with now=True). False if it's already on.
+        When the desktop shell records, it's asked to start a recording now."""
+        if self.shell_records:
+            if self.shell is None or self.shell_recorder.get("in_match"):
+                return False
+            self.shell.emit("record", what="start")
+            return True
         if self.running:
             return False
         fn = self._record_fn
@@ -296,6 +304,16 @@ class Service:
     def mark_match(self, what: str = "toggle") -> str:
         """The player's own mark: "start" (a match began), "end" (it's over: save it now) or
         "toggle" (whichever fits). Returns "start", "end" or why it can't ("off", "session")."""
+        if self.shell_records:          # the shell's recorder: it starts or saves the recording
+            if self.shell is None or not self.shell_recorder.get("siege"):
+                return "off"
+            if what == "toggle":
+                what = "end" if self.shell_recorder.get("in_match") else "start"
+            if what not in ("start", "end"):
+                return "off"
+            self.shell.emit("record", what=what)
+            self._log("you marked the match " + ("start" if what == "start" else "over: saving it"))
+            return what
         sess = (getattr(self, "_control", None) or {}).get("session")
         if not self.running or sess is None:
             return "off"
@@ -309,7 +327,12 @@ class Service:
         return what
 
     def stop_recorder(self, wait: float = 0.0) -> None:
-        """Stop; a recording in progress is finished into its MP4 first."""
+        """Stop; a recording in progress is finished into its MP4 first. When the desktop shell
+        records, it's asked to save the recording now (on quit it finishes it by itself)."""
+        if self.shell_records:
+            if not wait and self.shell is not None and self.shell_recorder.get("in_match"):
+                self.shell.emit("record", what="end")
+            return
         if self._stop is not None:
             self._stop.set()
         if wait and self._thread is not None:
@@ -438,6 +461,31 @@ class Service:
     def _after_save(self, path) -> None:
         if self.settings.get("auto_scan"):
             self.queue_scan(str(path))
+
+    def shell_recorder_state(self, body: dict) -> dict:
+        """The desktop shell's recorder state (POST /api/shell/recorder): siege (running),
+        in_match (recording a match), started (ISO time), why."""
+        started = None
+        if body.get("started"):             # the shell's clock is UTC ("...Z"): this app's is local
+            try:
+                t = datetime.fromisoformat(str(body["started"]).replace("Z", "+00:00"))
+                started = (t.astimezone().replace(tzinfo=None) if t.tzinfo else t).isoformat(timespec="seconds")
+            except ValueError:
+                started = None
+        self.shell_recorder = {"siege": bool(body.get("siege")), "in_match": bool(body.get("in_match")),
+                               "started": started,
+                               "why": str(body.get("why") or "")[:40]}
+        self._set(self.state, self.info)            # the page and the tray hear of it
+        return self.shell_recorder
+
+    def record_toggle(self) -> str:
+        """The record hotkey: "on" (started) or "off" (stopped)."""
+        busy = self.shell_recorder.get("in_match") if self.shell_records else self.running
+        if busy:
+            self.stop_recorder()
+            return "off"
+        self.start_recorder(now=True)
+        return "on"
 
     def recording_new(self, video: str) -> dict:
         """A recording the desktop shell made (Overwolf's recorder): scanned like this app's own,
@@ -2211,6 +2259,12 @@ class Service:
                       "done": j["proc"].poll() is not None, "ok": j["proc"].poll() in (None, 0)} for j in self.scans]
             scans += [{"video": Path(v).name, "started": None, "done": False, "ok": True, "queued": True}
                       for v in self.waiting_scans]
+        if self.shell_records:                      # Overwolf's recorder, as the shell reports it
+            sr = dict(self.shell_recorder)
+            state = "recording" if sr.get("siege") else "waiting"
+            info = {"mode": "match", "in_match": bool(sr.get("in_match")), "recorder": "overwolf",
+                    **({"started": sr["started"]} if sr.get("in_match") and sr.get("started") else {}),
+                    "last_saved": info.get("last_saved")}
         if state == "recording" and info.get("started"):
             info["elapsed_s"] = int((datetime.now() - datetime.fromisoformat(info["started"])).total_seconds())
         replays = Path(settings["replays"])

@@ -516,6 +516,33 @@ Built and tested in one match (below):
   recording's name. In phase 6 they go in the recordings folder itself, where the app renames them
   "<date> <map>".
 
+## Phase 5 status (2026-12-04)
+
+- **The hotkeys stay registered by the helper.** It already uses Windows' RegisterHotKey, the same
+  call Electron's `globalShortcut` makes, with Settings > Hotkeys, conflict reports and the numpad
+  only while Siege runs. Moving them would change nothing for the player.
+- **What changed is where the recorder keys act.** With Overwolf's recorder on (the helper runs
+  `--no-recorder`), the record key (Ctrl+Alt+R), the match mark (Ctrl+Alt+M) and the page's
+  recorder buttons send `record` (start / end) to the shell, through the existing event link.
+  - The shell's recorder gains `manual()`: a recording started by hand is never deleted as "no
+    match", and "end" saves it at once.
+  - On quit, the shell finishes its recording itself.
+- **The page shows Overwolf's recorder:** the shell reports `{siege, in_match, started}` on every
+  change (`POST /api/shell/recorder`). The page then says "Waiting for Siege", "Siege open,
+  waiting for a match" or "Recording a match" with its timer, as before.
+- **Calls in game-events-only matches:** `playbook.round_windows` also takes each round's end time
+  from the record (`end_epoch`), so numpad and click calls find their round.
+- **Tests:** test_shell.py (keys and buttons drive the shell's recorder; the page shows its state)
+  and test_gep_match.py (round windows); 538 pass.
+- **Live check (2026-12-04):**
+  - the page showed "Siege open, waiting for a match", then "Recording a match";
+  - Ctrl+Alt+R started a recording by hand and stopped it; it was handed over at once;
+  - two matches were recorded and handed over by themselves (0 frames dropped).
+  - **Fixed:** the shell's start time is UTC, and the helper read it as local time (a −5 h
+    timer).
+- **Phase 5 is done** (the player chose to commit). Left: a numpad call confirmed in a live match.
+  Its key code didn't change; the round matching behind it is tested.
+
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6
