@@ -4,9 +4,10 @@ import * as profile from "../../core/profile";
 import { UserError } from "../../core/errors";
 import * as coach from "../coach";
 import * as boards from "../../core/boards";
+import * as inbox from "../../core/inbox";
 import { ApiServer, HttpError, sendFile } from "../server";
 
-export function coachRoutes(api: ApiServer, c: coach.Ctx): void {
+export function coachRoutes(api: ApiServer, c: coach.Ctx, log: (l: string) => void = () => {}): void {
   api.on("GET", "/api/playbook", (req) => coach.playbookView(c, req.query.get("map"), req.query.get("side"), req.query.get("site")));
   api.on("GET", "/api/playbook/thread", (req) => coach.teamPlayThread(c, req.query.get("play") || ""));
   api.on("GET", "/api/profile", () => coach.profileView(c));
@@ -43,6 +44,15 @@ export function coachRoutes(api: ApiServer, c: coach.Ctx): void {
     },
   };
   for (const [p, fn] of Object.entries(post)) api.on("POST", p, fn);
+  // the play inbox
+  api.on("GET", "/api/inbox", () => coach.inboxView(c));
+  api.on("POST", "/api/inbox/import", (req) => coach.inboxImport(c, b(req), log));
+  api.on("POST", "/api/inbox/add", (req) => coach.inboxAdd(c, b(req)));
+  api.on("POST", "/api/inbox/discard", (req) => coach.inboxDiscard(c, b(req)));
+  api.on("POST", "/api/inbox/remove", (req) => ({ removed: inbox.remove(coach.inboxStore(c), String(b(req).id || "")) }));
+  api.on("POST", "/api/inbox/*", () => {
+    throw new HttpError(404, "not found");
+  });
   // strat boards and blueprints
   const q = (req: any, k: string) => req.query.get(k) || "";
   api.on("GET", "/api/board", (req) => coach.boardGet(c, q(req, "play"), q(req, "map") || null));

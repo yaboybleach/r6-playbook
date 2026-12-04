@@ -1,0 +1,15 @@
+{
+  "transcripts": [
+    "0:00\nhey guys welcome back\n0:05\ntoday we're doing bank\nChapter 1: attack\n0:31\nso first [Music] you drone out\n1:02\nthen push lockers\n1:40\nand plant in the corner\n2:15\nthat's it",
+    "0:00 hey guys\n0:03 today bank\n0:40 drone lockers\n1:20 thermite on the wall\n2:00 push\n2:30 plant\n3 seconds\n1:01:05 last words",
+    "just some text\nwith no times\n1:00 one stamp"
+  ],
+  "pages": [
+    "<html><head><title>Bank &amp; Guide</title><style>x{}</style></head><body><nav>menu</nav><h1>Bank</h1><p>Push   the <b>lockers</b> &mdash; then&nbsp;plant.</p><script>var a=1</script><div>Second<br>line</div><footer>f</footer></body></html>"
+  ],
+  "plays": [
+    {"name": "Lockers hit", "side": "attack", "map": "Bank", "site": "nope", "kind": "weird", "summary": "s", "steps": ["a", "b"], "operators": ["Thermite", " ", "Ash"], "aliases": ["lockers"], "at": "1:02"},
+    {"name": "", "side": "attack", "map": "Atlantis", "site": "", "kind": "tempo", "summary": "", "steps": [], "operators": [], "aliases": [], "at": ""},
+    {"name": "Default", "side": "defense", "map": "Atlantis", "site": "x", "kind": "setup / hold", "summary": "hold", "steps": ["one"], "operators": [], "aliases": [], "at": "[0:31]"}
+  ]
+}

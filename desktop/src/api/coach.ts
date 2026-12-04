@@ -9,10 +9,11 @@ import { readCsv } from "../core/csv";
 import * as boards from "../core/boards";
 import { ForbiddenError, UserError } from "../core/errors";
 import * as history from "../core/history";
+import * as inbox from "../core/inbox";
 import { MAP_NAMES, mapTitle, stratbook } from "../core/maps";
 import * as playbook from "../core/playbook";
 import * as profile from "../core/profile";
-import { parseLocal, pyFixed, pyRound, pyStr } from "../core/py";
+import { parseLocal, pyFixed, pyInt, pyRound, pyStr, pySum } from "../core/py";
 import { stored } from "../core/replays";
 import * as scrims from "../core/scrims";
 import * as team from "../core/team";
@@ -383,3 +384,52 @@ export function blueprintsMatch(c: Ctx, names: any[]): any[] {
   const lib = boards.bpLoad(blueprintDir(c));
   return boards.matchNames((names || []).slice(0, 500).map(String)).map((m) => ({ ...m, exists: Boolean(m.map && m.floor && m.floor in (lib[m.map] || {})) }));
 }
+
+// ---- the play inbox (service.inbox_*) -------------------------------------------------------------
+
+export const inboxStore = (c: Ctx) => path.join(c.playbookDir, "play_inbox.json");
+
+export function inboxView(c: Ctx): any {
+  const ctx = teamCtx(c), its = inbox.items(inboxStore(c));
+  return {
+    items: its, key: Boolean(inbox.apiKey()), model: inbox.MODEL, new: its.flatMap((it) => it.drafts || []).filter((d: any) => d.state === "new").length,
+    team: { on: ctx.on, editor: ctx.editor }, spent: pyRound(pySum(its.map((it) => (it.usage || {}).cost || 0)), 4),
+  };
+}
+
+/** Start reading a guide (a link or pasted text) in the background. */
+export function inboxImport(c: Ctx, body: any, log: (l: string) => void = () => {}): any {
+  const url = String(body.url || "").trim() || null, text = String(body.text || "");
+  if (!url && !text.trim()) throw new UserError("give a link or paste the guide's text");
+  if (!inbox.apiKey()) throw new UserError("set ANTHROPIC_API_KEY first (platform.claude.com, API keys)");
+  if (inbox.youtubeId(url) && !text.trim()) throw new UserError(inbox.YT_HOW);
+  const hint = MAP_NAMES.includes(body.map) ? body.map : null;
+  const item = inbox.start(inboxStore(c), String(body.title || ""), url);
+  void inbox.run(inboxStore(c), item.id, text || null, url, hint).catch((e) => log(`play inbox: ${e?.message || e}`));
+  return item;
+}
+
+const index = (v: any) => {
+  const n = v === undefined || v === null ? -1 : pyInt(typeof v === "number" ? Math.trunc(v) : v);
+  if (n === null) throw new UserError(`invalid index: ${v}`);
+  return n;
+};
+
+/** A draft into your plays ("mine") or the team playbook ("team"), as edited. */
+export function inboxAdd(c: Ctx, body: any): any {
+  const id = String(body.item_id || ""), i = index(body.index), to = body.to;
+  const it = inbox.items(inboxStore(c)).find((x) => x.id === id);
+  if (!it || !(i >= 0 && i < it.drafts.length)) throw new UserError("no such draft");
+  const play = { ...it.drafts[i], ...(body.play || {}), id: "", source: it.drafts[i].source ?? null };
+  let saved: any;
+  if (to === "team") {
+    const ctx = teamCtx(c);
+    if (!ctx.on) throw new UserError("set up the team folder and roster first (Team tab)");
+    saved = teamplay.publish(ctx.folder, ctx.team, ctx.me, play);
+  } else if (to === "mine") saved = playbook.save(play, playStore(c));
+  else throw new UserError("add to mine or team");
+  inbox.decide(inboxStore(c), id, i, to);
+  return saved;
+}
+
+export const inboxDiscard = (c: Ctx, body: any) => inbox.decide(inboxStore(c), String(body.item_id || ""), index(body.index), body.undo ? "new" : "discarded");

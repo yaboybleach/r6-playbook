@@ -347,7 +347,7 @@ function start(): void {
       const ctx = apiCtx;
       matchDetailRoutes(api, ctx);
       homeRoutes(api, ctx);
-      coachRoutes(api, ctx);
+      coachRoutes(api, ctx, (l) => log(l));
       teamRoutes(api, ctx, (l) => log(l));
       await api.listen(PORT).catch((e: any) => {
         throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
