@@ -212,11 +212,20 @@ class Service:
             hk.rebind(self.hotkey_bindings())
         if hk is not None and before.get("numpad_calls") != out.get("numpad_calls"):
             hk.recheck_numpad()
-        if (before.get("phone"), before.get("phone_port")) != (out.get("phone"), out.get("phone_port")):
+        if self.overwolf:                   # no phone access in the Overwolf app
+            out["phone"] = self.settings["phone"] = False
+        elif (before.get("phone"), before.get("phone_port")) != (out.get("phone"), out.get("phone_port")):
             self.phone.apply(out["phone"], out["phone_port"])
         if out.get("snapshot_folder") and out.get("snapshot_folder") != before.get("snapshot_folder"):
             threading.Thread(target=self.snapshot, kwargs={"force": True}, name="r6playbook-snapshot", daemon=True).start()
         return out
+
+    @property
+    def overwolf(self) -> bool:
+        """The Overwolf app (this app runs as the desktop shell's helper). It leaves out phone access
+        (Tailscale), voice recognition and the team-folder updater: Overwolf delivers the updates
+        (Appstore only), and the others wait for a separate edition."""
+        return self.shell is not None
 
     # --- phone access and snapshots ---------------------------------------------------------
     def phone_mode(self) -> str:
@@ -264,6 +273,48 @@ class Service:
         raise ValueError(f"{folder} isn't there. In File Explorer, open the team folder (Google Drive, My Drive, "
                          "then the shared folder: add a shortcut to it in My Drive first) and copy the path from "
                          "the address bar.")
+
+    # --- the team folder: quick setup on Google Drive or OneDrive (r6playbook.teamfolder) ---------
+    def teamfolder_view(self) -> dict:
+        from .. import snapshot, teamfolder
+        from ..team import load_team
+        folder = self.settings.get("snapshot_folder")
+        name = None
+        if folder and snapshot.is_team_folder(Path(folder)):
+            try:
+                name = (load_team(Path(folder)) or {}).get("name")
+            except (OSError, ValueError):
+                pass
+        return {"clouds": teamfolder.clouds(), "teams": teamfolder.team_folders(), "current": folder,
+                "current_ok": bool(folder) and snapshot.is_team_folder(Path(folder)), "current_name": name,
+                "share": teamfolder.SHARE_HELP, "install": teamfolder.INSTALL}
+
+    def teamfolder_create(self, cloud: str, name: str | None) -> dict:
+        """A new team folder in that cloud folder, with you on its roster, made this app's team folder."""
+        from .. import replays, teamfolder
+        from ..team import me_of
+        folder = teamfolder.create(cloud, name, me_of(replays.stored(self.replay_store)))
+        self.save_settings({"snapshot_folder": str(folder)})
+        self._log(f"team folder made: {folder}")
+        return {**self.teamfolder_view(), "made": str(folder)}
+
+    def teamfolder_use(self, path: str) -> dict:
+        """Join a team folder found on this PC (or any folder with a team roster in it)."""
+        from .. import snapshot
+        p = Path(path)
+        if not snapshot.is_team_folder(p):
+            raise ValueError("that folder has no team roster in it: ask your IGL to share the team folder")
+        self.save_settings({"snapshot_folder": str(p)})
+        self._log(f"joined the team folder: {p}")
+        return self.teamfolder_view()
+
+    def teamfolder_open(self) -> bool:
+        """Show the team folder in File Explorer (to share it: right-click > Share)."""
+        folder = self.settings.get("snapshot_folder")
+        if not folder or not Path(folder).is_dir() or sys.platform != "win32":
+            return False
+        subprocess.Popen(["explorer", "/select,", str(Path(folder))])
+        return True
 
     def snapshot_status(self) -> dict:
         from .. import snapshot
@@ -2283,7 +2334,8 @@ class Service:
         disk = shutil.disk_usage(replays if replays.exists() else replays.anchor or ROOT)
         return {"recorder": {"state": state, **info}, "game_running": game_running(),
                 "disk_free_gb": round(disk.free / 1e9, 1), "recordings": recordings(replays),
-                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time(), "voice": VOICE,
+                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time(), "voice": VOICE, "shell": self.shell is not None,
+                "edition": "overwolf" if self.overwolf else "desktop",
                 "messages_unread": self.unread_messages}
 
 

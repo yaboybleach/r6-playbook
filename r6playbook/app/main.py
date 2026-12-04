@@ -122,8 +122,9 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     threading.Thread(target=first_sync, name="r6playbook-sync", daemon=True).start()
     service.watch_replays()             # Siege's match replays: every finished match, recorded or not
     service.watch_messages()            # team messages: the unread count and notifications
-    service.watch_updates()             # a newer signed release in the team folder: fetched and checked
-    if service.settings.get("phone"):   # phone access over Tailscale
+    if not headless:                    # the Overwolf app updates through Overwolf (Appstore only)
+        service.watch_updates()         # a newer signed release in the team folder: fetched and checked
+    if service.settings.get("phone") and not headless:   # phone access over Tailscale (not on Overwolf)
         service.phone.apply(True, service.settings.get("phone_port") or 8767)
         if service.phone.error:
             print(f"phone access: {service.phone.error}")

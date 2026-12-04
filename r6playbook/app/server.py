@@ -179,6 +179,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.messages_view())
             if path == "/api/snapshot":
                 return self._send(200, service.snapshot_status())
+            if path == "/api/teamfolder":
+                return self._send(200, service.teamfolder_view())
             if path == "/api/playbook":
                 from urllib.parse import parse_qs, urlsplit
                 q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
@@ -291,6 +293,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (TypeError, ValueError):
                     wait = 25.0
                 return self._send(200, {"events": sh.take(wait)})
+            if path == "/api/shell/privacy":              # Settings > Privacy > Manage: the shell's CMP window
+                if service.shell is None:
+                    return self._send(404, {"error": "not in the Overwolf app"})
+                service.shell.emit("privacy")
+                return self._send(200, {"opened": True})
             if path == "/api/shell/recorder":             # the desktop shell's recorder state
                 return self._send(200, service.shell_recorder_state(body))
             if path == "/api/recording/new":              # the desktop shell saved a match (app.shell)
@@ -388,6 +395,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 import subprocess
                 subprocess.Popen(["explorer", "/select,", info["installer"]])
                 return self._send(200, {"ok": True})
+            if path.startswith("/api/phone/") and service.overwolf:
+                return self._send(404, {"error": "no phone access in the Overwolf app"})
             if path == "/api/phone/pair":
                 return self._send(200, service.phone.pair_link())
             if path == "/api/phone/perms":
@@ -398,6 +407,16 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, {"ok": service.phone.devices.set_perms(dev_id, perms)})
             if path == "/api/phone/remove":
                 return self._send(200, {"removed": service.phone.devices.remove(str(body.get("id") or ""))})
+            if path in ("/api/teamfolder/create", "/api/teamfolder/use"):
+                try:
+                    if path.endswith("create"):
+                        return self._send(200, service.teamfolder_create(str(body.get("cloud") or ""),
+                                                                         body.get("name")))
+                    return self._send(200, service.teamfolder_use(str(body.get("path") or "")))
+                except (ValueError, PermissionError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+            if path == "/api/teamfolder/open":
+                return self._send(200, {"opened": service.teamfolder_open()})
             if path == "/api/snapshot/now":
                 if not service.settings.get("snapshot_folder"):
                     return self._send(400, {"error": "choose a snapshot folder first"})

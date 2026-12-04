@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R6 Playbook ads</title>
+<style>
+  /* The ad rail beside the app's page (desktop/src/ads.ts). Overwolf's rules: the container is at
+     least the largest ad it shows (400x600), holds nothing but the ad, and sits directly next to
+     the app's content. The transparent container lets the dark rail show when there's no ad. */
+  html, body { margin: 0; height: 100%; background: #0b0d10; overflow: hidden; }
+  body { display: flex; justify-content: center; border-left: 1px solid rgba(255, 255, 255, .05); }
+  #ad { width: 400px; height: 600px; min-width: 400px; min-height: 600px; background: transparent; }
+</style>
+</head>
+<body>
+  <div id="ad"><owadview cid="r6pb_400x600_dt_rt"></owadview></div>
+</body>
+</html>

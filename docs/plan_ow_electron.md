@@ -587,6 +587,55 @@ Built and tested in one match (below):
   4 after the check. Phase 9 has to settle which app owns the name and the shortcuts.
 - **Phase 6 is done.** The QA build is ready to submit:
   `desktop/build/R6PlaybookOverwolf-Setup-1.0.0-beta.5.exe`.
+## Phase 7 status (2026-12-04)
+
+- **Consent first (`main.ts consentThenAds`):** once the page has loaded, the app calls
+  `shouldShowCMPFirstLayer()` and, if true, `openCMPFirstLayerWindow({parent})`, inside try/catch so
+  the app always starts. The ad rail is created only after that.
+- **Settings > General > Privacy > "Manage"** (shown only in the Overwolf app): the page calls
+  `POST /api/shell/privacy`, and the shell opens `openAdPrivacySettingsWindow` (the CMP's second
+  layer).
+- **The ad rail (`desktop/src/ads.ts`, `assets/ads.html`):**
+  - one 400×600 `<owadview cid="r6pb_400x600_dt_rt">` in a view of its own, docked on the right
+    of the main window;
+  - the page gives up that space through an inserted style (`body{margin-right:400px}`), so
+    page.html is unchanged;
+  - it's never recycled between tabs (the page changes tabs inside itself);
+  - it shows only once the app's page has loaded: never on the start-up screen, in the play
+    caller or on an error;
+  - it hides when the window is narrower than 1200 px or shorter than 600 px;
+  - nothing covers it, because the page's dialogs dim only the page;
+  - links in an ad open in the browser.
+- **Checked with Overwolf's test ad (2026-12-04):**
+  - the rail showed beside the page and stayed put across tabs;
+  - it hid below 1200 px and when minimized, and came back;
+  - Privacy > Manage opened Overwolf's privacy window;
+  - no consent first layer showed (not needed where the player is).
+- **Left:** ask Overwolf to set up ads for the app id (no real ad shows before that); Tebex tiers,
+  if wanted.
+
+## What the Overwolf edition leaves out (the player's decision, 2026-12-04)
+
+- **Left out:**
+  - phone access (Tailscale): its Settings cards and endpoints;
+  - voice calls: callout recognition (no voice in the build) and the play editor's "Voice names";
+  - the team-folder updater (Overwolf delivers updates, Appstore only).
+- **Kept:** the team folder (Google Drive snapshots), so the Team tab, weekly report, film room,
+  messages and shared playbook all work. In the Overwolf edition the Settings tab is called "Team
+  folder".
+- **Team folder quick setup (`r6playbook/teamfolder.py`, Settings > Team folder):**
+  - it finds Google Drive for desktop and OneDrive (personal and work) on the PC;
+  - **Create:** a team folder in either, with the roster (`team.json`) and you as its first member
+    and IGL. Then it shows the two sharing steps and "Show in File Explorer";
+  - **Join:** lists the team folders found up to two levels inside either cloud folder (a shared
+    folder shows there once its shortcut is added). One click joins;
+  - with neither installed: links to download them;
+  - endpoints: `GET /api/teamfolder`, `POST /api/teamfolder/create|use|open`.
+  - **A team server (invite codes, no cloud app) is planned for a later update.**
+- **In code:** these are switched off by the edition (`service.overwolf`: the app runs as the
+  shell's helper; `paths.VOICE`), not deleted. A separate edition that keeps phone and voice is
+  planned as its own project.
+
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6

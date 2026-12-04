@@ -598,13 +598,15 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 </section>
 
 <section id="settings" class="hidden"><div class="subtabs" id="s-tabs"><button data-st="general" class="on">General</button><button data-st="audio">Audio</button><button data-st="phone">Phone</button><button data-st="hotkeys">Hotkeys</button><span class="sub" id="s-version" style="margin-left:auto;align-self:center"></span></div>
-<div id="st-phone" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Phone access</h2>
+<div id="st-phone" class="hidden"><div class="card" id="tf-card" style="max-width:640px;margin-bottom:16px"><h2>Team folder</h2>
+ <div id="tf-body"></div></div>
+<div class="card" id="ph-access-card" style="max-width:640px;margin-bottom:16px"><h2>Phone access</h2>
  <div class="sub">See your stats in your phone's browser from anywhere: last match, matches, tips, playbook and profile. View only, no video. It goes through Tailscale, a private network between your own devices; nothing passes through anyone else's server.</div>
  <div class="check"><input type="checkbox" id="s-phone"><span>Let paired phones view my stats</span></div>
  <div class="check"><input type="checkbox" id="s-phone_transcripts"><span>Show callout transcripts on phones (off: “Callout at 1:57”)</span></div>
  <div class="btns"><button class="b primary" id="save-phone">Save</button><span class="sub" id="saved-phone"></span></div>
  <div class="ph-status" id="ph-status"></div></div>
-<div class="card" style="max-width:640px;margin-bottom:16px"><h2>Paired phones</h2>
+<div class="card" id="ph-paired-card" style="max-width:640px;margin-bottom:16px"><h2>Paired phones</h2>
  <div id="ph-devices"></div>
  <div class="btns"><button class="b" id="ph-pair">Pair a phone</button></div></div>
 <div class="card" style="max-width:640px"><h2>Stats snapshot</h2>
@@ -650,6 +652,8 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Report a problem</h2>
  <div class="sub">Makes a zip in your Downloads folder with the app's logs, its version and settings (without folder paths), and the recorder's state: no video, voice or match data. Send it in the squad chat.</div>
  <div class="btns"><button class="b" id="diag">Make a diagnostics file</button><span class="sub" id="diag-out"></span></div></div>
+<div class="card hidden" id="s-privacy-card" style="max-width:640px;margin-bottom:16px"><h2>Privacy</h2>
+ <div class="btns"><button class="b" id="s-privacy">Manage</button></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Graphics card <small id="gpu-name"></small></h2>
  <div class="sub">Which parts of a scan run on the graphics card. Each part falls back to the CPU by itself when it can't use it.</div>
  <div id="gpu-rows" style="margin-top:8px"></div>
@@ -986,7 +990,12 @@ const label=r=>r.saving&&r.state=="recording"?(r.saving.step=="saving"?`Match ov
 const ago=iso=>{const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?"just now":m<60?m+" min ago":Math.round(m/60)+" h ago"};
 let lastSaved=null;
 let lastLog="";
-async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent=""}catch(e){$("conn").textContent="not connected";return}
+// The Overwolf app (r6playbook.app.service.overwolf) and builds without voice recognition: what they
+// leave out isn't shown (phone access in Settings; voice names in the play editor)
+function edition(s){window.OVERWOLF=s.edition=="overwolf";window.NOVOICE=s.voice===false;
+ const tb=document.querySelector('#s-tabs button[data-st="phone"]');if(tb)tb.textContent=window.OVERWOLF?"Team folder":"Phone";
+ const al=$("pb-m-alias");if(al){al.classList.toggle("hidden",window.NOVOICE);al.previousElementSibling.classList.toggle("hidden",window.NOVOICE)}}
+async function tick(){if(document.hidden)return;let s;try{s=await (await fetch("/api/status",{cache:"no-store"})).json();$("conn").textContent="";edition(s)}catch(e){$("conn").textContent="not connected";return}
  const r=s.recorder,st=r.state,inm=st=="recording"&&(r.mode!="match"||r.in_match);
  const dot=inm?"rec":st=="waiting"||st=="recording"||st=="starting"?"wait":"";
  $("pill-dot").className="dot "+dot;$("pill-text").textContent=label(r)+(inm&&r.elapsed_s!=null&&r.mode!="match"?" · "+hms(r.elapsed_s):"");
@@ -1063,7 +1072,7 @@ async function team(){const t=await (await fetch("/api/team")).json();if(t.error
  $("tm-folder").textContent=t.folder_ok?`${t.snapshots.length} player${t.snapshots.length==1?"":"s"} sharing stats`:"";
  $("tm-roster").classList.toggle("hidden",!t.can_edit);
  let setup="";
- if(!t.folder_ok)setup=`<div class="limited"><div><b>Choose the team folder</b>Make a folder in Google Drive, share it with the squad, and set it as the stats snapshot folder (Settings, Phone). Until then the team view uses your own match reports only.</div></div>`;
+ if(!t.folder_ok)setup=`<div class="limited"><div><b>Choose the team folder</b>Create one in Settings, ${window.OVERWOLF?"Team folder":"Phone"} (Google Drive or OneDrive), and share it with the squad. Until then the team view uses your own match reports only.</div></div>`;
  else if(!t.team)setup=`<div class="limited"><div><b>Set up the roster</b>Pick the squad, the IGL and the backup IGL. Until then the team is you and whoever's snapshot is in the folder. <button class="link" id="tm-setup-btn">Set up roster</button></div></div>`;
  $("tm-setup").innerHTML=setup;if($("tm-setup-btn"))$("tm-setup-btn").onclick=rosterModal;
  const r=t.record,p=t.patterns;
@@ -1166,9 +1175,10 @@ async function loadSettings(){gpuView();const [st,d]=await Promise.all([fetch("/
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
  document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"));
- window.NOVOICE=st.voice===false;if(st.voice===false){$("st-audio").firstElementChild.appendChild($("save-audio").parentElement);$("s-callouts-card").classList.add("hidden")}}
+ window.NOVOICE=st.voice===false;$("s-privacy-card").classList.toggle("hidden",!st.shell);
+ window.OVERWOLF=st.edition=="overwolf";["ph-access-card","ph-paired-card"].forEach(i=>$(i).classList.toggle("hidden",window.OVERWOLF));if(st.voice===false){$("st-audio").firstElementChild.appendChild($("save-audio").parentElement);$("s-callouts-card").classList.add("hidden")}}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
- ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone")phoneSettings();if(b.dataset.st=="hotkeys")hotkeys()});
+ ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone"){phoneSettings();teamFolder()}if(b.dataset.st=="hotkeys")hotkeys()});
 // ---- hotkeys (r6playbook.app.hotkeys) ----
 let HK=null,hkCapture=null;
 const HK_CODE=c=>{if(/^Key[A-Z]$/.test(c))return c.slice(3);if(/^Digit\d$/.test(c))return c.slice(5);if(/^F\d+$/.test(c))return c;if(/^Numpad\d$/.test(c))return c;
@@ -1204,6 +1214,31 @@ $("hk-caller").onclick=()=>post("/api/caller/open");
 $("hk-vol").oninput=()=>$("hk-vol-n").textContent=$("hk-vol").value+"%";
 $("hk-vol").onchange=()=>post("/api/settings",{sound_volume:+$("hk-vol").value});
 $("hk-try").onclick=()=>post("/api/sound/test",{kind:"on",volume:+$("hk-vol").value});
+// ---- the team folder: quick setup on Google Drive or OneDrive (r6playbook.teamfolder) ----
+let TF=null,tfMade=null;
+async function teamFolder(){const t=TF=await (await fetch("/api/teamfolder")).json();const b=$("tf-body");
+ const cloudName=p=>(t.clouds.find(c=>p&&p.toLowerCase().startsWith(c.root.toLowerCase()))||{}).id||"";
+ let h="";
+ if(t.current_ok){h+=`<div class="ph-status ok"><b>${E(t.current_name||"Team")}</b><span class="num">${E(t.current)}</span></div>
+  <div class="btns"><button class="b" id="tf-open">Show in File Explorer</button><button class="b" id="tf-change">Change</button></div>`;
+  if(tfMade&&tfMade==t.current){const c=cloudName(t.current).startsWith("onedrive")?"onedrive":"google";
+   h+=`<ol class="sub" style="margin:10px 0 0;padding-left:18px;line-height:1.7"><li>Share it: in File Explorer, right-click the folder &gt; Share, and add your teammates.</li>
+   <li>Teammates: ${c=="google"?"in Google Drive, Shared with me, the folder's menu &gt; Organize &gt; Add shortcut (to My Drive)":"in OneDrive, Shared, the folder's menu &gt; Add shortcut to My files"}, then Settings &gt; ${window.OVERWOLF?"Team folder":"Phone"} &gt; Join here.</li></ol>`}}
+ if(!t.current_ok||b.dataset.change=="1"){
+  const others=t.teams.filter(x=>x.path!=t.current);
+  if(others.length)h+=`<label>Join</label>`+others.map(x=>`<div class="btns" style="margin-top:4px"><button class="b primary" data-tfjoin="${E(x.path)}">Join ${E(x.name)}</button><span class="sub">${E(x.cloud)}</span></div>`).join("");
+  if(t.clouds.length)h+=`<label>New team</label><input type="text" id="tf-name" placeholder="R6 Playbook Team" maxlength="60">
+   <div class="btns">${t.clouds.map(c=>`<button class="b" data-tfcreate="${E(c.id)}">Create on ${E(c.name)}</button>`).join("")}</div>`;
+  else h+=`<div class="btns"><button class="b" data-tfinstall="google">Get Google Drive</button><button class="b" data-tfinstall="onedrive">Get OneDrive</button></div>`}
+ h+=`<div class="sub" id="tf-msg" style="margin-top:8px"></div>`;b.innerHTML=h;
+ if($("tf-open"))$("tf-open").onclick=()=>post("/api/teamfolder/open",{});
+ if($("tf-change"))$("tf-change").onclick=()=>{b.dataset.change="1";teamFolder()}}
+document.addEventListener("click",async e=>{const j=e.target.closest("[data-tfjoin]"),c=e.target.closest("[data-tfcreate]"),i=e.target.closest("[data-tfinstall]");
+ if(!j&&!c&&!i)return;
+ if(i){post("/api/open",{url:TF.install[i.dataset.tfinstall]});return}
+ const r=j?await post("/api/teamfolder/use",{path:j.dataset.tfjoin}):await post("/api/teamfolder/create",{cloud:c.dataset.tfcreate,name:$("tf-name").value||null});
+ if(r.error){$("tf-msg").innerHTML=`<span style="color:var(--neg)">${E(r.error)}</span>`;return}
+ tfMade=r.made||null;$("tf-body").dataset.change="";homeKey="";teamFolder();phoneSettings()});
 // ---- phone access and snapshots ----
 async function phoneSettings(){const [ph,sn]=await Promise.all([fetch("/api/phone").then(r=>r.json()),fetch("/api/snapshot").then(r=>r.json())]);
  $("s-phone").checked=ph.enabled;$("s-phone_transcripts").checked=ph.transcripts;
@@ -1239,6 +1274,7 @@ $("save-snap").onclick=async()=>{const r=await post("/api/settings",{snapshot_fo
  $("saved-snap").textContent="Saved";setTimeout(()=>$("saved-snap").textContent="",2000);setTimeout(phoneSettings,1500)};
 $("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=await post("/api/snapshot/now");
  $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
+$("s-privacy").onclick=()=>post("/api/shell/privacy",{});   // Overwolf's consent settings (the desktop shell)
 $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
  const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
  $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"&&!window.NOVOICE?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};

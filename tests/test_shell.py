@@ -107,3 +107,33 @@ def test_keys_and_buttons_drive_the_shells_recorder(service):  # noqa: F811
         assert json.loads(_req(port, "/api/status")[1])["recorder"]["state"] == "waiting"
     finally:
         srv.shutdown()
+
+
+def test_settings_privacy_manage_reaches_the_shell(service):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        assert json.loads(_req(port, "/api/status")[1])["shell"] is False   # the section stays hidden
+        assert _req(port, "/api/shell/privacy", {}, token=srv.token)[0] == 404
+        service.shell = Shell()
+        assert json.loads(_req(port, "/api/status")[1])["shell"] is True
+        assert _req(port, "/api/shell/privacy", {})[0] == 403                # no token
+        assert _req(port, "/api/shell/privacy", {}, token=srv.token)[0] == 200
+        assert service.shell.take(0) == [{"kind": "privacy"}]
+    finally:
+        srv.shutdown()
+
+
+def test_the_overwolf_app_has_no_phone_access(service):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        assert json.loads(_req(port, "/api/status")[1])["edition"] == "desktop"
+        service.shell = Shell()
+        assert json.loads(_req(port, "/api/status")[1])["edition"] == "overwolf"
+        assert _req(port, "/api/phone/pair", {}, token=srv.token)[0] == 404
+        applied = []
+        service.phone.apply = lambda *a: applied.append(a)
+        assert service.save_settings({"phone": True})["phone"] is False and applied == []
+    finally:
+        srv.shutdown()

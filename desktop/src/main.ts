@@ -7,6 +7,7 @@
 import { app, BrowserWindow, dialog, Menu, Notification, shell, Tray } from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import { AdRail } from "./ads";
 import { GameEventLog } from "./gep";
 import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
 import { MatchRecorder, RecorderSettings } from "./recorder";
@@ -234,6 +235,7 @@ function onShellEvent(e: ShellEvent): void {
   else if (e.kind === "caller") openCaller();
   else if (e.kind === "quit") helperQuitMeant = true;
   else if (e.kind === "record") void recorder?.manual(e.what || "toggle");
+  else if (e.kind === "privacy") void openPrivacy();
   else if (e.kind === "notify" && Notification.isSupported()) {
     new Notification({ title: e.title || TITLE, body: e.text || "", icon: ICON }).show();
   }
@@ -328,8 +330,42 @@ function start(): void {
       void recorder.handOverLeftovers();
     }
     log("the helper is up: loading the page");
-    void main?.loadURL(helper.pageUrl);
+    await main?.loadURL(helper.pageUrl).catch(() => {});
+    void consentThenAds();
   });
+}
+
+// ---- consent and ads (phase 7) --------------------------------------------------------------------
+
+let rail: AdRail | null = null;
+
+/** Overwolf's consent (CMP) first layer on every launch where it's needed (the installer may have
+ * shown it already: then the check says no), and only then the ad rail, so no ad is requested
+ * before the player has answered. Never stops the app: a failure just goes on to the rail. */
+async function consentThenAds(): Promise<void> {
+  if (!ow || !main) return; // plain Electron: no consent window and no ads
+  try {
+    if (await ow.shouldShowCMPFirstLayer()) {
+      log("consent: showing the first layer");
+      await ow.openCMPFirstLayerWindow({ parent: main });
+    }
+  } catch (e) {
+    log(`consent: couldn't show the first layer: ${(e as Error)?.message ?? e}`);
+  }
+  if (!main || main.isDestroyed()) return;
+  rail = new AdRail(main, log);
+  rail.start();
+}
+
+/** Settings > Privacy > Manage: the CMP's detailed settings (its second layer). */
+async function openPrivacy(): Promise<void> {
+  if (!ow) return;
+  try {
+    if (main) showMain();
+    await ow.openAdPrivacySettingsWindow(main ? { parent: main } : undefined);
+  } catch (e) {
+    log(`consent: couldn't open the privacy settings: ${(e as Error)?.message ?? e}`);
+  }
 }
 
 // ---- single instance (last, so everything above is initialized) ----------------------------------
