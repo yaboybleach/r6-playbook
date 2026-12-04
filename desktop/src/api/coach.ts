@@ -6,7 +6,8 @@
 import * as fs from "fs";
 import * as path from "path";
 import { readCsv } from "../core/csv";
-import { UserError } from "../core/errors";
+import * as boards from "../core/boards";
+import { ForbiddenError, UserError } from "../core/errors";
 import * as history from "../core/history";
 import { MAP_NAMES, mapTitle, stratbook } from "../core/maps";
 import * as playbook from "../core/playbook";
@@ -324,3 +325,61 @@ export const teamPlayCommentMark = (c: Ctx, b: any) => {
   const ctx = teamOrFail(c);
   return teamplay.mark(ctx.folder, ctx.team, ctx.me, String(b.id || ""), String(b.state || ""));
 };
+
+// ---- strat boards and blueprints (service.board_* and blueprints_*) ------------------------------
+
+const needDirs = (c: Ctx, playId: string) => {
+  const w = boardDirs(c, playId);
+  if (!w) throw new UserError("a team play's board needs the team folder (Settings, Team)");
+  return w;
+};
+
+export function boardGet(c: Ctx, playId: string, map: string | null): any {
+  const w = needDirs(c, playId);
+  const b = w.team ? boards.teamBoard(w.read, playId, map)[0] : boards.load(w.write!, playId, map);
+  const ctx = teamCtx(c);
+  const plays = new Map([...playbook.load(playStore(c)), ...(ctx.on ? teamplay.plays(ctx.folder, ctx.team) : [])].map((p) => [p.id, p]));
+  const p = plays.get(playId) || {};
+  const bps = boards.blueprints(blueprintDir(c), map);
+  const b0 = !b && w.write !== null ? boards.fromBlueprints(playId, map, bps) : boards.empty(playId, map);
+  return {
+    board: b || b0, new: !b, editable: w.write !== null, blueprints: bps, team: w.team,
+    play: { id: playId, name: p.name || playId, side: p.side ?? null, operators: p.operators || [], site: p.site ?? null },
+  };
+}
+
+export function boardSave(c: Ctx, body: any): any {
+  const playId = String(body.play || ""), map = body.map || null;
+  if (!playId) throw new UserError("no play");
+  const w = needDirs(c, playId);
+  const src = w.team ? boards.teamBoard(w.read, playId, map)[1] : w.write;
+  if (w.write === null) throw new ForbiddenError("only the IGL or a backup IGL changes a team play's board");
+  return boards.save(w.write, boards.clean(body.board || {}, playId, map), w.me ?? null, [src, blueprintDir(c)]);
+}
+
+export async function boardImage(c: Ctx, body: any): Promise<any> {
+  const playId = String(body.play || ""), map = body.map || null;
+  const w = needDirs(c, playId);
+  if (w.write === null) throw new ForbiddenError("only the IGL or a backup IGL changes a team play's board");
+  return boards.saveImage(w.write, playId, map, String(body.floor || ""), String(body.data || ""));
+}
+
+export function boardImageFile(c: Ctx, playId: string, map: string | null, name: string): string | null {
+  const w = boardDirs(c, playId);
+  if (!w) return null;
+  for (const d of [...(w.write ? [w.write] : []), ...w.read, ...(w.write ? [blueprintDir(c)] : [])]) {
+    const f = boards.imageFile(d, name);
+    if (f) return f;
+  }
+  return null;
+}
+
+export function blueprintsView(c: Ctx): any {
+  const lib = boards.bpLoad(blueprintDir(c));
+  return { maps: boards.mapNames(), library: Object.keys(lib).sort().map((m) => ({ map: m, floors: boards.blueprints(blueprintDir(c), m) })) };
+}
+
+export function blueprintsMatch(c: Ctx, names: any[]): any[] {
+  const lib = boards.bpLoad(blueprintDir(c));
+  return boards.matchNames((names || []).slice(0, 500).map(String)).map((m) => ({ ...m, exists: Boolean(m.map && m.floor && m.floor in (lib[m.map] || {})) }));
+}

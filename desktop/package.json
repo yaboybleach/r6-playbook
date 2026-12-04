@@ -38,6 +38,10 @@
     "productName": "R6 Playbook",
     "nodeGypRebuild": false,
     "asar": true,
+    "asarUnpack": [
+      "node_modules/sharp/**",
+      "node_modules/@img/**"
+    ],
     "directories": {
       "output": "build"
     },
@@ -91,5 +95,8 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
     }
+  },
+  "dependencies": {
+    "sharp": "0.33.5"
   }
 }

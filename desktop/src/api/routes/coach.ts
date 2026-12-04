@@ -3,7 +3,8 @@ import * as playbook from "../../core/playbook";
 import * as profile from "../../core/profile";
 import { UserError } from "../../core/errors";
 import * as coach from "../coach";
-import { ApiServer, HttpError } from "../server";
+import * as boards from "../../core/boards";
+import { ApiServer, HttpError, sendFile } from "../server";
 
 export function coachRoutes(api: ApiServer, c: coach.Ctx): void {
   api.on("GET", "/api/playbook", (req) => coach.playbookView(c, req.query.get("map"), req.query.get("side"), req.query.get("site")));
@@ -42,6 +43,28 @@ export function coachRoutes(api: ApiServer, c: coach.Ctx): void {
     },
   };
   for (const [p, fn] of Object.entries(post)) api.on("POST", p, fn);
+  // strat boards and blueprints
+  const q = (req: any, k: string) => req.query.get(k) || "";
+  api.on("GET", "/api/board", (req) => coach.boardGet(c, q(req, "play"), q(req, "map") || null));
+  api.on("GET", "/api/board/img", (req, res) => {
+    const f = coach.boardImageFile(c, q(req, "play"), q(req, "map") || null, q(req, "name"));
+    if (!f) throw new HttpError(404, "no picture");
+    sendFile(req.raw, res, f, "image/jpeg");
+  });
+  api.on("GET", "/api/blueprints", () => coach.blueprintsView(c));
+  api.on("GET", "/api/blueprints/img", (req, res) => {
+    const f = boards.imageFile(coach.blueprintDir(c), q(req, "name"));
+    if (!f) throw new HttpError(404, "no picture");
+    sendFile(req.raw, res, f, "image/jpeg");
+  });
+  api.on("POST", "/api/board/save", (req) => coach.boardSave(c, b(req)));
+  api.on("POST", "/api/board/image", (req) => coach.boardImage(c, b(req)));
+  api.on("POST", "/api/blueprints/match", (req) => coach.blueprintsMatch(c, b(req).names || []));
+  api.on("POST", "/api/blueprints/add", (req) => boards.bpAdd(coach.blueprintDir(c), String(b(req).map || ""), String(b(req).floor || ""), String(b(req).data || "")));
+  api.on("POST", "/api/blueprints/remove", (req) => {
+    boards.bpRemove(coach.blueprintDir(c), String(b(req).map || ""), b(req).floor || null);
+    return coach.blueprintsView(c);
+  });
   api.on("POST", "/api/playbook/*", () => {
     throw new HttpError(404, "not found");
   });
