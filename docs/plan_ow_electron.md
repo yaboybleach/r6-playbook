@@ -572,10 +572,21 @@ Built and tested in one match (below):
   - the beta's "start with Windows" entry would start the old app first, and the two can't run at
     once. The move has to uninstall beta 4 or remove that entry;
   - a settings save in the Overwolf build writes callouts "off" to the shared settings file.
-- **Left:** install the QA build on this PC and check it opens, starts its helper and shows the
-  matches. Recording can't be checked until Overwolf signs it: an unsigned installed build doesn't
-  load the game events or recorder.
-
+- **Installed on this PC (2026-12-04):**
+  - the QA installer ran silently into `%LOCALAPPDATA%\Programs\R6 Playbook` (beta 4 lives
+    elsewhere);
+  - the window opened, the helper started from `resources\helper` in ~3 s, and the page showed all
+    61 matches;
+  - as expected for an unsigned build, Overwolf's packages didn't load.
+- **Found and fixed:** with voice off, the helper re-scored every scanned match without callout
+  points, because the forced "off" looked like a change of setting. 12 matches were re-scored
+  before it was stopped. A build without voice now leaves each match scored as it was
+  (`_reanalyse`). The 12 were restored with the dev setup's voice, and a reinstall showed no
+  re-scoring.
+- **Shortcuts:** the installer took the desktop shortcut "R6 Playbook". It was pointed back to beta
+  4 after the check. Phase 9 has to settle which app owns the name and the shortcuts.
+- **Phase 6 is done.** The QA build is ready to submit:
+  `desktop/build/R6PlaybookOverwolf-Setup-1.0.0-beta.5.exe`.
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6

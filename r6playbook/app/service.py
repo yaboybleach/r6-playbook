@@ -993,12 +993,15 @@ class Service:
             busy = {str(Path(j["video"]).resolve()) for j in self.scans if j["proc"].poll() is None}
             busy |= {str(Path(v).resolve()) for v in self.waiting_scans}
         done = 0
-        calls = self.settings.get("callouts") != "off"
+        wanted = self.settings.get("callouts") != "off"
         for m in rows:
             r = linked.get(m["id"])
             r = r if r and r.get("intel") else None
             prefix = m["prefix"]
             meta = _json(Path(prefix + "_meta.json"))
+            # without voice recognition (the Overwolf build) callouts are "off" because nothing can
+            # be heard, not by choice: a match keeps the callout points it was scored with
+            calls = wanted if VOICE else meta.get("callouts_scored", True)
             if not Path(prefix + "_frames.csv").exists():
                 continue
             from ..replays import ref

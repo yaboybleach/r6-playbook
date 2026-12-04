@@ -791,3 +791,19 @@ def test_a_build_without_voice_keeps_callouts_off(tmp_path, monkeypatch):
     assert svc.clean_settings({"callouts": "minimal"}, svc.load_settings(p))["callouts"] == "off"
     monkeypatch.setattr(svc, "VOICE", True)
     assert svc.load_settings(p)["callouts"] == "full"
+
+
+def test_without_voice_matches_keep_their_callout_points(service, tmp_path, monkeypatch):
+    from r6playbook.report import REPORT_V
+    video = tmp_path / "m.mp4"
+    video.write_bytes(b"x")
+    pre = fake_scan(service.scans_dir, "2026-12-03_19-18 Outback", video)
+    Path(str(pre) + "_frames.csv").write_text("video_s,round\n1,1\n")
+    meta = Path(str(pre) + "_meta.json")
+    meta.write_text(json.dumps({**json.loads(meta.read_text()), "callouts_scored": True, "report_v": REPORT_V}))
+    service.sync_history()
+    ran = []
+    monkeypatch.setattr(svc.subprocess, "run", lambda *a, **k: ran.append(a) or None)
+    monkeypatch.setattr(svc, "VOICE", False)
+    service.settings["callouts"] = "off"                 # forced: nothing can be heard
+    assert service.reanalyse() == 0 and ran == []         # the match keeps its callout points
