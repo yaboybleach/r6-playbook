@@ -108,6 +108,10 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         service.start_recorder(now=False)
 
     def first_sync():                   # scans made while the app was closed, scans left unfinished
+        try:
+            service.fix_recordings()    # Overwolf recordings the player can't seek yet (r6playbook.remux)
+        except Exception as e:          # noqa: BLE001 - never stops the start
+            service._log(f"recordings: {type(e).__name__}: {e}")
         n = service.sync_history()
         if n:
             service._log(f"added {n} scanned match{'es' if n != 1 else ''} to your matches")

@@ -663,9 +663,30 @@ class Service:
             self._log(f"game events: {type(e).__name__}: {e}")
         self.info = {**self.info, "last_saved": {"name": p.name, "at": datetime.now().isoformat(timespec="seconds")}}
         queued = bool(self.settings.get("auto_scan"))
-        if queued:
-            self.queue_scan(str(p))
+
+        def then():                     # seekable in the player first (r6playbook.remux), then scanned
+            from .. import remux
+            remux.remux(p, log=self._log)
+            if queued:
+                self.queue_scan(str(p))
+        threading.Thread(target=then, name="r6playbook-remux", daemon=True).start()
         return {"queued": queued}
+
+    def fix_recordings(self, quiet_s: float = 120) -> int:
+        """Overwolf recordings still in fragmented MP4 (made before the rewrite, or the app closed
+        before it ran) -> ordinary MP4, so the player can seek them. Files written in the last
+        quiet_s seconds are left alone: one may be recording. Returns how many were rewritten."""
+        from .. import remux
+        root = Path(self.settings.get("replays") or VIDEOS)
+        n = 0
+        for f in sorted(list(root.glob("*.mp4")) + list((root / "Overwolf").glob("*.mp4"))):
+            try:
+                if time.time() - f.stat().st_mtime < quiet_s or not remux.is_fragmented(f):
+                    continue
+            except OSError:
+                continue
+            n += remux.remux(f, log=self._log)
+        return n
 
     def queue_scan(self, video: str) -> None:
         """Scan later: one at a time, and (unless scan_while_playing) only once Siege is closed,
