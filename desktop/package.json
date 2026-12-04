@@ -13,7 +13,8 @@
     "packages": [
       "gep",
       "recorder",
-      "utility"
+      "utility",
+      "overlay"
     ]
   },
   "scripts": {

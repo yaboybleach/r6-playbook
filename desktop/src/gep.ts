@@ -16,13 +16,15 @@ import * as path from "path";
 export const SIEGE = 10826; // kGepSupportedGameIds.Rainbow6Siege
 const KEEP = 40;
 // Siege's features in Overwolf's docs (live-game-data-gep, Rainbow Six Siege): the fallback.
-const DOCUMENTED = ["game_info", "match", "match_info", "roster", "kill", "death", "me", "defuser"];
+const DOCUMENTED = ["game_info", "match", "match_info", "roster", "kill", "death", "me", "defuser", "damage"];
 
 type Log = (line: string) => void;
 
 /**
  * Also tells the rest of the shell what happens, as events:
  *   "phase" (phase)          game_info/phase: lobby, loading, announce, ..., round_results
+ *   "map" (map_id)           match_info/map_id, Siege's own name ("KAFE DOSTOYEVSKY")
+ *   "role" (attack|defense)  your side, from your roster line
  *   "match-start"            match_info/match_start
  *   "match-end"              match_info/match_end
  *   "exit"                   Siege closed
@@ -72,6 +74,15 @@ export class GameEventLog extends EventEmitter {
       if (gameId !== SIEGE) return;
       this.write({ type: "info", feature: d?.feature, category: d?.category, key: d?.key, value: d?.value });
       if (d?.key === "phase" && typeof d.value === "string") this.emit("phase", d.value);
+      else if (d?.key === "map_id" && typeof d.value === "string" && d.value) this.emit("map", d.value);
+      else if (typeof d?.key === "string" && d.key.startsWith("roster_") && typeof d.value === "string" && d.value.includes('"is_local":true')) {
+        try {
+          const role = JSON.parse(d.value).role; // your side this round: attacker / defender
+          if (role) this.emit("role", role === "defender" ? "defense" : "attack");
+        } catch {
+          /* a half roster line: the next one comes soon */
+        }
+      }
     });
     gep.on("error", (_e: unknown, gameId: number, error: string) => {
       this.log(`game events error (${gameId}): ${error}`);

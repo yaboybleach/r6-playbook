@@ -109,7 +109,8 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path == "/api/shell/recorder":               # the desktop shell's recorder: the player's settings
                 s = service.settings
                 return self._send(200, {"folder": str(Path(s.get("replays") or svc.VIDEOS).resolve()),
-                                        "fps": s.get("fps"), "mic": s.get("mic"), "monitor": s.get("monitor")})
+                                        "fps": s.get("fps"), "mic": s.get("mic"), "monitor": s.get("monitor"),
+                                        "overlay": s.get("overlay", True)})
             if path == "/api/tips":
                 try:
                     return self._send(200, tips_fn())
@@ -189,6 +190,10 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.snapshot_status())
             if path == "/api/teamfolder":
                 return self._send(200, service.teamfolder_view())
+            if path == "/api/overlay":                    # the in-game playbook (Overwolf app)
+                from urllib.parse import parse_qs, urlsplit
+                q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
+                return self._send(200, service.overlay_view(q.get("map"), q.get("side")))
             if path == "/api/layouts":
                 from urllib.parse import parse_qs, urlsplit
                 q = parse_qs(urlsplit(self.path).query)

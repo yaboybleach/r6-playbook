@@ -151,3 +151,21 @@ def test_the_tour_pauses_the_shells_ad_rail(service):  # noqa: F811
         assert service.shell.take(0) == [{"kind": "tour", "on": True}, {"kind": "tour", "on": False}]
     finally:
         srv.shutdown()
+
+
+def test_the_in_game_playbook(service, monkeypatch):  # noqa: F811
+    plays = {"plays": [
+        {"id": "a", "name": "Fast Hit", "side": "attack", "map": "", "fav": True, "kind": "hit", "summary": "go", "here": {"verdict": "new", "n": 0}},
+        {"id": "b", "name": "Kafe 2F", "side": "attack", "map": "Kafe Dostoyevsky", "fav": True, "kind": "hit", "summary": "", "here": {"verdict": "recommended", "n": 9}},
+        {"id": "c", "name": "Other map", "side": "attack", "map": "Bank", "fav": True, "kind": "hit", "summary": "", "here": {}},
+        {"id": "d", "name": "Not starred", "side": "attack", "map": "", "fav": False, "kind": "hit", "summary": "", "here": {}},
+        {"id": "e", "name": "Hidden", "side": "attack", "map": "", "fav": True, "hidden": True, "kind": "hit", "summary": "", "here": {}},
+        {"id": "f", "name": "Defense one", "side": "defense", "map": "", "fav": True, "kind": "hold", "summary": "", "here": {}}]}
+    seen = {}
+    monkeypatch.setattr(service, "playbook", lambda m, s, site: seen.update(map=m, side=s) or plays)
+    monkeypatch.setattr(service, "caller_slots", lambda: {"attack": [{"id": "a", "n": 1}, {"id": "b", "n": 2}], "defense": []})
+    v = service.overlay_view("KAFE DOSTOYEVSKY", "attack")
+    assert seen == {"map": "Kafe Dostoyevsky", "side": "attack"} and v["map"] == "Kafe Dostoyevsky"
+    assert [(p["name"], p["slot"]) for p in v["plays"]] == [("Kafe 2F", 2), ("Fast Hit", 1)]   # works here first
+    assert service.overlay_view(None, "sideways")["side"] == "attack"
+    assert service.save_settings({"overlay": False})["overlay"] is False

@@ -48,6 +48,7 @@ DEFAULTS = {
     "caller_side": "attack",                # the side the numpad calls plays for (Numpad . switches)
     "layout": None,                         # Edit +: tab order, hidden tabs, boxes per page (clean_layout)
     "tour_done": False,                     # the app tour was seen (or skipped)
+    "overlay": True,                        # the Overwolf app's in-game playbook (match found, bans, picks)
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
@@ -84,7 +85,7 @@ def _clean_settings(new: dict, old: dict) -> dict:
             continue
         if k == "mode":
             s[k] = v if v in ("match", "session") else "match"
-        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages"):
+        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay"):
             s[k] = bool(v)
         elif k == "fps":
             s[k] = 30 if int(v) <= 30 else 60
@@ -315,6 +316,30 @@ class Service:
         raise ValueError(f"{folder} isn't there. In File Explorer, open the team folder (Google Drive, My Drive, "
                          "then the shared folder: add a shortcut to it in My Drive first) and copy the path from "
                          "the address bar.")
+
+    # --- the in-game playbook (the Overwolf app's overlay, desktop/src/overlay.ts) -----------------
+    def overlay_view(self, raw_map: str | None, side: str | None) -> dict:
+        """The playbook for the match being loaded: the map Siege reports (its own name, e.g.
+        'KAFE DOSTOYEVSKY'), your side. Your starred plays that fit the map, the ones that do best
+        here first, each with its numpad slot (the play caller's keys)."""
+        from ..gep_match import map_name
+        side = side if side in ("attack", "defense") else "attack"
+        m = map_name(raw_map) if raw_map else None
+        pb = self.playbook(m, side, None)
+        slots = {sl["id"]: sl["n"] for sl in self.caller_slots().get(side, [])}
+        order = {"recommended": 0, "trying": 1, "even": 2, "new": 3, "avoid": 4}
+        plays = []
+        for p in pb.get("plays") or []:
+            if p.get("hidden") or not (p.get("fav") or p["id"] in slots):
+                continue
+            if p.get("side") not in (side, "both", None, "") or (p.get("map") and m and p["map"] != m):
+                continue
+            here = p.get("here") or {}
+            plays.append({"id": p["id"], "name": p["name"], "kind": p.get("kind"), "site": p.get("site") or "",
+                          "summary": p.get("summary") or "", "slot": slots.get(p["id"]),
+                          "verdict": here.get("verdict"), "rate": here.get("rate"), "n": here.get("n", 0)})
+        plays.sort(key=lambda p: (order.get(p["verdict"], 3), p["slot"] or 99, p["name"].lower()))
+        return {"map": m, "side": side, "plays": plays[:9]}
 
     # --- exported layouts (Edit + > Export / Import, r6playbook.layouts) --------------------------
     def layouts_view(self, folder: str | None = None) -> dict:

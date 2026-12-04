@@ -614,6 +614,31 @@ Built and tested in one match (below):
 - **Left:** ask Overwolf to set up ads for the app id (no real ad shows before that); Tebex tiers,
   if wanted.
 
+## The in-game playbook overlay (the player's decision, 2026-12-04)
+
+The earlier "no overlay" rule predates the Overwolf APIs. On Overwolf the overlay uses Overwolf's own
+signed injection, with no hook and no detection of ours, so the player asked for one for the release.
+- **What it shows:** your starred plays for the map of the match being loaded, with their numpad keys
+  and how each does on that map (`?view=overlay`, `GET /api/overlay?map=<Siege's map>&side=`).
+  Read-only.
+- **When (`desktop/src/overlay.ts`):**
+  - shown from match found (phase `loading`) through the bans and each operator pick (`teammates`,
+    `announce`, `variation_setup`, `operator_select`, `pending_round_setup`);
+  - hidden when a round starts (`preparation`, `action`), at round results, in the lobby, at
+    `match_end` and when Siege closes;
+  - the side follows your roster line, and the map comes from `match_info/map_id`.
+- **Overwolf's overlay rules** (game-compliance overview): only at natural pauses (loading,
+  between rounds), never over the game's UI, never during active play, easy to dismiss.
+  - It sits at the right edge, centred, 380×520, away from the ban and pick grids.
+  - Clicks go through it to the game.
+  - Ctrl+Shift+O (an overlay hotkey) hides it for the rest of the match or brings it back.
+  - Settings > General > "In-game playbook" turns it off (settings `overlay`).
+- **Injection:** the `overlay` package was added to `package.json`, and Siege is injected on
+  `game-launched`. Never for an elevated Siege: no admin prompt; the log says to start Siege
+  normally.
+- **Left:** a live check in a match (place, timing, the hotkey). Ask Overwolf's QA whether showing
+  during the bans and operator picks counts as "between rounds" for Siege.
+
 ## What the Overwolf edition leaves out (the player's decision, 2026-12-04)
 
 - **Left out:**

@@ -141,7 +141,7 @@ export class Helper extends EventEmitter {
   }
 
   /** The player's recorder settings (recordings folder, fps, mic, monitor), from the helper. */
-  async recorderSettings(): Promise<{ folder: string; fps: number; mic: string | null; monitor: number | null } | null> {
+  async recorderSettings(): Promise<{ folder: string; fps: number; mic: string | null; monitor: number | null; overlay?: boolean } | null> {
     try {
       const r = await fetch(`${this.base}/api/shell/recorder`, { signal: AbortSignal.timeout(3000) });
       return r.ok ? ((await r.json()) as any) : null;

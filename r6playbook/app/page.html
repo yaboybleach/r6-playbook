@@ -329,6 +329,19 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .cmp{font-size:12px;margin-left:4px}.cmp.up{color:var(--pos)}.cmp.dn{color:var(--neg)}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:900px){.charts{grid-template-columns:1fr}}
 .caller{display:none}body.caller-mode>header,body.caller-mode>main,body.caller-mode .panel{display:none!important}
+/* the in-game playbook (Overwolf overlay, ?view=overlay): read-only, clicks go through to the game */
+#ov{display:none}body.overlay-mode{background:transparent!important}
+body.overlay-mode>*:not(#ov):not(script){display:none!important}
+body.overlay-mode #ov{display:block;margin:0;padding:14px 16px;background:rgba(11,13,16,.88);border:1px solid rgba(255,255,255,.08);
+ border-radius:14px;font-size:13px;color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+#ov .ov-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}#ov .ov-h b{font-size:17px}
+#ov .ov-side{font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border-radius:6px}
+#ov .ov-side.attack{background:rgba(255,159,67,.18);color:var(--atk)}#ov .ov-side.defense{background:rgba(90,169,255,.18);color:var(--def)}
+#ov .ov-p{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
+#ov .ov-k{grid-row:span 2;align-self:start;text-align:center;font-weight:700;color:var(--acc);border:1px solid rgba(255,181,71,.35);border-radius:6px;font-size:12px;line-height:20px}
+#ov .ov-n{font-weight:600}#ov .ov-n small{color:var(--mut);font-weight:400;margin-left:6px}
+#ov .ov-s{color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#ov .ov-f{margin-top:8px;color:var(--dim);font-size:11px}
 body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:100vh;box-sizing:border-box}
 .cl-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;align-content:start}
 .cl-btn{display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;text-align:left;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;color:var(--ink);cursor:pointer;font:inherit}
@@ -394,6 +407,7 @@ body.editing nav button .tab-x{display:inline}
 #tour .tip p{margin:0 0 12px;color:var(--mut);font-size:13.5px;line-height:1.5}
 #tour .tip .row{display:flex;align-items:center;gap:8px}#tour .tip .row .n{margin-right:auto;color:var(--dim);font-size:12px}
 </style></head><body>
+<div id="ov"><div class="ov-h"><b id="ov-map"></b><span class="ov-side" id="ov-side"></span></div><div id="ov-list"></div><div class="ov-f" id="ov-foot"></div></div>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="messages">Messages<span class="nav-n hidden" id="nav-msg-n"></span></button><button data-tab="tips">Tips</button>
 <button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
@@ -723,6 +737,9 @@ body.editing nav button .tab-x{display:inline}
  <div class="btns"><button class="b" id="diag">Make a diagnostics file</button><span class="sub" id="diag-out"></span></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>App tour</h2>
  <div class="btns"><button class="b" id="s-tour" onclick="startTour()">Take the tour</button></div></div>
+<div class="card hidden" id="s-overlay-card" style="max-width:640px;margin-bottom:16px"><h2>In-game playbook</h2>
+ <div class="check"><input type="checkbox" id="s-overlay"><span>Show your plays for the map when a match is found, and during bans and operator picks (Ctrl+Shift+O hides it)</span></div>
+ <div class="btns"><button class="b primary" id="save-overlay">Save</button><span class="sub" id="saved-overlay"></span></div></div>
 <div class="card hidden" id="s-privacy-card" style="max-width:640px;margin-bottom:16px"><h2>Privacy</h2>
  <div class="btns"><button class="b" id="s-privacy">Manage</button></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Graphics card <small id="gpu-name"></small></h2>
@@ -1248,6 +1265,7 @@ async function loadSettings(){gpuView();const [st,d]=await Promise.all([fetch("/
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
  document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"));
  window.NOVOICE=st.voice===false;$("s-privacy-card").classList.toggle("hidden",!st.shell);
+ $("s-overlay-card").classList.toggle("hidden",!st.shell);$("s-overlay").checked=s.overlay!==false;
  window.OVERWOLF=st.edition=="overwolf";["ph-access-card","ph-paired-card"].forEach(i=>$(i).classList.toggle("hidden",window.OVERWOLF));if(st.voice===false){$("st-audio").firstElementChild.appendChild($("save-audio").parentElement);$("s-callouts-card").classList.add("hidden")}}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
  ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone"){phoneSettings();teamFolder()}if(b.dataset.st=="hotkeys")hotkeys()});
@@ -1346,7 +1364,8 @@ $("save-snap").onclick=async()=>{const r=await post("/api/settings",{snapshot_fo
  $("saved-snap").textContent="Saved";setTimeout(()=>$("saved-snap").textContent="",2000);setTimeout(phoneSettings,1500)};
 $("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=await post("/api/snapshot/now");
  $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
-$("s-privacy").onclick=()=>post("/api/shell/privacy",{});   // Overwolf's consent settings (the desktop shell)
+$("s-privacy").onclick=()=>post("/api/shell/privacy",{});
+$("save-overlay").onclick=async()=>{await post("/api/settings",{overlay:$("s-overlay").checked});$("saved-overlay").textContent="Saved";setTimeout(()=>$("saved-overlay").textContent="",2000)};   // Overwolf's consent settings (the desktop shell)
 $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
  const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
  $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"&&!window.NOVOICE?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
@@ -2027,6 +2046,18 @@ if(CALLER){document.body.classList.add("caller-mode");document.title="R6 Playboo
  document.addEventListener("keydown",async e=>{if(/^[1-9]$/.test(e.key)){const b=document.querySelector(`.cl-btn[data-n="${e.key}"]`);if(b)b.click()}
   else if(e.key=="0"&&CV&&CV.last){await post("/api/caller/undo");caller()}else if(e.key=="."){await post("/api/caller/side",{});caller()}});
  caller();setInterval(caller,2000);document.addEventListener("visibilitychange",caller)}
+// ---- the in-game playbook (?view=overlay&map=<Siege's map>&side=attack|defense&key=<hotkey>) ----
+const OVERLAY=new URLSearchParams(location.search).get("view")=="overlay";
+async function overlayView(){const q=new URLSearchParams(location.search);
+ let v;try{v=await (await fetch(`/api/overlay?map=${encodeURIComponent(q.get("map")||"")}&side=${encodeURIComponent(q.get("side")||"attack")}`,{cache:"no-store"})).json()}catch(e){return}
+ $("ov-map").textContent=v.map||"Your playbook";$("ov-side").textContent=v.side;$("ov-side").className="ov-side "+v.side;
+ const tag=p=>p.verdict=="recommended"?" · works here":p.verdict=="avoid"?" · struggles here":p.n?` · ${p.n} round${p.n==1?"":"s"} here`:"";
+ $("ov-list").innerHTML=v.plays.length?v.plays.map(p=>`<div class="ov-p"><div class="ov-k">${p.slot||"·"}</div>
+  <div class="ov-n">${E(p.name)}<small>${E((p.site||p.kind||"")+tag(p))}</small></div><div class="ov-s">${E(p.summary)}</div></div>`).join("")
+  :'<div class="ov-s">Star plays in the Playbook to see them here.</div>';
+ $("ov-foot").textContent=`Numpad calls a play · ${q.get("key")||"Ctrl+Shift+O"} hides this`}
+if(OVERLAY){document.body.classList.add("overlay-mode");
+ Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});   /* only the panel covers the game */document.title="R6 Playbook: in-game playbook";overlayView();setInterval(overlayView,15000)}
 </script>
 <script>
 // ==== Edit +: every tab is made of boxes, and any box can go on any tab (docs/plan_release_gui.md) ====
@@ -2249,7 +2280,7 @@ new ResizeObserver(()=>{if(tourAt>=0){clearTimeout(window._tourRe);window._tourR
 window.startTour=tourStart;
 
 // start: the saved layout, then the tour on a first run (never in the play caller window)
-(async()=>{if(new URLSearchParams(location.search).get("view")=="caller")return;
+(async()=>{if(["caller","overlay"].includes(new URLSearchParams(location.search).get("view")))return;
  try{buildUnits()}catch(e){console.error("layout:",e);return}
  const st=await (await fetch("/api/status")).json().catch(()=>null);
  applyLayout(st?.settings?.layout||null);

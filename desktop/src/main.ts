@@ -10,6 +10,7 @@ import * as path from "path";
 import { AdRail } from "./ads";
 import { GameEventLog } from "./gep";
 import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
+import { PlaybookOverlay } from "./overlay";
 import { MatchRecorder, RecorderSettings } from "./recorder";
 
 const TITLE = "R6 Playbook";
@@ -66,6 +67,14 @@ async function recorderSettings(): Promise<RecorderSettings> {
   };
 }
 
+// The in-game playbook (overlay): match found, bans and picks only (Settings: "overlay")
+const overlay = new PlaybookOverlay(
+  gameEvents,
+  () => helper.pageUrl,
+  async () => (await helper?.recorderSettings())?.overlay !== false,
+  (l) => log(l),
+);
+
 const recorder = OW_RECORDER
   ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => helper?.recordingSaved(video) ?? Promise.resolve(false),
       path.join(DATA, "recordings"))
@@ -82,6 +91,7 @@ function watchPackages(): void {
     log(`Overwolf package ready: ${name} ${version}`);
     if (name === "gep") gameEvents.attach((pk as any).gep); // (OWPackages in the package types)
     if (name === "recorder") recorder?.attach((pk as any).recorder);
+    if (name === "overlay") overlay.attach((pk as any).overlay);
     if (name === "utility") recorder?.attachUtility((pk as any).utility);
   });
   pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
