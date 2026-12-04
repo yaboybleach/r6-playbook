@@ -446,4 +446,18 @@ def stored(store: Path = STORE) -> list[dict]:
                 m["match_type"], m["queue_known"] = queue_of(m["match_type_id"], pl, None, m["season"])
         m.setdefault("queue_known", True)
         out.append(m)
-    return sorted(out, key=lambda m: m["started"])
+    return sorted(_one_per_match(out), key=lambda m: m["started"])
+
+
+def _one_per_match(recs: list[dict], within_s: float = 180) -> list[dict]:
+    """A match from Siege's game events (r6playbook.gep_match, "source": "gep") gives way to the
+    replay file of the same match (same map, started within 3 min): the replay file is the fuller
+    record. Only when there's no replay file does the game events' record stand."""
+    files = [m for m in recs if m.get("source") != "gep"]
+    out = list(files)
+    for g in (m for m in recs if m.get("source") == "gep"):
+        t = datetime.fromisoformat(g["started"])
+        if not any(f.get("map") == g.get("map") and abs((datetime.fromisoformat(f["started"]) - t).total_seconds())
+                   <= within_s for f in files):
+            out.append(g)
+    return out

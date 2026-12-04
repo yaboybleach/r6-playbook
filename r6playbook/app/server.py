@@ -287,6 +287,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (TypeError, ValueError):
                     wait = 25.0
                 return self._send(200, {"events": sh.take(wait)})
+            if path == "/api/recording/new":              # the desktop shell saved a match (app.shell)
+                try:
+                    return self._send(200, service.recording_new(str(body.get("video") or "")))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
             if path == "/api/shell/quit":                 # the desktop shell is closing
                 if service.quit_fn is None:
                     return self._send(404, {"error": "can't quit from here"})

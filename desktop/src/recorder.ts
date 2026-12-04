@@ -53,6 +53,7 @@ export class MatchRecorder {
     private events: GameEventLog,
     private settings: () => RecorderSettings,
     private log: Log,
+    private onSaved: (video: string) => void = () => {},
   ) {
     events.on("phase", (p: string) => {
       if (p === "loading") void this.start("loading");
@@ -200,6 +201,7 @@ export class MatchRecorder {
         } catch (e) {
           this.log(`recorder: couldn't write the sidecar: ${(e as Error).message}`);
         }
+        if (!a?.hasError || (a?.duration ?? 0) > 0) this.onSaved(file); // the helper scans it
       }
     }
     this.state = "idle";

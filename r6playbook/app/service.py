@@ -118,7 +118,7 @@ class Service:
 
     def __init__(self, settings_path: Path = SETTINGS, record_fn=None, scan_cmd=None,
                  scans_dir: Path = None, db: Path = None, replay_store: Path = None, playbook_dir: Path = None,
-                 profile_path: Path = None, phone_devices: Path = None, phone_ip_fn=None):
+                 profile_path: Path = None, phone_devices: Path = None, phone_ip_fn=None, gep_logs: Path = None):
         from .. import playbook, profile, replays
         from . import phone
         self.phone = phone.PhoneAccess(self, phone.Devices(phone_devices) if phone_devices else None,
@@ -156,6 +156,9 @@ class Service:
         self._upd_notified = None
         self.settings_path = Path(settings_path)
         self.replay_store = Path(replay_store or replays.STORE)
+        # the desktop shell's game event logs (desktop/src/gep.ts); beside a given replay store (tests)
+        self.gep_logs = Path(gep_logs) if gep_logs else (replays.STORE.parent / "gep" if replay_store is None
+                                                          else Path(replay_store).parent / "gep")
         self._replay_stop = threading.Event()
         self._durations: dict = {}
         self.scans_dir, self.db = Path(scans_dir or SCANS), Path(db or DB)
@@ -435,6 +438,25 @@ class Service:
     def _after_save(self, path) -> None:
         if self.settings.get("auto_scan"):
             self.queue_scan(str(path))
+
+    def recording_new(self, video: str) -> dict:
+        """A recording the desktop shell made (Overwolf's recorder): scanned like this app's own,
+        and the game event logs read, so its match has its record. Only an .mp4 in the recordings
+        folder is taken."""
+        p = Path(video).resolve()
+        root = Path(self.settings.get("replays") or VIDEOS).resolve()
+        if p.suffix.lower() != ".mp4" or not p.is_file() or root not in p.parents:
+            raise ValueError("not a recording in the recordings folder")
+        try:
+            from .. import gep_match
+            gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
+        except Exception as e:                      # noqa: BLE001 - the scan still runs
+            self._log(f"game events: {type(e).__name__}: {e}")
+        self.info = {**self.info, "last_saved": {"name": p.name, "at": datetime.now().isoformat(timespec="seconds")}}
+        queued = bool(self.settings.get("auto_scan"))
+        if queued:
+            self.queue_scan(str(p))
+        return {"queued": queued}
 
     def queue_scan(self, video: str) -> None:
         """Scan later: one at a time, and (unless scan_while_playing) only once Siege is closed,
@@ -888,6 +910,11 @@ class Service:
         only keeps 12). Read-only on the game's side."""
         from .. import replays
         got = replays.import_all(self.replay_folder(), self._game_running(), self.replay_store, log=self._log)
+        from .. import gep_match                     # matches from Siege's game events (the desktop shell)
+        try:
+            got += gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
+        except Exception as e:                      # noqa: BLE001 - a bad log mustn't stop the replays
+            self._log(f"game events: {type(e).__name__}: {e}")
         if got:
             self._log(f"read {len(got)} match replay{'s' if len(got) != 1 else ''}")
         self._links(self._history_matches())          # names maps the lists don't know

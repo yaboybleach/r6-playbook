@@ -28,6 +28,20 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
         if fix:
             log("side from the operator played: " + ", ".join(f"R{k} {v}" for k, v in sorted(fix.items())))
             rows, events = build(rows, side, fix)
+    if side is None and replay and replay.get("rounds"):
+        # a side the HUD couldn't tell, from the match record (its round role: Siege's replay file or
+        # game events). Only gaps are filled; a side the scan read stays.
+        roles = {str(x.get("round")): {"attacker": "attack", "attack": "attack", "defender": "defense",
+                                       "defense": "defense"}.get((x.get("role") or "").lower())
+                 for x in replay["rounds"]}
+        seen = {}
+        for r in rows:
+            if r.get("round"):
+                seen.setdefault(str(r["round"]), r.get("side"))
+        gaps = {int(k) if k.isdigit() else k: roles[k] for k, s in seen.items() if not s and roles.get(k)}
+        if gaps:
+            log("side from the match record: " + ", ".join(f"R{k} {v}" for k, v in sorted(gaps.items())))
+            rows, events = build(rows, side, {**{r: s for r, s in footage_sides(rows).items()}, **gaps})
     if callouts:
         heard = callout_events(callouts, rows)
         events = sorted(events + heard, key=lambda e: e["video_s"])

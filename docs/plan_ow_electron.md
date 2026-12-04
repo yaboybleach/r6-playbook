@@ -386,7 +386,7 @@ Built and run on this PC (2026-12-03):
   | Match start / end | `match_start`, `match_end`; our recording began 3 s after the start | The same match, cut by replay files |
   | Rounds | 8, each with start, end, outcome and the score | 8 |
   | Who won each round | All 8 | None yet (waits for the replay file) |
-  | Sides | Attack R1–2, defense R3–6, attack R7–8 | Wrong in R3 and R7 |
+  | Sides | Attack R1–3, defense R4–7, attack R8 | The same (corrected 2026-12-04, below) |
   | Your operator per round | Every round (roster, the last pick of the round) | Not from the scan |
   | Your kills | 7 (`kill` events = roster total) | 6 (one missed in R5) |
   | Your deaths | 6 (`death` events = roster total) | 4 (R7 and R8 missed) |
@@ -394,13 +394,18 @@ Built and run on this PC (2026-12-03):
   | Map | `OUTBACK` | Outback |
 
 - **Findings:**
-  - **Events beat the scan** on sides, kills, deaths, outcomes and operators. Phase 4 takes all of
-    these from events.
+  - **Events beat the scan** on kills, deaths, outcomes and operators. Phase 4 takes these from
+    events.
+  - **Correction (2026-12-04):** the first comparison read each round's side and operator from
+    everything up to the next round's start, which includes the next round's picks. Taken at
+    `roundEnd`, the sides agree with the scan (attack R1–3, defense R4–7, attack R8), and the
+    operators were Maverick, Maverick, Buck, Thorn, Mira, Valkyrie, Valkyrie, Brava.
   - **The kill feed (`match_info/kill_feed`) misses and misnames entries:** one of your deaths had
     no feed line, and one of your kills was credited to a teammate. Count your kills and deaths
     from `kill` / `death` and the roster; use the feed only for others' kills, and as a hint.
   - **The roster lags within a round:** it shows `NONE` during the operator pick, and `role`
-    follows the pick. Take the last value before `roundEnd`.
+    follows the pick. Take the values at `roundEnd`.
+  - **Enemy operators aren't in the roster** (always `NONE`), so enemies are just "Enemy".
   - **`getFeatures` returned an empty list**, but info flowed once Siege was enabled. The shell
     now asks for about 20 s, then sets the documented features.
   - **Not seen:** `damage` (not in the documented list), `defuser` (no plant in this match).
@@ -449,6 +454,47 @@ Built and tested in one match (below):
 - **Phase 3 is done.** Left for later:
   - Discord on track 4, checked in a call;
   - the player's chosen mic and monitor (settings.json `mic`, `monitor`), in phase 6.
+## Phase 4 status (2026-12-04)
+
+- **`r6playbook/gep_match.py`:** each finished match in a game event log (`match_start` …
+  `match_end`) becomes a record in the replay store's shape, `Match-<start>-gep.json` with
+  `"source": "gep"`. It holds:
+  - the queue, map and mode (sent while the match loads, before `match_start`);
+  - each round's outcome, score, side and your operator, taken at `roundEnd`;
+  - your team by name and their operators;
+  - the round intel:
+    - your kills and deaths from the `kill` / `death` events, named and with headshots from the
+      matching feed line;
+    - others' kills from the feed;
+    - plants and defuses;
+    - every event timed on the recording (`video_s`, from the recorder's start time);
+  - team stats from the final roster.
+  - The replay files' privacy rules apply: enemies are only "Enemy" (their picks aren't in the
+    roster), and other players' ids and stats aren't kept.
+- **The replay file wins:** `replays.stored()` drops a game-events record when Siege's replay file
+  of the same match is there (same map, started within 3 minutes).
+- **How it's used:**
+  - `service.sync_replays()` (every 60 s) imports the logs. The match list, the match page and the
+    stats use the record like a replay file's;
+  - `reanalyse()` re-scores the scan with its intel (`dissect.correct_events`);
+  - `dissect.place()` takes `video_s` as is.
+- **Handoff:** after each saved recording, the shell calls `POST /api/recording/new {video}`. The
+  helper takes only an `.mp4` in the recordings folder, reads the logs, and queues the scan.
+- **Checked on the two logged matches:**
+  - Outback: 7 kills and 6 deaths as on the scoreboard, Solo/Duo, lost 3–5. Siege's replay file is
+    there too and is kept;
+  - Favela: Quick Match, Hostage, lost 1–2, from events only.
+- **Sides:** a side the scan couldn't read is filled in from the record's round role (`pipeline.compute_match`,
+  for replay files too). A side the scan did read is never changed.
+- **The Favela recording from phase 3, scanned as the app would:**
+  - map, rounds, fights and all four audio tracks read;
+  - re-scored with its game-events record: no kill/death corrections needed (they agreed);
+  - round 1's side, unknown to the scan, came from the events (defense). Round 1 went from "?"
+    (−1) to defense (+2, 4 moments scored).
+- **Tests:** tests/test_gep_match.py and the handoff test in test_shell.py; 534 pass.
+- **Left:** one match end to end in the Overwolf version (record → handoff → scan once Siege
+  closes → match page). Then the old recorder can be retired in phase 6.
+
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6

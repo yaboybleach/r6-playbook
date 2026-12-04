@@ -139,6 +139,17 @@ export class Helper extends EventEmitter {
     void loop();
   }
 
+  /** A match recording the shell saved: the helper scans it and reads its game events. */
+  async recordingSaved(video: string): Promise<void> {
+    if (!this.running) return;
+    try {
+      const r = await this.post("/api/recording/new", { video }, 15_000);
+      this.o.log(`helper: took ${path.basename(video)}${r?.queued ? " (scan queued)" : ""}`);
+    } catch (e) {
+      this.o.log(`couldn't hand ${path.basename(video)} to the helper: ${(e as Error).message}`);
+    }
+  }
+
   /** Ask the helper to quit (it finishes a recording first); kill it if it takes too long. */
   async quit(graceMs = 150_000): Promise<void> {
     if (!this.running) return;

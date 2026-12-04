@@ -150,11 +150,14 @@ def match_intel(raw: dict) -> dict | None:
 def place(events: list[dict], rows: list[dict]) -> list[float | None]:
     """Each event's time in the recording (s), from the scan's rows of the same round: the round
     clock it shows against the clock the scan read. Events are in the order they happened; None
-    where it can't be placed. When the replay's clock jumps back up, the defuser was planted (the
+    where it can't be placed. Events from Siege's game events (r6playbook.gep_match) carry their time
+    in the video (video_s) and are taken as they are. When the replay's clock jumps back up, the defuser was planted (the
     clock restarts at 0:45): later events are timed from where the scan saw the plant."""
     clocks = sorted((float(r["video_s"]), int(r["clock_s"])) for r in rows
                     if r.get("phase") == "action" and r.get("clock_s") not in (None, ""))
     plant = min((float(r["video_s"]) for r in rows if str(r.get("planted")) in ("1", "True", "true")), default=None)
+    if events and all(e.get("video_s") is not None for e in events):
+        return [float(e["video_s"]) for e in events]      # game events: timed on the video already
     out, i, prev_t, planted, last = [], 0, None, False, None
     for e in events:
         t = e.get("t")

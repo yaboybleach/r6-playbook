@@ -67,7 +67,9 @@ function recorderSettings(): RecorderSettings {
   };
 }
 
-const recorder = OW_RECORDER ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l)) : null;
+const recorder = OW_RECORDER
+  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => void helper?.recordingSaved(video))
+  : null;
 
 function watchPackages(): void {
   // gep, recorder, utility (package.json). In dev they load only with OW_CLI_EMAIL and OW_CLI_API_KEY.

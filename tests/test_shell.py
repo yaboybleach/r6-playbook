@@ -54,3 +54,27 @@ def test_watch_parent_fires_when_the_process_ends():
     watch_parent(p.pid, gone.set)
     assert gone.wait(10)
     p.wait()
+
+
+def test_the_shell_hands_over_a_recording(service, tmp_path):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        videos = tmp_path / "videos"
+        (videos / "Overwolf").mkdir(parents=True)
+        service.settings["replays"] = str(videos)
+        service.settings["auto_scan"] = False           # (no scan started in a test)
+        ok = videos / "Overwolf" / "R6Playbook_12-03-2026_20-06-51.mp4"
+        ok.write_bytes(b"x")
+        outside = tmp_path / "elsewhere.mp4"
+        outside.write_bytes(b"x")
+        post = lambda v: _req(port, "/api/recording/new", {"video": str(v)}, token=srv.token)  # noqa: E731
+        assert post(outside)[0] == 400                                        # not in the recordings folder
+        assert post(videos / "Overwolf" / "missing.mp4")[0] == 400
+        assert post(ok.with_suffix(".json"))[0] == 400
+        assert _req(port, "/api/recording/new", {"video": str(ok)})[0] == 403  # no token
+        code, body = post(ok)
+        assert code == 200 and json.loads(body) == {"queued": False}
+        assert service.info["last_saved"]["name"] == ok.name
+    finally:
+        srv.shutdown()
