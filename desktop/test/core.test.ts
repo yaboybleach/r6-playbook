@@ -6,7 +6,7 @@ import { say } from "../src/api/routes/matches";
 import { parseCsv } from "../src/core/csv";
 import { matchLine } from "../src/core/matchStats";
 import { mp4Duration } from "../src/core/mp4";
-import { mostCommon, pyRound, pyTitle } from "../src/core/py";
+import { mostCommon, pyRound, pySum, pyTitle } from "../src/core/py";
 import { queueOf } from "../src/core/replays";
 import * as scrims from "../src/core/scrims";
 
@@ -75,5 +75,20 @@ describe("callout transcripts as the callouts setting shows them", () => {
     expect(say(t, "minimal")).toBe("Callout at 1:57: location Game Room, action rotate; Callout in prep: action push");
     expect(say(t, "off")).toBe("Callout at 1:57");
     expect(say("<li>&quot;stairs&quot; at 0:41: location Stairs</li>", "off", true)).toBe("<li>Callout at 0:41</li>");
+  });
+});
+
+describe("Python's round and sum, exactly", () => {
+  it("rounds the double's true value", () => {
+    expect(pyRound(2.675, 2)).toBe(2.67);
+    expect(pyRound(-1.125, 2)).toBe(-1.12);
+    expect(pyRound(2.5)).toBe(2);
+    expect(pyRound(0.125, 2)).toBe(0.12);
+    expect(pyRound(0.375, 2)).toBe(0.38);
+    expect(pyRound(1.0005, 3)).toBe(1.0);   // 1.0005 is really 1.000499999...
+  });
+  it("sums floats like Python 3.12+", () => {
+    expect(pySum([0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1])).toBe(1);
+    expect(pySum([1e100, 1, -1e100])).toBe(1);
   });
 });

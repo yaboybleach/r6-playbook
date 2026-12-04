@@ -26,8 +26,8 @@ export function mapTitle(s: any): string {
 }
 
 const stem = (p: string) => path.basename(p).replace(/\.[^.]*$/, "");
-const exists = (p: string | null | undefined) => Boolean(p) && fs.existsSync(p as string);
-const json = (p: string) => {
+export const exists = (p: string | null | undefined) => Boolean(p) && fs.existsSync(p as string);
+export const json = (p: string) => {
   try {
     return JSON.parse(fs.readFileSync(p, "utf8"));
   } catch {
@@ -109,7 +109,7 @@ function sidesOf(prefix: string): string {
   return mostCommon(readCsv(prefix + "_rounds.csv").map((r) => r.side || "?")).map(([k, n]) => `${n} ${k}`).join(", ");
 }
 
-function replayRow(r: any) {
+export function replayRow(r: any) {
   return {
     id: "r" + r.key, name: r.key, map: r.map || "Unknown map", played: r.started.slice(0, 10), at: r.started.slice(0, 16),
     rounds: (r.rounds || []).length, score: null, fights: null,

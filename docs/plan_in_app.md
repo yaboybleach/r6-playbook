@@ -90,6 +90,32 @@ r6-dissect, and decoding our own recordings in the app are all allowed.
 - **Checked in the app:** the page from the Node server, status, matches, and video ranges through
   the pass-through.
 
+**Step 2 under way: the match screens from Node.**
+- **Ported routes:**
+  - `GET /api/matches`, the match list (`api/routes/matches.ts`).
+  - `/video/<id>` (byte ranges) and `/report/<id>` (through the callouts setting).
+  - `GET /api/match/<id>` and `/api/match/rMatch-...`, the match page (`api/routes/matchDetail.ts`). This
+    covers the play list with ban-phase breaks, report events placed on the video, the scan checked
+    against the report, the play called in each round (click or voice), and the team table with
+    impact ratings.
+- **Core modules (ports of the Python ones):**
+  - `history` (node:sqlite), `replays` (the store, queues, one record per match), `scrims`;
+  - `matchStats` (line, rounds, team, impact), `impact`;
+  - `playbook` (reading: plays, calls, round windows, uses, voice calls);
+  - `dissect` (place, check), `rounds` (breaks), `csv`, `mp4` (length from the header).
+- **Python's numbers, exactly (`core/py.ts`):**
+  - `pyRound` rounds the double's true value and sends only true halves to even
+    (round(2.675, 2) == 2.67).
+  - `pySum` is the compensated float sum that Python 3.12+ uses.
+- **Parity on the player's real data:**
+  - the match list is identical;
+  - every report page, in every callouts mode, is identical byte for byte;
+  - all 189 match pages (63 matches × 3 callouts modes) are identical.
+- **Live:** Node answers the match pages in under half the helper's time. The only difference from the
+  dev helper is `callouts`: the Overwolf edition has no voice, so Node says "off".
+- **Next:** `/api/home`, `/api/history` (match_history and trends), `/thumb`, status and settings
+  writes, then the playbook tab.
+
 ## Questions for Overwolf (answered 2026-12-04: all allowed)
 
 1. Are native Node modules running inside the app's own process allowed (onnxruntime-node,

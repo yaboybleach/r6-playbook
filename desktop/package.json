@@ -79,7 +79,8 @@
         "filter": [
           "operators.json",
           "operator_overrides.json",
-          "maps.json"
+          "maps.json",
+          "starter_plays.json"
         ]
       }
     ],

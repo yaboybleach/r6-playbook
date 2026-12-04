@@ -12,6 +12,8 @@ export function setDataDir(dir: string): void {
   ops = null;
   maps = null;
 }
+/** A file of the game's data (starter_plays.json, ...). */
+export const gameFile = (name: string) => path.join(DIR, name);
 export function dataDir(o: { packaged: boolean; repoRoot: string; resourcesPath: string }): string {
   return o.packaged ? path.join(o.resourcesPath, "data") : path.join(o.repoRoot, "r6playbook", "data");
 }
