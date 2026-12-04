@@ -156,9 +156,20 @@ class _Match:
         return None
 
 
+def _new_round(at: float, number: int | None, rounds: list[dict]) -> dict:
+    """A round, numbered by Siege (match/number) when that's ahead of the count, so a round the
+    log missed (events switched on late) leaves a gap instead of shifting every round after it."""
+    last = rounds[-1]["n"] if rounds else 0
+    n = number if number and number > last else last + 1
+    return {"n": n, "start": at, "end": None, "outcome": None, "score": None, "snap": {}}
+
+
 def matches(recs: list[dict]) -> list[_Match]:
     """The finished matches in a log (match_start ... match_end)."""
     out, m = [], None
+    number = None                           # Siege's own round number (match/number)
+    pre_round = None                        # a roundStart just before match_start (the catch-up
+                                            # burst when events are switched on mid-load)
     pending: dict = {}                      # match info sent while the next match loads
     for r in recs:
         t, k, v = r.get("type"), r.get("key"), _parse(r.get("value"))
@@ -166,12 +177,20 @@ def matches(recs: list[dict]) -> list[_Match]:
             at = _epoch(r["t"])
         except (KeyError, ValueError):
             continue
+        if t == "info" and k == "number" and isinstance(v, (int, str)) and str(v).isdigit():
+            number = int(v)
         if t == "event" and k == "match_start":
             m = _Match(at)
             m.mode = pending.get("game_mode") or {}
             m.map = pending.get("map_id")
             m.match_id = pending.get("match_id")
             pending = {}
+            if pre_round is not None and at - pre_round[0] <= 5:
+                m.rounds.append(_new_round(pre_round[0], pre_round[1], m.rounds))
+            pre_round = None
+            continue
+        if m is None and t == "event" and k == "roundStart":
+            pre_round = (at, number)
             continue
         if m is None:
             # lobby: Siege repeats the last match's values; what comes after "loading" is the next one's
@@ -187,7 +206,7 @@ def matches(recs: list[dict]) -> list[_Match]:
                 out.append(m)
                 m = None
             elif k == "roundStart":
-                m.rounds.append({"start": at, "end": None, "outcome": None, "score": None, "snap": {}})
+                m.rounds.append(_new_round(at, number, m.rounds))
             elif k == "roundOutcome" and m.rounds:
                 m.rounds[-1]["outcome"] = v
             elif k == "roundEnd" and m.rounds:
@@ -264,7 +283,7 @@ def to_record(m: _Match, log_path: Path | None = None, recordings: list[tuple[fl
     ours_blue = (me.get("team") or "Blue").lower() == "blue"      # the events' score: you are "blue"
     video = None
     for start, path in sorted(recordings):
-        if start <= m.start + 5:
+        if start <= m.start + 30:           # started by match_start itself: a few seconds after it
             video = (start, path)
 
     def vs(epoch: float) -> float | None:
@@ -281,7 +300,8 @@ def to_record(m: _Match, log_path: Path | None = None, recordings: list[tuple[fl
 
     rounds, intel_rounds, team = [], [], {}
     before = [0, 0]
-    for n, r in enumerate(m.rounds, 1):
+    for r in m.rounds:
+        n = r["n"]
         snap = r["snap"] or m.roster
         who = _who(m, snap)
         loc = next((p for p in snap.values() if p.get("is_local")), {})

@@ -457,7 +457,42 @@ def _one_per_match(recs: list[dict], within_s: float = 180) -> list[dict]:
     out = list(files)
     for g in (m for m in recs if m.get("source") == "gep"):
         t = datetime.fromisoformat(g["started"])
-        if not any(f.get("map") == g.get("map") and abs((datetime.fromisoformat(f["started"]) - t).total_seconds())
-                   <= within_s for f in files):
+        f = next((f for f in files if f.get("map") == g.get("map")
+                  and abs((datetime.fromisoformat(f["started"]) - t).total_seconds()) <= within_s), None)
+        if f is None:
             out.append(g)
+        else:
+            _fill_rounds(f, g)
     return out
+
+
+def ref(m: dict) -> str:
+    """What a scan was scored with: the record's key, plus the game events' record its missing
+    rounds came from (so a scan is re-scored when that changes)."""
+    return m["key"] + (f"+{m['filled_from']}" if m.get("filled_from") else "")
+
+
+def load(path: Path) -> dict:
+    """One stored record as the app sees it (r6playbook.replays.stored: rounds filled in)."""
+    path = Path(path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    for m in stored(path.parent):
+        if m.get("key") == raw.get("key"):
+            return m
+    return raw
+
+
+def _fill_rounds(f: dict, g: dict) -> None:
+    """Rounds the replay file doesn't have (a match joined in progress starts its files later),
+    taken from the game events' record of the same match."""
+    have = {x["round"] for x in f.get("rounds") or []}
+    extra = [x for x in g.get("rounds") or [] if x["round"] not in have]
+    if not extra:
+        return
+    f["rounds"] = sorted((f.get("rounds") or []) + extra, key=lambda x: x["round"])
+    if f.get("intel") and g.get("intel"):
+        got = {x["round"] for x in f["intel"].get("rounds") or []}
+        f["intel"]["rounds"] = sorted((f["intel"].get("rounds") or [])
+                                      + [x for x in g["intel"].get("rounds") or [] if x["round"] not in got],
+                                      key=lambda x: x["round"])
+    f["filled_from"] = g["key"]

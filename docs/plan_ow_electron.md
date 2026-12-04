@@ -492,8 +492,29 @@ Built and tested in one match (below):
   - round 1's side, unknown to the scan, came from the events (defense). Round 1 went from "?"
     (−1) to defense (+2, 4 moments scored).
 - **Tests:** tests/test_gep_match.py and the handoff test in test_shell.py; 534 pass.
-- **Left:** one match end to end in the Overwolf version (record → handoff → scan once Siege
-  closes → match page). Then the old recorder can be retired in phase 6.
+- **End to end (2026-12-04, Outback, Unranked, lost 2–4, 1,499 s):**
+  - recorded by Overwolf's recorder (0 of 89,957 frames dropped), handed to the helper, scanned
+    once Siege closed;
+  - the match page has the right sides, results, scores and operators in all 6 rounds, and
+    11 kills / 3 deaths. It matches the game events and Siege's replay file.
+- **Fixed on the way:**
+  - **Recordings folder:** the shell read the recordings folder from the wrong file. It now asks
+    the helper (`GET /api/shell/recorder`), so both always agree.
+  - **Handoff retry:** a handoff that fails (the app closed or crashed first) is retried at the
+    next start. Each recording's `.json` notes `handed_over`.
+  - **Missing rounds:** Siege's replay file can miss rounds (a Quick Match joined in progress
+    started at round 2). The game events fill them (`replays._fill_rounds`). The scan loads its
+    record the same way (`replays.load`) and is re-scored when rounds are filled
+    (`replays.ref`).
+  - **Round numbering:** switching events on during a match's load gives a catch-up burst
+    (number, `roundStart`, then `match_start`, within milliseconds). That `roundStart` is kept,
+    and rounds are numbered by Siege's own `match/number`, so a missed round leaves a gap
+    instead of shifting the rest.
+  - **Video link:** a recording started by `match_start` begins a few seconds after it, and
+    still links (up to 30 s).
+- **Phase 4 is done.** Left for phase 6: Overwolf recordings are saved in `Overwolf\` and keep the
+  recording's name. In phase 6 they go in the recordings folder itself, where the app renames them
+  "<date> <map>".
 
 ## Phases
 

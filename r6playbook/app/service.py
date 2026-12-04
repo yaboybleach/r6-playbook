@@ -944,7 +944,8 @@ class Service:
             meta = _json(Path(prefix + "_meta.json"))
             if not Path(prefix + "_frames.csv").exists():
                 continue
-            if ((r is None or meta.get("replay") == r["key"]) and meta.get("callouts_scored", True) == calls
+            from ..replays import ref
+            if ((r is None or meta.get("replay") == ref(r)) and meta.get("callouts_scored", True) == calls
                     and meta.get("report_v") == REPORT_V):
                 continue
             if m.get("video") and str(Path(m["video"]).resolve()) in busy:

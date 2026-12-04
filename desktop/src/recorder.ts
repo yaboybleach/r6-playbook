@@ -51,9 +51,9 @@ export class MatchRecorder {
 
   constructor(
     private events: GameEventLog,
-    private settings: () => RecorderSettings,
+    private settings: () => Promise<RecorderSettings>,
     private log: Log,
-    private onSaved: (video: string) => void = () => {},
+    private onSaved: (video: string) => Promise<boolean> = async () => false,
   ) {
     events.on("phase", (p: string) => {
       if (p === "loading") void this.start("loading");
@@ -101,8 +101,7 @@ export class MatchRecorder {
     this.noMatchTimer = null;
   }
 
-  private async captureSettings(): Promise<any> {
-    const s = this.settings();
+  private async captureSettings(s: RecorderSettings): Promise<any> {
     const b = await this.rec.createSettingsBuilder({ includeDefaultAudioSources: false });
     b.addGameSource({ name: "siege", gameProcess: this.siege.pid ?? this.siege.exe, captureCursor: false, captureOverlays: false });
     b.addApplicationAudioCapture({ processName: this.siege.exe }, { tracks: T1 | T2 });
@@ -128,11 +127,12 @@ export class MatchRecorder {
     this.matchStarted = why === "match_start";
     this.warnings = [];
     this.lastStats = null;
-    const folder = path.join(this.settings().folder, "Overwolf");
     try {
+      const s = await this.settings();
+      const folder = path.join(s.folder, "Overwolf");
       fs.mkdirSync(folder, { recursive: true });
       const base = path.join(folder, `R6Playbook_${stamp()}`);
-      const settings = await this.captureSettings();
+      const settings = await this.captureSettings(s);
       await this.rec.startRecording(
         { filePath: base, fileFormat: "fragmented_mp4", audioTrack: T1 | T2 | T3 | T4, autoShutdownOnGameExit: true },
         settings,
@@ -201,12 +201,48 @@ export class MatchRecorder {
         } catch (e) {
           this.log(`recorder: couldn't write the sidecar: ${(e as Error).message}`);
         }
-        if (!a?.hasError || (a?.duration ?? 0) > 0) this.onSaved(file); // the helper scans it
+        if (!a?.hasError || (a?.duration ?? 0) > 0) void this.handOver(file); // the helper scans it
       }
     }
     this.state = "idle";
     this.file = null;
     this.discard = false;
+  }
+
+  /** Give a saved recording to the helper; its .json notes when that worked. */
+  private async handOver(video: string): Promise<void> {
+    if (!(await this.onSaved(video))) return; // tried again on the next start (handOverLeftovers)
+    const side = video.replace(/\.[^.\\/]+$/, "") + ".json";
+    try {
+      const meta = JSON.parse(fs.readFileSync(side, "utf8"));
+      meta.handed_over = new Date().toISOString();
+      fs.writeFileSync(side, JSON.stringify(meta, null, 1));
+    } catch {
+      /* no sidecar: nothing to mark */
+    }
+  }
+
+  /** Recordings saved but never handed to the helper (the app closed or crashed first). */
+  async handOverLeftovers(): Promise<void> {
+    let folder: string;
+    try {
+      folder = path.join((await this.settings()).folder, "Overwolf");
+      if (!fs.existsSync(folder)) return;
+    } catch {
+      return;
+    }
+    for (const f of fs.readdirSync(folder).filter((n) => n.endsWith(".json")).sort()) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(folder, f), "utf8"));
+        const video = path.join(folder, meta.video || f.replace(/\.json$/, ".mp4"));
+        if (!meta.handed_over && !meta.error && fs.existsSync(video)) {
+          this.log(`recorder: handing over ${path.basename(video)} (not handed over before)`);
+          await this.handOver(video);
+        }
+      } catch {
+        /* a broken sidecar: skip it */
+      }
+    }
   }
 
   get busy(): boolean {

@@ -98,6 +98,10 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
             if path == "/api/status":
                 return self._send(200, service.status())
+            if path == "/api/shell/recorder":               # the desktop shell's recorder: the player's settings
+                s = service.settings
+                return self._send(200, {"folder": str(Path(s.get("replays") or svc.VIDEOS).resolve()),
+                                        "fps": s.get("fps"), "mic": s.get("mic"), "monitor": s.get("monitor")})
             if path == "/api/tips":
                 try:
                     return self._send(200, tips_fn())

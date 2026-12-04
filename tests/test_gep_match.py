@@ -150,3 +150,39 @@ def test_place_takes_video_times_as_they_are():
 def test_names():
     assert g.operator_name("JAGER") == "Jäger" and g.operator_name("NONE") is None
     assert g.map_name("KAFE") == "Kafe Dostoyevsky" and g.map_name("OUTBACK") == "Outback"
+
+
+def test_a_replay_file_missing_rounds_gets_them_from_game_events(tmp_path):
+    store, logs = tmp_path / "replays", tmp_path / "gep"
+    write_log(logs, log_lines())
+    [gep] = g.import_logs(logs, store, log=lambda *_: None)
+    started = datetime.fromisoformat(gep["started"]) + timedelta(seconds=120)   # joined in progress
+    rec = {"key": f"Match-{started.strftime('%Y-%m-%d_%H-%M-%S')}-1", "started": started.isoformat(),
+           "map": "Nighthaven Labs", "final": [1, 1], "won": False,
+           "rounds": [{"round": 2, "side": "attack", "won": False, "my_operator": "Ash"}],
+           "intel": {"rounds": [{"round": 2, "role": "attack", "events": []}], "team_stats": []}}
+    (store / f"{rec['key']}.json").write_text(json.dumps(rec))
+    [m] = replays.stored(store)
+    assert m["key"] == rec["key"] and m["filled_from"] == gep["key"]
+    assert [(x["round"], x["side"]) for x in m["rounds"]] == [(1, "defense"), (2, "attack")]
+    assert [x["round"] for x in m["intel"]["rounds"]] == [1, 2]
+    assert m["rounds"][1]["my_operator"] == "Ash"                     # the replay file's own round stays
+
+
+def test_rounds_are_numbered_by_siege_even_when_the_log_starts_late():
+    lines = log_lines()
+    # the catch-up burst when events are switched on during the load: number, roundStart, match_start
+    i = next(k for k, x in enumerate(lines) if x.get("key") == "match_start")
+    burst = [info(109.99, "match", "number", 1), event(109.995, "match", "roundStart")]
+    lines = lines[:i] + burst + lines[i:]
+    lines = [x for x in lines if not (x.get("key") == "roundStart" and x["t"] == at(120))]   # (the burst's one)
+    [m] = g.matches(lines)
+    assert [r["n"] for r in m.rounds] == [1, 2]
+    # a round the log missed leaves a gap instead of shifting the rest
+    lines2 = log_lines()
+    j = next(k for k, x in enumerate(lines2) if x.get("key") == "roundStart" and x["t"] == at(300))
+    lines2.insert(j, info(299, "match", "number", 3))
+    [m2] = g.matches(lines2)
+    assert [r["n"] for r in m2.rounds] == [1, 3]
+    r = g.to_record(m2)
+    assert [x["round"] for x in r["rounds"]] == [1, 3] and [x["round"] for x in r["intel"]["rounds"]] == [1, 3]

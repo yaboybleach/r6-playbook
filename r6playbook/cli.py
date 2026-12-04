@@ -274,7 +274,8 @@ def analyze_rows(rows, out, map_name=None, side=None, loadouts=None, video=None,
     meta["rounds"] = len(totals)
     meta["total"] = sum(t["total"] for t in totals if t["total"] is not None)
     if replay:
-        meta["replay"], meta["replay_fixes"] = replay.get("key"), m["replay_fixes"]
+        from .replays import ref
+        meta["replay"], meta["replay_fixes"] = ref(replay) if replay.get("key") else None, m["replay_fixes"]
     else:                       # a new scan: an earlier scan's corrections no longer apply
         meta.pop("replay", None)
         meta.pop("replay_fixes", None)
@@ -424,7 +425,8 @@ def cmd_analyze(a):
         if n:
             print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
     callouts = None if a.no_callouts else load_callouts(Path(a.prefix + "_callouts.csv"))
-    replay = json.loads(Path(a.replay).read_text(encoding="utf-8")) if a.replay else None
+    from . import replays as _replays
+    replay = _replays.load(Path(a.replay)) if a.replay else None
     if replay is not None and not replay.get("intel"):
         sys.exit(f"{a.replay}: no round intel in it (r6playbook/bin/r6-dissect.exe not built?)")
     analyze_matches(rows, a.out or a.prefix, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,

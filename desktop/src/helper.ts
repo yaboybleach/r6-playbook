@@ -139,14 +139,26 @@ export class Helper extends EventEmitter {
     void loop();
   }
 
+  /** The player's recorder settings (recordings folder, fps, mic, monitor), from the helper. */
+  async recorderSettings(): Promise<{ folder: string; fps: number; mic: string | null; monitor: number | null } | null> {
+    try {
+      const r = await fetch(`${this.base}/api/shell/recorder`, { signal: AbortSignal.timeout(3000) });
+      return r.ok ? ((await r.json()) as any) : null;
+    } catch {
+      return null;
+    }
+  }
+
   /** A match recording the shell saved: the helper scans it and reads its game events. */
-  async recordingSaved(video: string): Promise<void> {
-    if (!this.running) return;
+  async recordingSaved(video: string): Promise<boolean> {
+    if (!this.running) return false;
     try {
       const r = await this.post("/api/recording/new", { video }, 15_000);
       this.o.log(`helper: took ${path.basename(video)}${r?.queued ? " (scan queued)" : ""}`);
+      return true;
     } catch (e) {
       this.o.log(`couldn't hand ${path.basename(video)} to the helper: ${(e as Error).message}`);
+      return false;
     }
   }
 

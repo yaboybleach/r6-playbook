@@ -54,21 +54,17 @@ const gameEvents = new GameEventLog(path.join(DATA, "gep"), (l) => log(l));
 // Opt-in while it's tested: R6PB_OW_RECORDER=1 in desktop/.env.
 const OW_RECORDER = process.env.R6PB_OW_RECORDER === "1";
 
-function recorderSettings(): RecorderSettings {
-  let s: any = {};
-  try {
-    s = JSON.parse(fs.readFileSync(path.join(DATA, "settings.json"), "utf8"));
-  } catch {
-    /* defaults */
-  }
+/** The player's settings, from the helper (it knows where its settings file is). */
+async function recorderSettings(): Promise<RecorderSettings> {
+  const s = await helper?.recorderSettings();
   return {
-    folder: s.replays || path.join(app.getPath("videos"), TITLE),
-    fps: Number(s.fps) || 60,
+    folder: s?.folder || path.join(app.getPath("videos"), TITLE),
+    fps: Number(s?.fps) || 60,
   };
 }
 
 const recorder = OW_RECORDER
-  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => void helper?.recordingSaved(video))
+  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => helper?.recordingSaved(video) ?? Promise.resolve(false))
   : null;
 
 function watchPackages(): void {
@@ -322,6 +318,7 @@ function start(): void {
       return;
     }
     helper.pollEvents();
+    void recorder?.handOverLeftovers();
     log("the helper is up: loading the page");
     void main?.loadURL(helper.pageUrl);
   });
