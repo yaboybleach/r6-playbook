@@ -543,6 +543,39 @@ Built and tested in one match (below):
 - **Phase 5 is done** (the player chose to commit). Left: a numpad call confirmed in a live match.
   Its key code didn't change; the round matching behind it is tested.
 
+## Phase 6 status (2026-12-04)
+
+- **`python tools/build.py --overwolf`:** only the helper, into `dist/helper/R6 Playbook/`. It has no
+  faster-whisper, CTranslate2, tokenizers, Hugging Face or small.en model, and no installer, release
+  key or update file. 435 MB unpacked.
+- **Without voice** (`r6playbook.paths.VOICE`):
+  - callouts are forced "off", so scans skip listening and score without callout points;
+  - Settings > Audio hides the Callouts card, and its Save button moves to the mic card.
+- **`npm run build:qa` (desktop/):** the unsigned installer that Overwolf's first QA submission
+  wants. `-c.overwolf.requireSigning=false` is set only there; release builds still require
+  signing.
+  - **`R6PlaybookOverwolf-Setup-1.0.0-beta.5.exe`: 269 MB, under the 400 MB.** Installed: 792 MB
+    (the ow-electron runtime 238 MB, the helper ~420 MB, Chromium's files).
+  - The frozen helper started headless in 1.2 s, reported no voice and Overwolf's recorder, and
+    quit cleanly.
+- **Overwolf's recorder is the only recorder:**
+  - on by default (`R6PB_OW_RECORDER=0` keeps the helper's in dev);
+  - it saves into the recordings folder itself, so the app renames matches "<date> <map>" after
+    their scan;
+  - each recording's notes go to `<data>/recordings/<name>.json`, out of the player's folder.
+- **The player's settings:**
+  - the mic (Settings > Audio, by name, mapped to the recorder's device id);
+  - the monitor (Settings > General: 1 = main, then left to right), for the capture's resolution.
+- **Data carries over:** the helper uses the same `%LOCALAPPDATA%\R6 Playbook` as beta 4 (matches,
+  settings, the playbook, team).
+- **Before the beta players move (phase 9):**
+  - the beta's "start with Windows" entry would start the old app first, and the two can't run at
+    once. The move has to uninstall beta 4 or remove that entry;
+  - a settings save in the Overwolf build writes callouts "off" to the shared settings file.
+- **Left:** install the QA build on this PC and check it opens, starts its helper and shows the
+  matches. Recording can't be checked until Overwolf signs it: an unsigned installed build doesn't
+  load the game events or recorder.
+
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6

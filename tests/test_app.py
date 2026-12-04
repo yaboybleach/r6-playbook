@@ -781,3 +781,13 @@ def test_mark_match_toggles_start_and_end(service):
     sess.mode = "session"
     assert service.mark_match() == "session"
     alive.set()
+
+
+def test_a_build_without_voice_keeps_callouts_off(tmp_path, monkeypatch):
+    monkeypatch.setattr(svc, "VOICE", False)
+    p = tmp_path / "settings.json"
+    p.write_text(json.dumps({"callouts": "full"}))
+    assert svc.load_settings(p)["callouts"] == "off"
+    assert svc.clean_settings({"callouts": "minimal"}, svc.load_settings(p))["callouts"] == "off"
+    monkeypatch.setattr(svc, "VOICE", True)
+    assert svc.load_settings(p)["callouts"] == "full"

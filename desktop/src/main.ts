@@ -50,9 +50,9 @@ try {
 
 const gameEvents = new GameEventLog(path.join(DATA, "gep"), (l) => log(l));
 
-// Phase 3: Overwolf's recorder records the matches, and the helper's own recorder stays off.
-// Opt-in while it's tested: R6PB_OW_RECORDER=1 in desktop/.env.
-const OW_RECORDER = process.env.R6PB_OW_RECORDER === "1";
+// Overwolf's recorder records the matches, and the helper's own recorder stays off. In dev,
+// R6PB_OW_RECORDER=0 (desktop/.env) leaves recording to the helper instead.
+const OW_RECORDER = process.env.R6PB_OW_RECORDER !== "0";
 
 /** The player's settings, from the helper (it knows where its settings file is). */
 async function recorderSettings(): Promise<RecorderSettings> {
@@ -60,11 +60,14 @@ async function recorderSettings(): Promise<RecorderSettings> {
   return {
     folder: s?.folder || path.join(app.getPath("videos"), TITLE),
     fps: Number(s?.fps) || 60,
+    mic: s?.mic || null,
+    monitor: s?.monitor ? Number(s.monitor) : null,
   };
 }
 
 const recorder = OW_RECORDER
-  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => helper?.recordingSaved(video) ?? Promise.resolve(false))
+  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => helper?.recordingSaved(video) ?? Promise.resolve(false),
+      path.join(DATA, "recordings"))
   : null;
 
 function watchPackages(): void {

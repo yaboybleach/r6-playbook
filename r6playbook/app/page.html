@@ -615,7 +615,7 @@ body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12p
 <div id="st-audio" class="hidden"><div class="card" style="max-width:640px;margin-bottom:16px"><h2>Recording audio</h2>
  <label>Microphone</label><select id="s-mic"></select>
  <div class="sub" style="margin-top:6px">Recordings keep four tracks: the mix, the game (with team voice), your mic and Discord.</div></div>
-<div class="card" style="max-width:640px"><h2>Callouts</h2>
+<div class="card" style="max-width:640px" id="s-callouts-card"><h2>Callouts</h2>
  <div class="sub">What the app does with the callouts it hears on the mic and team voice.</div>
  <label class="choice"><input type="radio" name="s-callouts" value="full"><span><b>Recognised, scored and shown in full</b>
   <span class="sub">Each call's transcript is shown with its points, in Home, the play list and the report.</span></span></label>
@@ -1165,7 +1165,8 @@ async function loadSettings(){gpuView();const [st,d]=await Promise.all([fetch("/
  $("s-mic").innerHTML=`<option value="">Windows' default</option>`+d.mics.map(m=>`<option value="${E(m.name)}">${E(m.name)}${m.default?" (default)":""}</option>`).join("");
  $("s-mic").value=s.mic??"";$("s-fps").value=String(s.fps);$("s-quality").value=s.quality;$("s-replays").value=s.replays;
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
- document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"))}
+ document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"));
+ window.NOVOICE=st.voice===false;if(st.voice===false){$("st-audio").firstElementChild.appendChild($("save-audio").parentElement);$("s-callouts-card").classList.add("hidden")}}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
  ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone")phoneSettings();if(b.dataset.st=="hotkeys")hotkeys()});
 // ---- hotkeys (r6playbook.app.hotkeys) ----
@@ -1240,7 +1241,7 @@ $("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=aw
  $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
 $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
  const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
- $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
+ $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"&&!window.NOVOICE?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
 $("save").onclick=async()=>{const r=await post("/api/settings",{monitor:$("s-monitor").value||null,fps:+$("s-fps").value,
  quality:+$("s-quality").value,replays:$("s-replays").value,watch:$("s-watch").checked,auto_scan:$("s-auto_scan").checked,mode:$("s-mode").value,scan_while_playing:$("s-scan_while_playing").checked,replay_folder:$("s-replay_folder").value||null});
  $("saved").textContent=r.error?r.error:"saved";setTimeout(()=>$("saved").textContent="",2500)};

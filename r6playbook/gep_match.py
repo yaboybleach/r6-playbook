@@ -121,7 +121,11 @@ def _recordings(recs: list[dict]) -> list[tuple[float, str]]:
             if not base:
                 continue
             start = (v.get("epoch") or 0) / 1000
-            side = Path(base + ".json")
+            # the recording's notes: in <data>/recordings (the shell's recorder), or beside the
+            # video (recordings made before 2026-12-04)
+            side = _data("recordings") / (Path(base).name + ".json")
+            if not side.exists():
+                side = Path(base + ".json")
             if side.exists():           # the recorder's own start time is the exact one
                 try:
                     start = (json.loads(side.read_text(encoding="utf-8")).get("start_epoch") or start * 1000) / 1000

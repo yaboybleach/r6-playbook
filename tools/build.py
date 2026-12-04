@@ -4,6 +4,12 @@ Releases (Google Drive), where the players' apps see the update (r6playbook.upda
 
     python tools/build.py              # build only: test the installer before anyone gets it
     python tools/build.py --publish    # then hand it to the team
+    python tools/build.py --overwolf   # the helper for the Overwolf app (desktop/): dist/helper/
+
+--overwolf builds only the app folder, as the helper the desktop shell (desktop/, ow-electron)
+starts headless: no installer, no release key, no update file (Overwolf delivers the app), and
+no voice recognition (faster-whisper, CTranslate2 and the small.en model: ~550 MB), to stay
+under Overwolf's 400 MB. Callouts are then off in the app (r6playbook.paths.VOICE).
 
 latest.json is signed with the release key (tools/release_key.py), and holds the installer's
 size and SHA-256: the app's updater only takes a release that checks out (r6playbook.updates).
@@ -77,13 +83,18 @@ def log(msg):
     print(f"[build] {msg}", flush=True)
 
 
-def check() -> list[str]:
+VOICE_MODULES = ["faster_whisper", "ctranslate2", "tokenizers", "hf_xet", "huggingface_hub"]
+
+
+def check(overwolf: bool = False) -> list[str]:
     """What's missing before a build can start."""
     missing = []
     for p in (PKG / "models" / "hud.onnx", PKG / "models" / "players.onnx", PKG / "bin" / "r6-dissect.exe",
               TESSERACT / "tessdata" / "eng.traineddata"):
         if not p.exists():
             missing.append(str(p))
+    if overwolf:
+        return missing
     if not whisper_model():
         missing.append(f"the faster-whisper {WHISPER} model in the Hugging Face cache")
     if not iscc():
@@ -123,7 +134,7 @@ def make_icon() -> None:
     big.save(ICON, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 
 
-def stage() -> list[tuple[Path, str]]:
+def stage(voice: bool = True) -> list[tuple[Path, str]]:
     """Files to add to the app: (source, folder inside the app's package dir)."""
     if STAGE.exists():
         shutil.rmtree(STAGE)
@@ -134,17 +145,26 @@ def stage() -> list[tuple[Path, str]]:
         shutil.copytree(TESSERACT / "tessdata" / "configs", tess / "tessdata" / "configs")
     for lic in list(TESSERACT.glob("*LICENSE*")) + list(TESSERACT.glob("doc/*LICENSE*")):
         shutil.copy2(lic, tess / "LICENSE.txt")
-    wm = STAGE / f"whisper-{WHISPER}"
-    wm.mkdir()
-    for f in whisper_model().iterdir():          # the cache keeps links: copy what they point to
-        shutil.copy2(f.resolve(), wm / f.name)
-    (STAGE / "THIRD_PARTY_NOTICES.txt").write_text(THIRD_PARTY.format(v=__version__), encoding="utf-8")
+    notices = THIRD_PARTY.format(v=__version__)
+    if not voice:
+        notices = notices.replace("- faster-whisper and CTranslate2 (MIT); OpenAI Whisper small.en, converted by Systran (MIT)\n", "")
+    (STAGE / "THIRD_PARTY_NOTICES.txt").write_text(notices, encoding="utf-8")
     shutil.copy2(ROOT / "LICENSE", STAGE / "LICENSE.txt")
-    return [(tess, "r6playbook/bin/tesseract"), (wm, f"r6playbook/models/whisper-{WHISPER}")]
+    out = [(tess, "r6playbook/bin/tesseract")]
+    if voice:
+        wm = STAGE / f"whisper-{WHISPER}"
+        wm.mkdir()
+        for f in whisper_model().iterdir():          # the cache keeps links: copy what they point to
+            shutil.copy2(f.resolve(), wm / f.name)
+        out.append((wm, f"r6playbook/models/whisper-{WHISPER}"))
+    return out
 
 
-def pyinstaller(extra: list[tuple[Path, str]]) -> Path:
-    log("PyInstaller: building the app folder (a few minutes)")
+def pyinstaller(extra: list[tuple[Path, str]], overwolf: bool = False) -> Path:
+    log("PyInstaller: building the " + ("Overwolf helper" if overwolf else "app folder") + " (a few minutes)")
+    dist = DIST / "helper" if overwolf else DIST
+    collect = [m for m in COLLECT_ALL if not (overwolf and m in VOICE_MODULES)]
+    exclude = EXCLUDE + (VOICE_MODULES if overwolf else [])
     sep = os.pathsep
     datas = [(PKG / "layouts", "r6playbook/layouts"), (PKG / "templates", "r6playbook/templates"),
              (PKG / "maps", "r6playbook/maps"), (PKG / "data", "r6playbook/data"),
@@ -153,17 +173,18 @@ def pyinstaller(extra: list[tuple[Path, str]]) -> Path:
              (PKG / "bin" / "r6-dissect.exe", "r6playbook/bin"), (STAGE / "THIRD_PARTY_NOTICES.txt", "."),
              (STAGE / "LICENSE.txt", "."), *extra]
     args = [str(ROOT / "r6playbook" / "launcher.py"), "--name", EXE, "--onedir", "--windowed", "--noconfirm",
-            "--clean", "--icon", str(ICON), "--distpath", str(DIST), "--workpath", str(BUILD / "pyinstaller"),
+            "--clean", "--icon", str(ICON), "--distpath", str(dist),
+            "--workpath", str(BUILD / ("pyinstaller-helper" if overwolf else "pyinstaller")),
             "--specpath", str(BUILD), "--collect-submodules", "r6playbook", "--hidden-import", "pystray._win32",
             "--paths", str(ROOT)]
     for src, dest in datas:
         args += ["--add-data", f"{src}{sep}{dest}"]
-    for m in COLLECT_ALL:
+    for m in collect:
         args += ["--collect-all", m]
-    for m in EXCLUDE:
+    for m in exclude:
         args += ["--exclude-module", m]
     subprocess.run([sys.executable, "-m", "PyInstaller", *args], check=True, cwd=ROOT)
-    app = DIST / EXE
+    app = dist / EXE
     if not (app / f"{EXE}.exe").exists():
         raise SystemExit("PyInstaller didn't produce the app")
     prune(app)
@@ -324,9 +345,20 @@ def main() -> None:
     ap.add_argument("--publish", action="store_true", help="copy the last build to the team folder's Releases")
     ap.add_argument("--notes", default="", help="one line for the update notice (what's new)")
     ap.add_argument("--skip-app", action="store_true", help="reuse dist/R6 Playbook (only remake the installer)")
+    ap.add_argument("--overwolf", action="store_true",
+                    help="only the helper for the Overwolf app, without voice recognition: dist/helper/")
     a = ap.parse_args()
     if a.publish:
         return publish()
+    if a.overwolf:
+        missing = check(overwolf=True)
+        if missing:
+            raise SystemExit("missing:\n  " + "\n  ".join(missing))
+        make_icon()
+        app = pyinstaller(stage(voice=False), overwolf=True)
+        size = sum(f.stat().st_size for f in app.rglob("*") if f.is_file()) / 1e6
+        log(f"done: {app} ({size:.0f} MB unpacked). Next: cd desktop && npm run build:qa")
+        return
     missing = check()
     if missing:
         raise SystemExit("missing:\n  " + "\n  ".join(missing))

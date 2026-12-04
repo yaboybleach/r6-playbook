@@ -55,6 +55,19 @@ VIDEOS = _videos()
 FROZEN = bool(getattr(sys, "frozen", False))      # the installed app (PyInstaller)
 
 
+def _voice() -> bool:
+    from importlib.util import find_spec
+    try:
+        return find_spec("faster_whisper") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+# Voice recognition (callouts) is in this build. The Overwolf build leaves it out to stay under
+# Overwolf's 400 MB (tools/build.py --overwolf): callouts are then off and their sections hidden.
+VOICE = _voice()
+
+
 def cli_cmd(*args: str) -> list[str]:
     """The command line that runs r6playbook.cli with args, from the source tree or the
     installed app (which has no `python -m`: its exe takes "cli" first, r6playbook.launcher)."""

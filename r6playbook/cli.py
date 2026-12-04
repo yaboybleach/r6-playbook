@@ -95,12 +95,15 @@ def cmd_scan(a):
     n = fill_motion(a.video, rows, layout)
     print(f"motion read on {n} frames in {time.time() - t0:.1f}s")
     callouts = None
-    if not a.no_listen:
+    from .paths import VOICE
+    if not VOICE and not a.no_listen:
+        print("no voice recognition in this build: listening skipped")
+    if not a.no_listen and VOICE:
         prog.set("listening")
         callouts = scan_listen(a.video, rows, a.map, a.out)
     prog.set("analysis")
     analyze_matches(rows, a.out, a.map, a.side, parse_loadouts(a), video=a.video, callouts=callouts,
-                    callouts_on=not a.no_listen)
+                    callouts_on=not a.no_listen and VOICE)
     if a.out:                               # for the app's ETA (r6playbook.progress.scan_rate)
         from .progress import save_timing
         save_timing(a.out, (a.end if a.end is not None else src.duration) - a.start, time.time() - started, a.jobs)

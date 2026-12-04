@@ -28,8 +28,19 @@ type Log = (line: string) => void;
 type State = "idle" | "starting" | "recording" | "stopping";
 
 export interface RecorderSettings {
-  folder: string; // the player's recordings folder (settings.json "replays")
+  folder: string; // the player's recordings folder (Settings > General)
   fps: number;
+  mic?: string | null; // a microphone's name (Settings > Audio); empty: Windows' default
+  monitor?: number | null; // 1 = main, then left to right (as the app numbers them); empty: main
+}
+
+/** The player's monitor number -> an Electron display: 1 = the main one, then left to right
+ * (r6playbook numbers them this way in Settings). */
+export function displayFor(monitor: number | null | undefined): Electron.Display {
+  const main = screen.getPrimaryDisplay();
+  const rest = screen.getAllDisplays().filter((d) => d.id !== main.id).sort((a, b) => a.bounds.x - b.bounds.x);
+  const all = [main, ...rest];
+  return (monitor && all[monitor - 1]) || main;
 }
 
 function stamp(d = new Date()): string {
@@ -58,6 +69,7 @@ export class MatchRecorder {
     private settings: () => Promise<RecorderSettings>,
     private log: Log,
     private onSaved: (video: string) => Promise<boolean> = async () => false,
+    private metaDir: string = "", // each recording's notes (<data>/recordings/<name>.json)
   ) {
     events.on("phase", (p: string) => {
       if (p === "loading") void this.start("loading");
@@ -140,11 +152,13 @@ export class MatchRecorder {
     const b = await this.rec.createSettingsBuilder({ includeDefaultAudioSources: false });
     b.addGameSource({ name: "siege", gameProcess: this.siege.pid ?? this.siege.exe, captureCursor: false, captureOverlays: false });
     b.addApplicationAudioCapture({ processName: this.siege.exe }, { tracks: T1 | T2 });
-    b.addAudioDefaultCapture("input", {}, { tracks: T1 | T3 });
+    // the microphone chosen in Settings > Audio, by its name; Windows' default when none or gone
+    const mic = s.mic ? await this.inputDevice(s.mic) : null;
+    if (mic) b.addAudioCapture({ id: mic.id, name: mic.name }, { tracks: T1 | T3 });
+    else b.addAudioDefaultCapture("input", {}, { tracks: T1 | T3 });
     b.addApplicationAudioCapture({ processName: "Discord.exe" }, { tracks: T1 | T4 });
-    // The game's monitor at its full resolution (the primary one: Siege runs there for nearly
-    // everyone; the Python recorder's monitor choice comes over in phase 6).
-    const d = screen.getPrimaryDisplay();
+    // The game's monitor (Settings > General: the one Siege is on) at its full resolution
+    const d = displayFor(s.monitor);
     const w = Math.round(d.size.width * d.scaleFactor), h = Math.round(d.size.height * d.scaleFactor);
     const fps = s.fps || 60;
     b.videoSettings.baseWidth = b.videoSettings.outputWidth = w;
@@ -164,7 +178,7 @@ export class MatchRecorder {
     this.lastStats = null;
     try {
       const s = await this.settings();
-      const folder = path.join(s.folder, "Overwolf");
+      const folder = s.folder;
       fs.mkdirSync(folder, { recursive: true });
       const base = path.join(folder, `R6Playbook_${stamp()}`);
       const settings = await this.captureSettings(s);
@@ -226,7 +240,7 @@ export class MatchRecorder {
         }
       } else {
         const meta = {
-          video: path.basename(file),
+          video: file,
           start_epoch: a?.startTimeEpoch,
           duration_ms: a?.duration,
           game_events: this.gepFile,
@@ -235,7 +249,8 @@ export class MatchRecorder {
           error: a?.hasError ? (a?.error ?? a?.reason) : null,
         };
         try {
-          fs.writeFileSync(file.replace(/\.[^.\\/]+$/, "") + ".json", JSON.stringify(meta, null, 1));
+          fs.mkdirSync(this.metaDir, { recursive: true });
+          fs.writeFileSync(this.metaFile(file), JSON.stringify(meta, null, 1));
         } catch (e) {
           this.log(`recorder: couldn't write the sidecar: ${(e as Error).message}`);
         }
@@ -252,7 +267,7 @@ export class MatchRecorder {
   /** Give a saved recording to the helper; its .json notes when that worked. */
   private async handOver(video: string): Promise<void> {
     if (!(await this.onSaved(video))) return; // tried again on the next start (handOverLeftovers)
-    const side = video.replace(/\.[^.\\/]+$/, "") + ".json";
+    const side = this.metaFile(video);
     try {
       const meta = JSON.parse(fs.readFileSync(side, "utf8"));
       meta.handed_over = new Date().toISOString();
@@ -264,17 +279,11 @@ export class MatchRecorder {
 
   /** Recordings saved but never handed to the helper (the app closed or crashed first). */
   async handOverLeftovers(): Promise<void> {
-    let folder: string;
-    try {
-      folder = path.join((await this.settings()).folder, "Overwolf");
-      if (!fs.existsSync(folder)) return;
-    } catch {
-      return;
-    }
-    for (const f of fs.readdirSync(folder).filter((n) => n.endsWith(".json")).sort()) {
+    if (!this.metaDir || !fs.existsSync(this.metaDir)) return;
+    for (const f of fs.readdirSync(this.metaDir).filter((n) => n.endsWith(".json")).sort()) {
       try {
-        const meta = JSON.parse(fs.readFileSync(path.join(folder, f), "utf8"));
-        const video = path.join(folder, meta.video || f.replace(/\.json$/, ".mp4"));
+        const meta = JSON.parse(fs.readFileSync(path.join(this.metaDir, f), "utf8"));
+        const video: string = meta.video || "";
         if (!meta.handed_over && !meta.error && fs.existsSync(video)) {
           this.log(`recorder: handing over ${path.basename(video)} (not handed over before)`);
           await this.handOver(video);
@@ -282,6 +291,21 @@ export class MatchRecorder {
       } catch {
         /* a broken sidecar: skip it */
       }
+    }
+  }
+
+  /** A recording's notes file: <data>/recordings/<its name>.json (not beside the video: the app
+   * renames recordings after their scan). */
+  private metaFile(video: string): string {
+    return path.join(this.metaDir, path.basename(video).replace(/\.[^.]+$/, "") + ".json");
+  }
+
+  private async inputDevice(name: string): Promise<{ id: string; name: string } | null> {
+    try {
+      const info = await this.rec.queryInformation();
+      return (info?.audio?.inputDevices || []).find((d: any) => d.name === name) || null;
+    } catch {
+      return null;
     }
   }
 

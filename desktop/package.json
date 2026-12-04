@@ -20,7 +20,8 @@
     "build": "tsc -p .",
     "start": "npm run build && dotenv --override --no-expand -- ow-electron .",
     "start:test-ad": "npm run build && dotenv --override --no-expand -- ow-electron --test-ad .",
-    "build:ow-electron": "npm run build && dotenv --override --no-expand -- ow-electron-builder --publish=never"
+    "build:ow-electron": "npm run build && dotenv --override --no-expand -- ow-electron-builder --publish=never",
+    "build:qa": "npm run build && ow-electron-builder --publish=never -c.overwolf.requireSigning=false"
   },
   "devDependencies": {
     "@overwolf/ow-electron": "44.11.3",
@@ -50,7 +51,22 @@
             "x64"
           ]
         }
-      ]
+      ],
+      "artifactName": "R6PlaybookOverwolf-Setup-${version}.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "../dist/helper/R6 Playbook",
+        "to": "helper",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
     }
   }
 }

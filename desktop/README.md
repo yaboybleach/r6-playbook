@@ -16,6 +16,19 @@ load. `shell.log` in `%LOCALAPPDATA%\R6 Playbook\logs` says which packages are r
 
 Only one R6 Playbook runs at a time: quit an installed beta (its tray icon) first.
 
+## Build the installer
+
+1. The helper, without voice recognition (to stay under Overwolf's 400 MB):
+   `python tools/build.py --overwolf` (from the repo root). It goes to `dist/helper/R6 Playbook/`.
+2. `npm run build:qa` in `desktop/`: an unsigned installer in `desktop/build/`, with the helper in
+   `resources/helper/`. This is the kind Overwolf's first QA submission wants. Overwolf signs it
+   for QA.
+3. From the first release on: `npm run build:ow-electron`, which signs with `OW_BUILD_KEY` and our
+   certificate (see docs/plan_ow_electron.md).
+
+An installed build that isn't signed opens and runs the helper, but Overwolf's game events and
+recorder only load in dev mode (`npm start`) or once signed.
+
 ## Files
 
 - `src/main.ts`: the window, the play caller window, the tray, single instance, the analytics
@@ -29,3 +42,4 @@ Only one R6 Playbook runs at a time: quit an installed beta (its tray icon) firs
 - `R6PB_PYTHON`: the Python that runs the helper (default: the repo's `.venv`).
 - `R6PB_HELPER_EXE`: run a frozen helper instead, for example `..\dist\R6 Playbook\R6 Playbook.exe`.
 - `R6PB_PORT`: the helper's port (default 8766).
+- `R6PB_OW_RECORDER=0`: record with the helper's own recorder instead of Overwolf's (dev only).

@@ -17,7 +17,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-from ..paths import VIDEOS, cli_cmd, data as _data  # noqa: E402
+from ..paths import VIDEOS, VOICE, cli_cmd, data as _data  # noqa: E402
 SETTINGS = _data("app_settings.json")
 SCAN_POLL_S = 15.0                         # how often a waiting scan checks whether Siege is closed
 SCANS = _data("recorded")          # where scans of new recordings go
@@ -62,11 +62,20 @@ def load_settings(path: Path = SETTINGS) -> dict:
             s.update({k: v for k, v in json.loads(path.read_text(encoding="utf-8")).items() if k in DEFAULTS})
         except (OSError, ValueError):
             pass
+    if not VOICE:                       # a build without voice recognition: no callouts to hear
+        s["callouts"] = "off"
     return s
 
 
 def clean_settings(new: dict, old: dict) -> dict:
     """Only known keys, with sane types and ranges."""
+    s = _clean_settings(new, old)
+    if not VOICE:
+        s["callouts"] = "off"
+    return s
+
+
+def _clean_settings(new: dict, old: dict) -> dict:
     s = dict(old)
     for k, v in new.items():
         if k not in DEFAULTS:
@@ -2271,7 +2280,7 @@ class Service:
         disk = shutil.disk_usage(replays if replays.exists() else replays.anchor or ROOT)
         return {"recorder": {"state": state, **info}, "game_running": game_running(),
                 "disk_free_gb": round(disk.free / 1e9, 1), "recordings": recordings(replays),
-                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time(),
+                "scans": scans[-5:], "log": log, "settings": settings, "time": time.time(), "voice": VOICE,
                 "messages_unread": self.unread_messages}
 
 
