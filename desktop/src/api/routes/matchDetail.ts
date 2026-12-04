@@ -34,16 +34,8 @@ export function clockTxt(c: any, prep: boolean | "ban" = false): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-const STRATBOOK = "https://stratbook.gg/maps/";
-const SLUGS: Record<string, string> = {
-  bank: "bank", border: "border", calypsocasino: "casino", chalet: "chalet", clubhouse: "clubhouse", coastline: "coastline", consulate: "consulate",
-  fortress: "fortress", kafedostoyevsky: "kafe-dostoyevsky", kafe: "kafe-dostoyevsky", kanal: "kanal", lair: "lair", nighthavenlabs: "nighthaven-labs",
-  oregon: "oregon", outback: "outback", skyscraper: "skyscraper", themepark: "theme-park", villa: "villa",
-};
-export function stratbook(map: any): string | null {
-  const slug = SLUGS[String(map || "").toLowerCase().replace(/[^a-z0-9]/g, "")];
-  return slug ? STRATBOOK + slug : null;
-}
+export { stratbook } from "../../core/maps";
+import { stratbook } from "../../core/maps";
 
 const phaseClock = (p: any) => clockTxt(p.clock_s, p.phase === "ban" ? "ban" : p.phase === "prep");
 const push = (m: Map<string, any[]>, k: string, v: any) => {

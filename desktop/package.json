@@ -80,7 +80,9 @@
           "operators.json",
           "operator_overrides.json",
           "maps.json",
-          "starter_plays.json"
+          "starter_plays.json",
+          "strategy_terms.json",
+          "roles.json"
         ]
       }
     ],

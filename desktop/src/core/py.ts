@@ -87,3 +87,18 @@ export function parseLocal(s: string): Date | null {
   if (!m) return null;
   return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
 }
+
+/** Python's f"{x:.{d}f}": the exact value rounded, true halves to even (JS toFixed sends them up). */
+export const pyFixed = (x: number, d: number): string => pyRound(x, d).toFixed(d);
+
+/** Python's comparison of two tuples of strings/numbers (None sorts first here; Python would raise). */
+export function cmpTuple(a: any[], b: any[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i], y = b[i];
+    if (x === y) continue;
+    if (x == null) return -1;
+    if (y == null) return 1;
+    return x < y ? -1 : 1;
+  }
+  return a.length - b.length;
+}

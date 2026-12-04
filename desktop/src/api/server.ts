@@ -11,6 +11,7 @@
  */
 import * as fs from "fs";
 import * as http from "http";
+import { ForbiddenError, UserError } from "../core/errors";
 
 
 export type Json = Record<string, any> | any[] | null;
@@ -84,6 +85,7 @@ export class ApiServer {
     } catch (e: any) {
       if (res.headersSent) return void res.end();
       if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      if (e instanceof UserError || e instanceof ForbiddenError) return send(res, e.status, { error: e.message });
       this.log(`api: ${req.method} ${req.url}: ${e?.stack || e}`);
       send(res, 500, { error: String(e?.message || e) });
     }

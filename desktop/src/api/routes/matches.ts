@@ -15,15 +15,8 @@ import * as scrims from "../../core/scrims";
 import { loadSettings } from "../settings";
 import { ApiServer, HttpError, send, sendFile } from "../server";
 
-export const MAP_NAMES = ["Bank", "Border", "Calypso Casino", "Chalet", "Close Quarter", "Clubhouse", "Coastline", "Consulate", "Emerald Plains",
-  "Favela", "Fortress", "Hereford Base", "House", "Kafe Dostoyevsky", "Kanal", "Lair", "Nighthaven Labs", "Oregon", "Outback",
-  "Presidential Plane", "Skyscraper", "Stadium Alpha", "Stadium Bravo", "Theme Park", "Tower", "Villa", "Yacht"];
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-export function mapTitle(s: any): string {
-  if (!s) return "Unknown map";
-  return MAP_NAMES.find((n) => slug(n) === slug(String(s))) || pyTitle(String(s));
-}
+export { MAP_NAMES, mapTitle } from "../../core/maps";
+import { mapTitle } from "../../core/maps";
 
 const stem = (p: string) => path.basename(p).replace(/\.[^.]*$/, "");
 export const exists = (p: string | null | undefined) => Boolean(p) && fs.existsSync(p as string);

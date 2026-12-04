@@ -12,6 +12,7 @@ import { data as dataPath, pageDir } from "./api/paths";
 import { dataDir, setDataDir } from "./core/gameData";
 import { importLogs } from "./core/gepMatch";
 import { latestSeason } from "./core/replays";
+import { coachRoutes } from "./api/routes/coach";
 import { homeRoutes } from "./api/routes/home";
 import { matchDetailRoutes } from "./api/routes/matchDetail";
 import { matchRoutes } from "./api/routes/matches";
@@ -344,6 +345,7 @@ function start(): void {
       const ctx = { db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json"), profile: dataPath("profile.json"), playbookDir: dataPath() };
       matchDetailRoutes(api, ctx);
       homeRoutes(api, ctx);
+      coachRoutes(api, ctx);
       await api.listen(PORT).catch((e: any) => {
         throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
       });

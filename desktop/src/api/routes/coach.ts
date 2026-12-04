@@ -1,0 +1,48 @@
+/** The Playbook, Profile and Tips routes (r6playbook/app/server.py), answered from api/coach.ts. */
+import * as playbook from "../../core/playbook";
+import * as profile from "../../core/profile";
+import { UserError } from "../../core/errors";
+import * as coach from "../coach";
+import { ApiServer, HttpError } from "../server";
+
+export function coachRoutes(api: ApiServer, c: coach.Ctx): void {
+  api.on("GET", "/api/playbook", (req) => coach.playbookView(c, req.query.get("map"), req.query.get("side"), req.query.get("site")));
+  api.on("GET", "/api/playbook/thread", (req) => coach.teamPlayThread(c, req.query.get("play") || ""));
+  api.on("GET", "/api/profile", () => coach.profileView(c));
+  api.on("POST", "/api/profile", (req) => {
+    profile.save(req.body || {}, c.profile);
+    return coach.profileView(c);
+  });
+  api.on("GET", "/api/tips", () => coach.tips(c));
+  const b = (req: any) => req.body || {};
+  const id = (req: any) => String(b(req).id || "");
+  const post: Record<string, (req: any) => any> = {
+    "/api/playbook/call": (req) => coach.playCall(c, b(req)),
+    "/api/playbook/uncall": (req) => ({ removed: playbook.uncall(id(req), coach.playCalls(c)) }),
+    "/api/playbook/save": (req) => playbook.save(b(req).play || {}, coach.playStore(c)),
+    "/api/playbook/remove": (req) => ({ removed: playbook.remove(id(req), coach.playStore(c)) }),
+    "/api/playbook/team/share": (req) => coach.teamPlayShare(c, b(req).play || {}),
+    "/api/playbook/team/remove": (req) => ({ removed: coach.teamPlayRemove(c, id(req)) }),
+    "/api/playbook/team/comment": (req) => coach.teamPlayComment(c, b(req)),
+    "/api/playbook/team/decide": (req) => coach.teamPlayDecide(c, b(req)),
+    "/api/playbook/team/comment/edit": (req) => coach.teamPlayCommentEdit(c, b(req)),
+    "/api/playbook/team/comment/delete": (req) => ({ removed: coach.teamPlayCommentDelete(c, b(req)) }),
+    "/api/playbook/team/comment/mark": (req) => coach.teamPlayCommentMark(c, b(req)),
+    "/api/playbook/favorite": (req) => {
+      const pid = id(req), on = Boolean(b(req).on);
+      if (on && !coach.playUses(c).plays.some((p) => p.id === pid)) throw new UserError("no such play");
+      return { favorites: playbook.setFavorite(pid, on, coach.playStore(c)) };
+    },
+    "/api/caller/order": (req) => {
+      const cur = playbook.favorites(coach.playStore(c));
+      const want = (b(req).ids || []).map(String).filter((i: string) => cur.includes(i));
+      const order = [...new Set([...want, ...cur])];
+      playbook.setFavorites(order, coach.playStore(c));
+      return { favorites: order };
+    },
+  };
+  for (const [p, fn] of Object.entries(post)) api.on("POST", p, fn);
+  api.on("POST", "/api/playbook/*", () => {
+    throw new HttpError(404, "not found");
+  });
+}

@@ -37,3 +37,27 @@ export function matches(db: string): HistoryMatch[] {
     con.close();
   }
 }
+
+/** Every stored fight, with its match's prefix, video, map and date added (keys starting "_"). */
+export function fights(db: string): any[] {
+  const con = open(db);
+  if (!con) return [];
+  try {
+    const rows = con
+      .prepare("select m.prefix, m.video, m.map, m.played, f.data from fights f join matches m on m.id = f.match_id order by m.played, m.prefix, f.n")
+      .all() as any[];
+    return rows.map((r) => ({ ...JSON.parse(r.data), _match: r.prefix, _video: r.video, _map: r.map || "unknown", _played: r.played }));
+  } finally {
+    con.close();
+  }
+}
+
+export function matchCount(db: string): number {
+  const con = open(db);
+  if (!con) return 0;
+  try {
+    return Number((con.prepare("select count(*) as n from matches").get() as any).n);
+  } finally {
+    con.close();
+  }
+}
