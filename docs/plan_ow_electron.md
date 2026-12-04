@@ -407,7 +407,48 @@ Built and run on this PC (2026-12-03):
     The scan still gives fights, rooms, utility and "shot first".
   - **The playlist names the queue,** so the replay reader is no longer needed for Solo/Duo vs
     Flex.
-- **Phase 2 is done.**
+- **Phase 2 is done** (21a9192).
+
+## Phase 3 status (2026-12-04)
+
+Built and tested in one match (below):
+- **`desktop/src/recorder.ts`:** Overwolf's recorder, OBS game capture of Siege's process (pid from
+  the utility package's `game-launched`).
+  - **Start:** phase `loading`, or `match_start` if loading was missed. The ban phase and the
+    first round are in the file.
+  - **Stop:** 5 s after `match_end`, or when Siege closes. Without a `match_start` within 5
+    minutes of `loading`, the file is deleted (a dodge or a crash).
+  - **Video:** the primary monitor's full resolution at the player's fps, ~0.1 bit per pixel
+    per frame (12 Mb/s at 1080p60), a keyframe every 2 s, fragmented MP4. The best encoder the
+    recorder finds (GPU first).
+  - **Audio:** track 1 the mix, 2 Siege's process, 3 the default mic, 4 `Discord.exe`. This is
+    the helper's layout, so voice and team tracks work unchanged.
+  - **Files:** `<recordings>/Overwolf/R6Playbook_<date>.mp4`, apart from the helper's until
+    phase 4. Each has a `.json` beside it: start time, length, the game event log, recorder stats
+    and performance warnings.
+  - The start and stop are also written into the game event log, on its clock.
+  - On Quit, the recording is finished before the helper is stopped.
+- **Opt-in while tested:** `R6PB_OW_RECORDER=1` in `desktop/.env`. The helper then starts with
+  `--no-recorder`, so its own recorder doesn't start by itself or by its hotkey.
+- **First recorded match (2026-12-04, Quick Match, Favela, 3 rounds, 529 s):**
+  - 1920×1080 at 60 fps, NVENC H.264, 12.4 Mb/s, 857 MB;
+  - **0 of 31,778 frames dropped by the encoder**, 12 of 32,031 skipped while composing, no
+    performance warnings;
+  - the recorder used 1% CPU and 246 MB;
+  - all four tracks are there: the mix (sound 44% of the time), Siege (38%), the mic (7%, when
+    the player spoke), Discord (silent);
+  - recording began 12 s after `loading` (OBS start-up), so `match_start` is 10 s into the video;
+    it stopped 6 s after `match_end`.
+- **Findings for phase 4:**
+  - when the shell starts in the lobby, Siege reports the previous match's score, map and mode.
+    Trust match data only between `match_start` and `match_end`;
+  - a `loading` phase also comes when leaving a match. It's harmless while recording, and a false
+    start with no match is deleted after 5 minutes.
+- **The player:** FPS in game felt normal. They weren't in a Discord call, so track 4 being silent
+  is expected.
+- **Phase 3 is done.** Left for later:
+  - Discord on track 4, checked in a call;
+  - the player's chosen mic and monitor (settings.json `mic`, `monitor`), in phase 6.
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6

@@ -61,9 +61,12 @@ ALREADY_RUNNING = 3                     # exit code: another copy has the app (t
 
 
 def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None,
-        headless: bool = False, parent_pid: int | None = None, token: str | None = None) -> int:
+        headless: bool = False, parent_pid: int | None = None, token: str | None = None,
+        recorder: bool = True) -> int:
     """The app. headless: the helper of the desktop shell (desktop/, ow-electron), which owns the
-    window, tray and notifications; see r6playbook.app.shell. Returns an exit code."""
+    window, tray and notifications; see r6playbook.app.shell. recorder False: the shell records
+    (Overwolf's recorder), so this app's own recorder doesn't start by itself or by its hotkey.
+    Returns an exit code."""
     from .confine import confine_children
     from .single import Instance
     from .window import WindowProcess
@@ -100,7 +103,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
     url = f"http://localhost:{port}/"
     instance.publish(port, srv.token)
     print(f"{TITLE}: {url}")
-    if service.settings.get("watch"):
+    if service.settings.get("watch") and recorder:
         service.start_recorder(now=False)
 
     def first_sync():                   # scans made while the app was closed, scans left unfinished
@@ -252,7 +255,10 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         from .hotkeys import beep
         vol = service.settings.get("sound_volume", 35)
         sound = (lambda k: beep(k, vol)) if service.settings.get("call_sound", True) else (lambda k: None)
-        if name == "record":
+        if name == "record" and not recorder:
+            service._log("recording is done by the desktop shell (Overwolf's recorder)")
+            sound("error")
+        elif name == "record":
             if service.running:
                 service.stop_recorder()
                 sound("off")

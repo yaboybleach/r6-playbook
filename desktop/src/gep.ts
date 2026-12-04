@@ -9,6 +9,7 @@
  * for phase 4 (match pages built from events). It holds other players' in-game names, so it stays
  * on this PC like the rest of the data folder, and only the newest KEEP logs are kept.
  */
+import { EventEmitter } from "events";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -19,13 +20,22 @@ const DOCUMENTED = ["game_info", "match", "match_info", "roster", "kill", "death
 
 type Log = (line: string) => void;
 
-export class GameEventLog {
+/**
+ * Also tells the rest of the shell what happens, as events:
+ *   "phase" (phase)          game_info/phase: lobby, loading, announce, ..., round_results
+ *   "match-start"            match_info/match_start
+ *   "match-end"              match_info/match_end
+ *   "exit"                   Siege closed
+ */
+export class GameEventLog extends EventEmitter {
   private gep: any = null;
   private file: string | null = null;
   private started = 0;
   private lines = 0;
 
-  constructor(private dir: string, private log: Log) {}
+  constructor(private dir: string, private log: Log) {
+    super();
+  }
 
   get current(): string | null {
     return this.file;
@@ -45,6 +55,7 @@ export class GameEventLog {
       if (gameId !== SIEGE) return;
       this.note("game-exit");
       this.end();
+      this.emit("exit");
     });
     gep.on("elevated-privileges-required", (_e: unknown, gameId: number) => {
       if (gameId !== SIEGE) return;
@@ -52,11 +63,15 @@ export class GameEventLog {
       this.note("elevated-privileges-required");
     });
     gep.on("new-game-event", (_e: unknown, gameId: number, d: any) => {
-      if (gameId === SIEGE) this.write({ type: "event", feature: d?.feature, key: d?.key, value: d?.value });
+      if (gameId !== SIEGE) return;
+      this.write({ type: "event", feature: d?.feature, key: d?.key, value: d?.value });
+      if (d?.key === "match_start") this.emit("match-start");
+      else if (d?.key === "match_end") this.emit("match-end");
     });
     gep.on("new-info-update", (_e: unknown, gameId: number, d: any) => {
-      if (gameId === SIEGE)
-        this.write({ type: "info", feature: d?.feature, category: d?.category, key: d?.key, value: d?.value });
+      if (gameId !== SIEGE) return;
+      this.write({ type: "info", feature: d?.feature, category: d?.category, key: d?.key, value: d?.value });
+      if (d?.key === "phase" && typeof d.value === "string") this.emit("phase", d.value);
     });
     gep.on("error", (_e: unknown, gameId: number, error: string) => {
       this.log(`game events error (${gameId}): ${error}`);
@@ -125,7 +140,8 @@ export class GameEventLog {
     this.file = null;
   }
 
-  private note(key: string, value?: unknown): void {
+  /** A line from elsewhere in the shell (the recorder's start and stop), on the same clock. */
+  note(key: string, value?: unknown): void {
     this.write({ type: "note", key, value });
   }
 

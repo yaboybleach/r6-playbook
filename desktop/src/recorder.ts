@@ -1,0 +1,220 @@
+/**
+ * The match recorder on Overwolf's recorder package (OBS game capture), phase 3 of
+ * docs/plan_ow_electron.md. Started and stopped by Siege's game events (gep.ts):
+ *
+ *   phase "loading" (or match_start)  start: the ban phase and the first round are in the file
+ *   match_end                         stop END_PAD_MS later
+ *   Siege closed                      stop
+ *   no match_start within NO_MATCH_MS after "loading" (a dodge, a crash): stop and delete
+ *
+ * Audio tracks, as the Python recorder writes them (r6playbook.audio): 1 the mix, 2 Siege's own
+ * sound (game, in-game voice, announcer), 3 the microphone, 4 Discord.
+ *
+ * Files go to <recordings folder>/Overwolf/R6Playbook_<date>.mp4 (kept apart from the Python
+ * recorder's until phase 4 hands them to the helper), each with a <file>.json beside it: when it
+ * started and the game event log it belongs to.
+ */
+import { screen } from "electron";
+import * as fs from "fs";
+import * as path from "path";
+import type { GameEventLog } from "./gep";
+
+export const SIEGE = 10826;
+const T1 = 1, T2 = 2, T3 = 4, T4 = 8; // AudioTracks bitmask
+const END_PAD_MS = 5_000;
+const NO_MATCH_MS = 5 * 60_000;
+
+type Log = (line: string) => void;
+type State = "idle" | "starting" | "recording" | "stopping";
+
+export interface RecorderSettings {
+  folder: string; // the player's recordings folder (settings.json "replays")
+  fps: number;
+}
+
+function stamp(d = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())}-${d.getFullYear()}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
+}
+
+export class MatchRecorder {
+  private rec: any = null;
+  private state: State = "idle";
+  private file: string | null = null;
+  private gepFile: string | null = null; // the event log at the start (it closes with Siege)
+  private matchStarted = false;
+  private noMatchTimer: NodeJS.Timeout | null = null;
+  private stopTimer: NodeJS.Timeout | null = null;
+  private siege: { pid?: number; exe: string } = { exe: "RainbowSix.exe" };
+  private lastStats: any = null;
+  private warnings: string[] = [];
+
+  constructor(
+    private events: GameEventLog,
+    private settings: () => RecorderSettings,
+    private log: Log,
+  ) {
+    events.on("phase", (p: string) => {
+      if (p === "loading") void this.start("loading");
+    });
+    events.on("match-start", () => {
+      this.matchStarted = true;
+      this.clearNoMatch();
+      if (this.state === "idle") void this.start("match_start");
+    });
+    events.on("match-end", () => {
+      if (this.state !== "recording" && this.state !== "starting") return;
+      if (this.stopTimer) clearTimeout(this.stopTimer);
+      this.stopTimer = setTimeout(() => void this.stop("match_end"), END_PAD_MS);
+    });
+    events.on("exit", () => void this.stop("siege closed"));
+  }
+
+  /** The utility package: where Siege's process is (game capture wants it). */
+  attachUtility(utility: any): void {
+    utility.on("game-launched", (g: any) => {
+      if (g?.classId !== SIEGE && g?.id !== SIEGE) return;
+      const exe = g.processInfo?.fullPath ? path.basename(g.processInfo.fullPath) : this.siege.exe;
+      this.siege = { pid: g.processInfo?.pid, exe };
+      this.log(`recorder: Siege is ${exe} (pid ${this.siege.pid ?? "?"})`);
+    });
+    void utility.trackGames({ gamesIds: [SIEGE] }).catch((e: Error) => this.log(`recorder: can't track Siege: ${e.message}`));
+  }
+
+  attach(rec: any): void {
+    if (this.rec) return;
+    this.rec = rec;
+    rec.on("recording-started", (a: any) => this.log(`recorder: recording ${a?.filePath ?? ""}`));
+    rec.on("recording-stopped", (a: any) => this.stopped(a));
+    rec.on("stats", (s: any) => (this.lastStats = s));
+    rec.on("performance-warning", (w: any) => {
+      const line = `${w.type} ${w.percentage}% (${w.skippedFrames} of ${w.totalFrames} frames)`;
+      this.warnings.push(line);
+      this.log(`recorder: performance warning: ${line}`);
+    });
+    this.log("recorder: ready");
+  }
+
+  private clearNoMatch(): void {
+    if (this.noMatchTimer) clearTimeout(this.noMatchTimer);
+    this.noMatchTimer = null;
+  }
+
+  private async captureSettings(): Promise<any> {
+    const s = this.settings();
+    const b = await this.rec.createSettingsBuilder({ includeDefaultAudioSources: false });
+    b.addGameSource({ name: "siege", gameProcess: this.siege.pid ?? this.siege.exe, captureCursor: false, captureOverlays: false });
+    b.addApplicationAudioCapture({ processName: this.siege.exe }, { tracks: T1 | T2 });
+    b.addAudioDefaultCapture("input", {}, { tracks: T1 | T3 });
+    b.addApplicationAudioCapture({ processName: "Discord.exe" }, { tracks: T1 | T4 });
+    // The game's monitor at its full resolution (the primary one: Siege runs there for nearly
+    // everyone; the Python recorder's monitor choice comes over in phase 6).
+    const d = screen.getPrimaryDisplay();
+    const w = Math.round(d.size.width * d.scaleFactor), h = Math.round(d.size.height * d.scaleFactor);
+    const fps = s.fps || 60;
+    b.videoSettings.baseWidth = b.videoSettings.outputWidth = w;
+    b.videoSettings.baseHeight = b.videoSettings.outputHeight = h;
+    b.videoSettings.fps = fps;
+    // ~0.1 bit per pixel per frame: 12 Mb/s at 1080p60, 22 Mb/s at 1440p60
+    b.videoEncoderSettings.bitrate = Math.max(6000, Math.min(40000, Math.round((w * h * fps * 0.1) / 1000)));
+    b.videoEncoderSettings.keyint_sec = 2; // seeking in match review
+    return b.build();
+  }
+
+  async start(why: string): Promise<void> {
+    if (!this.rec || this.state !== "idle") return;
+    this.state = "starting";
+    this.matchStarted = why === "match_start";
+    this.warnings = [];
+    this.lastStats = null;
+    const folder = path.join(this.settings().folder, "Overwolf");
+    try {
+      fs.mkdirSync(folder, { recursive: true });
+      const base = path.join(folder, `R6Playbook_${stamp()}`);
+      const settings = await this.captureSettings();
+      await this.rec.startRecording(
+        { filePath: base, fileFormat: "fragmented_mp4", audioTrack: T1 | T2 | T3 | T4, autoShutdownOnGameExit: true },
+        settings,
+      );
+      this.file = base;
+      this.gepFile = this.events.current;
+      this.state = "recording";
+      this.events.note("recording-start", { file: base, why, epoch: Date.now() });
+      this.log(`recorder: started (${why}): ${base} ${settings.videoSettings.baseWidth}x${settings.videoSettings.baseHeight}@${settings.videoSettings.fps} ${settings.videoEncoderSettings.type} ${settings.videoEncoderSettings.bitrate} kb/s`);
+      if (!this.matchStarted) {
+        this.noMatchTimer = setTimeout(() => void this.stop("no match", true), NO_MATCH_MS);
+      }
+    } catch (e: any) {
+      this.state = "idle";
+      this.log(`recorder: couldn't start: ${e?.codeStr ?? ""} ${e?.message ?? e}`);
+    }
+  }
+
+  private discard = false;
+
+  async stop(why: string, discard = false): Promise<void> {
+    this.clearNoMatch();
+    if (this.stopTimer) clearTimeout(this.stopTimer);
+    this.stopTimer = null;
+    if (!this.rec || (this.state !== "recording" && this.state !== "starting")) return;
+    this.state = "stopping";
+    this.discard = discard;
+    this.log(`recorder: stopping (${why})`);
+    try {
+      await this.rec.stopRecording();
+    } catch (e: any) {
+      this.log(`recorder: stop failed: ${e?.codeStr ?? ""} ${e?.message ?? e}`);
+      this.state = "idle";
+    }
+  }
+
+  private stopped(a: any): void {
+    const file: string | undefined = a?.filePath;
+    const st = a?.stats ?? this.lastStats;
+    const skipped = st ? `${st.outputSkippedFrames}/${st.outputTotalFrames} output, ${st.renderSkippedFrames}/${st.renderTotalFrames} render frames skipped` : "no stats";
+    this.log(
+      `recorder: stopped: ${file ?? "(no file)"} ${Math.round((a?.duration ?? 0) / 1000)} s` +
+        `${a?.hasError ? ` ERROR ${a?.error ?? a?.reason}` : ""}; ${skipped}`,
+    );
+    this.events.note("recording-stop", { file, duration_ms: a?.duration, start_epoch: a?.startTimeEpoch, error: a?.error, reason: a?.reason });
+    if (file && fs.existsSync(file)) {
+      if (this.discard) {
+        try {
+          fs.unlinkSync(file);
+          this.log(`recorder: deleted ${file}: no match started`);
+        } catch (e) {
+          this.log(`recorder: couldn't delete ${file}: ${(e as Error).message}`);
+        }
+      } else {
+        const meta = {
+          video: path.basename(file),
+          start_epoch: a?.startTimeEpoch,
+          duration_ms: a?.duration,
+          game_events: this.gepFile,
+          stats: st,
+          performance_warnings: this.warnings,
+          error: a?.hasError ? (a?.error ?? a?.reason) : null,
+        };
+        try {
+          fs.writeFileSync(file.replace(/\.[^.\\/]+$/, "") + ".json", JSON.stringify(meta, null, 1));
+        } catch (e) {
+          this.log(`recorder: couldn't write the sidecar: ${(e as Error).message}`);
+        }
+      }
+    }
+    this.state = "idle";
+    this.file = null;
+    this.discard = false;
+  }
+
+  get busy(): boolean {
+    return this.state !== "idle";
+  }
+
+  /** Stop and wait for the file to be finished (app quit). */
+  async finish(timeoutMs = 30_000): Promise<void> {
+    await this.stop("app quit");
+    const end = Date.now() + timeoutMs;
+    while (this.busy && Date.now() < end) await new Promise((r) => setTimeout(r, 200));
+  }
+}

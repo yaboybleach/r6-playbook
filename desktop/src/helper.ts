@@ -26,6 +26,7 @@ export interface HelperOptions {
   resourcesPath: string;
   repoRoot: string; // dev only: the folder with r6playbook/
   port: number;
+  extraArgs?: string[];
   log: (line: string) => void;
 }
 
@@ -63,7 +64,9 @@ export class Helper extends EventEmitter {
   }
 
   start(): void {
-    const c = command(this.o, ["--headless", "--port", String(this.o.port), "--parent-pid", String(process.pid)]);
+    const c = command(this.o, [
+      "--headless", "--port", String(this.o.port), "--parent-pid", String(process.pid), ...(this.o.extraArgs ?? []),
+    ]);
     if (!fs.existsSync(c.file)) {
       throw new Error(`the helper isn't there: ${c.file}`);
     }

@@ -9,6 +9,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { GameEventLog } from "./gep";
 import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
+import { MatchRecorder, RecorderSettings } from "./recorder";
 
 const TITLE = "R6 Playbook";
 const BG = "#0b0d10"; // the page's --bg
@@ -49,6 +50,25 @@ try {
 
 const gameEvents = new GameEventLog(path.join(DATA, "gep"), (l) => log(l));
 
+// Phase 3: Overwolf's recorder records the matches, and the helper's own recorder stays off.
+// Opt-in while it's tested: R6PB_OW_RECORDER=1 in desktop/.env.
+const OW_RECORDER = process.env.R6PB_OW_RECORDER === "1";
+
+function recorderSettings(): RecorderSettings {
+  let s: any = {};
+  try {
+    s = JSON.parse(fs.readFileSync(path.join(DATA, "settings.json"), "utf8"));
+  } catch {
+    /* defaults */
+  }
+  return {
+    folder: s.replays || path.join(app.getPath("videos"), TITLE),
+    fps: Number(s.fps) || 60,
+  };
+}
+
+const recorder = OW_RECORDER ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l)) : null;
+
 function watchPackages(): void {
   // gep, recorder, utility (package.json). In dev they load only with OW_CLI_EMAIL and OW_CLI_API_KEY.
   const pk = ow?.packages;
@@ -59,6 +79,8 @@ function watchPackages(): void {
   pk.on("ready", (_e, name, version) => {
     log(`Overwolf package ready: ${name} ${version}`);
     if (name === "gep") gameEvents.attach((pk as any).gep); // (OWPackages in the package types)
+    if (name === "recorder") recorder?.attach((pk as any).recorder);
+    if (name === "utility") recorder?.attachUtility((pk as any).utility);
   });
   pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
   pk.on("crashed", (_e, canRecover) => log(`an Overwolf package crashed (recovers: ${canRecover})`));
@@ -223,6 +245,7 @@ function start(): void {
     resourcesPath: process.resourcesPath,
     repoRoot: REPO,
     port: PORT,
+    extraArgs: OW_RECORDER ? ["--no-recorder"] : [],
     log,
   });
 
@@ -238,7 +261,10 @@ function start(): void {
         log("quitting: asking the helper to finish");
         main?.hide();
         caller?.close();
-        void helper.quit();
+        void (async () => {
+          if (recorder?.busy) await recorder.finish(); // the match file is finished first
+          await helper.quit();
+        })();
       }
     }
   });
@@ -272,7 +298,7 @@ function start(): void {
   });
 
   app.whenReady().then(async () => {
-    log(`${TITLE} ${app.getVersion()} (ow-electron: ${Boolean(ow)}; app id: ${process.env.OVERWOLF_APP_UID ?? "-"})`);
+    log(`${TITLE} ${app.getVersion()} (ow-electron: ${Boolean(ow)}; app id: ${process.env.OVERWOLF_APP_UID ?? "-"}; recorder: ${OW_RECORDER ? "Overwolf" : "the helper's"})`);
     watchPackages();
     makeTray();
     createMain();
