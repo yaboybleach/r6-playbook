@@ -35,24 +35,10 @@ HEADER_BYTES = 400_000           # the header is a few KB at the start of each f
 PLAYER_KEYS = {"playerid", "profileid", "playername", "team", "heroname", "alliance",
                "roleimage", "rolename", "roleportrait"}
 
-# worldid -> map (redraskal/r6-dissect dissect/header.go, plus the ImAAhmad fork for Y11 ids).
-# A reworked map gets a new id; the name stays. Ids not listed are learned from scans (learned_maps).
-MAP_IDS = {
-    837214085: "Clubhouse", 1378191338: "Kafe Dostoyevsky", 1460220617: "Kanal", 1767965020: "Yacht",
-    2609218856: "Presidential Plane", 2609221242: "Consulate", 2697268122: "Bartlett University",
-    42090092951: "Coastline", 53627213396: "Tower", 88107330328: "Villa", 126196841359: "Fortress",
-    127951053400: "Hereford Base", 199824623654: "Theme Park", 231702797556: "Oregon", 237873412352: "House",
-    259816839773: "Chalet", 276279025182: "Skyscraper", 305979357167: "Border", 329867321446: "Favela",
-    355496559878: "Bank", 362605108559: "Outback", 365284490964: "Emerald Plains", 270063334510: "Stadium Bravo",
-    378595635123: "Nighthaven Labs", 379218689149: "Consulate", 388073319671: "Lair", 405306299908: "Stadium",
-    413779563590: "Bank", 407987100456: "Border", 407558616688: "Chalet", 407193663917: "Clubhouse",
-    413845419788: "Kafe Dostoyevsky", 417890697769: "Lair", 418119057546: "Nighthaven Labs",
-    418126004176: "Consulate", 398899676157: "Fortress", 434715462383: "Oregon", 409325881472: "Villa",
-    419965653950: "Calypso Casino", 436375283234: "Coastline", 441825219764: "Outback",
-    # Y11S4 map versions (named by the user on the first new-season matches)
-    446546313105: "House", 447442858240: "Nighthaven Labs", 430788891316: "Theme Park", 441408792952: "Kanal",
-    423767322185: "Skyscraper",
-}
+# worldid -> map (data/maps.json, shared with the Overwolf app; from redraskal/r6-dissect plus the
+# ImAAhmad fork and the user's Y11S4 names). Ids not listed are learned from scans (learned_maps).
+MAP_IDS = {int(k): v for k, v in json.loads((Path(__file__).parent / "data" / "maps.json")
+                                             .read_text(encoding="utf-8"))["maps"].items()}
 MATCH_TYPES = {1: "Quick Match", 2: "Ranked", 3: "Custom game", 4: "Custom game", 7: "Unranked",
                8: "Standard", 9: "Unranked", 22: "Ranked Solo/Duo"}        # 7: Unranked in Y11 (confirmed by the user), not in r6-dissect
 # The queue: each playlist has its own id (playlistcategory), next to the match type. Y11S3 ids

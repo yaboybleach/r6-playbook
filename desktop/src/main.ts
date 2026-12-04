@@ -8,6 +8,12 @@ import { app, BrowserWindow, dialog, Menu, Notification, shell, Tray } from "ele
 import * as fs from "fs";
 import * as path from "path";
 import { AdRail } from "./ads";
+import { data as dataPath, pageDir } from "./api/paths";
+import { dataDir, setDataDir } from "./core/gameData";
+import { importLogs } from "./core/gepMatch";
+import { latestSeason } from "./core/replayStore";
+import { staticRoutes } from "./api/routes/static";
+import { ApiServer } from "./api/server";
 import { GameEventLog } from "./gep";
 import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
 import { PlaybookOverlay } from "./overlay";
@@ -15,7 +21,9 @@ import { MatchRecorder, RecorderSettings } from "./recorder";
 
 const TITLE = "R6 Playbook";
 const BG = "#0b0d10"; // the page's --bg
-const PORT = Number(process.env.R6PB_PORT) || 8766;
+const PORT = Number(process.env.R6PB_PORT) || 8766; // the app's API and page (desktop/src/api)
+const HELPER_PORT = PORT + 2; // the Python helper, behind it, while parts move over (docs/plan_in_app.md)
+const PAGE_URL = `http://localhost:${PORT}/`;
 const REPO = path.resolve(__dirname, "..", ".."); // dev: desktop/dist -> the repo
 const ICON = path.join(__dirname, "..", "assets", "icon.ico");
 const DATA = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), TITLE); // the helper's data folder too
@@ -70,7 +78,7 @@ async function recorderSettings(): Promise<RecorderSettings> {
 // The in-game playbook (overlay): match found, bans and picks only (Settings: "overlay")
 const overlay = new PlaybookOverlay(
   gameEvents,
-  () => helper.pageUrl,
+  () => PAGE_URL,
   async () => (await helper?.recorderSettings())?.overlay !== false,
   (l) => log(l),
   path.join(DATA, "overlay.json"),
@@ -105,6 +113,7 @@ function watchPackages(): void {
 // ---- windows -------------------------------------------------------------------------------------
 
 let helper: Helper;
+let api: ApiServer | null = null;
 let main: BrowserWindow | null = null;
 let caller: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -222,7 +231,7 @@ function openCaller(): void {
     return;
   }
   caller = makeWindow("caller", { width: 420, height: 640 }, [340, 360], `${TITLE}: play caller`);
-  void caller.loadURL(helper.pageUrl + "?view=caller");
+  void caller.loadURL(PAGE_URL + "?view=caller");
   caller.once("ready-to-show", () => caller?.show());
   caller.on("closed", () => (caller = null));
 }
@@ -264,8 +273,9 @@ function start(): void {
     packaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
     repoRoot: REPO,
-    port: PORT,
-    extraArgs: OW_RECORDER ? ["--no-recorder"] : [],
+    port: HELPER_PORT,
+    // the helper keeps only what isn't ported yet (docs/plan_in_app.md)
+    extraArgs: [...(OW_RECORDER ? ["--no-recorder"] : []), "--no-gep-import"],
     log,
   });
 
@@ -322,7 +332,14 @@ function start(): void {
     watchPackages();
     makeTray();
     createMain();
+    setDataDir(dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }));
     try {
+      // the app's own API first: the page talks to it, and it passes what isn't ported yet to the helper
+      api = new ApiServer(helper.token, () => (helper.running ? helper.base : null), (l) => log(l));
+      staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), helper.token);
+      await api.listen(PORT).catch((e: any) => {
+        throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
+      });
       helper.start();
       await helper.ready();
     } catch (e) {
@@ -340,15 +357,30 @@ function start(): void {
       return;
     }
     helper.pollEvents();
+    importMatches("start");
+    gameEvents.on("match-end", () => setTimeout(() => importMatches("match end"), 8000)); // the end screen's roster first
+    gameEvents.on("exit", () => setTimeout(() => importMatches("Siege closed"), 2000));
     if (recorder) {
       recorder.onState = (s) => void helper.recorderState(s);
       recorder.report("started");
       void recorder.handOverLeftovers();
     }
     log("the helper is up: loading the page");
-    await main?.loadURL(helper.pageUrl).catch(() => {});
+    await main?.loadURL(PAGE_URL).catch(() => {});
     void consentThenAds();
   });
+}
+
+// ---- matches from game events (core/gepMatch, ported from r6playbook/gep_match.py) ---------------
+
+function importMatches(why: string): void {
+  try {
+    const store = dataPath("replays");
+    const got = importLogs(dataPath("gep"), store, dataPath(), latestSeason(store), (l) => log(l));
+    if (got.length) log(`matches: ${got.length} from game events (${why})`);
+  } catch (e) {
+    log(`matches: couldn't read the game events (${why}): ${(e as Error).message}`);
+  }
 }
 
 // ---- consent and ads (phase 7) --------------------------------------------------------------------

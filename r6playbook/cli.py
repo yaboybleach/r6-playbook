@@ -637,7 +637,8 @@ def cmd_app(a):
     from .app.main import run
     from .app.shell import TOKEN_ENV
     code = run(port=a.port, window=not a.no_window, tray=not a.no_tray, headless=a.headless,
-               parent_pid=a.parent_pid, token=os.environ.pop(TOKEN_ENV, None), recorder=not a.no_recorder)
+               parent_pid=a.parent_pid, token=os.environ.pop(TOKEN_ENV, None), recorder=not a.no_recorder,
+               gep_import=not a.no_gep_import)
     sys.stdout.flush()
     os._exit(code or 0)                 # the recorder's threads and video process are done by now
 
@@ -805,6 +806,8 @@ def main(argv=None):
     ap_.add_argument("--parent-pid", type=int, help="with --headless: quit when this process (the shell) ends")
     ap_.add_argument("--no-recorder", action="store_true",
                      help="don't record: the desktop shell records with Overwolf's recorder")
+    ap_.add_argument("--no-gep-import", action="store_true",
+                     help="don't turn game event logs into matches: the desktop shell does it")
     ap_.set_defaults(func=cmd_app)
     wp = sub.add_parser("window", help="the app's window on its own (the app starts it)")
     wp.add_argument("url")

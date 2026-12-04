@@ -204,6 +204,7 @@ class Service:
         self.shell_records = False              # True: the shell records (Overwolf's recorder), not this app
         self.shell_recorder: dict = {}          # its recorder's state, as the shell last reported it
         self.shell_picks: dict = {}             # folder dialog answers from the shell, by request id
+        self.gep_import = True                  # False: the desktop shell turns game event logs into matches
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
         self._upd_stop = threading.Event()
         self._upd_lock = threading.Lock()
@@ -658,7 +659,8 @@ class Service:
             raise ValueError("not a recording in the recordings folder")
         try:
             from .. import gep_match
-            gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
+            if self.gep_import:
+                gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
         except Exception as e:                      # noqa: BLE001 - the scan still runs
             self._log(f"game events: {type(e).__name__}: {e}")
         self.info = {**self.info, "last_saved": {"name": p.name, "at": datetime.now().isoformat(timespec="seconds")}}
@@ -1142,7 +1144,8 @@ class Service:
         got = replays.import_all(self.replay_folder(), self._game_running(), self.replay_store, log=self._log)
         from .. import gep_match                     # matches from Siege's game events (the desktop shell)
         try:
-            got += gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
+            if self.gep_import:                     # (the Overwolf app builds them itself now: desktop/src/core)
+                got += gep_match.import_logs(self.gep_logs, self.replay_store, log=self._log)
         except Exception as e:                      # noqa: BLE001 - a bad log mustn't stop the replays
             self._log(f"game events: {type(e).__name__}: {e}")
         if got:

@@ -62,7 +62,7 @@ ALREADY_RUNNING = 3                     # exit code: another copy has the app (t
 
 def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.Service | None = None,
         headless: bool = False, parent_pid: int | None = None, token: str | None = None,
-        recorder: bool = True) -> int:
+        recorder: bool = True, gep_import: bool = True) -> int:
     """The app. headless: the helper of the desktop shell (desktop/, ow-electron), which owns the
     window, tray and notifications; see r6playbook.app.shell. recorder False: the shell records
     (Overwolf's recorder), so this app's own recorder doesn't start by itself or by its hotkey.
@@ -97,6 +97,7 @@ def run(port: int = 8766, window: bool = True, tray: bool = True, service: svc.S
         shell = Shell()
         service.shell = shell
         service.shell_records = not recorder        # Overwolf's recorder, in the shell
+        service.gep_import = gep_import             # False: the shell builds matches from game events
         service.open_window = lambda: shell.emit("show")
         service.open_caller = lambda: shell.emit("caller")
         service.notify_fn = lambda title, text: shell.emit("notify", title=title, text=text)

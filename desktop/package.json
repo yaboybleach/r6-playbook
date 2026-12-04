@@ -22,7 +22,8 @@
     "start": "npm run build && dotenv --override --no-expand -- ow-electron .",
     "start:test-ad": "npm run build && dotenv --override --no-expand -- ow-electron --test-ad .",
     "build:ow-electron": "npm run build && dotenv --override --no-expand -- ow-electron-builder --publish=never",
-    "build:qa": "npm run build && ow-electron-builder --publish=never -c.overwolf.requireSigning=false"
+    "build:qa": "npm run build && ow-electron-builder --publish=never -c.overwolf.requireSigning=false",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@overwolf/ow-electron": "44.11.3",
@@ -30,7 +31,8 @@
     "@overwolf/ow-electron-packages-types": "1.1.15",
     "@types/node": "^22.19.0",
     "dotenv-cli": "11.1.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "^3.2.7"
   },
   "build": {
     "productName": "R6 Playbook",
@@ -61,6 +63,23 @@
         "to": "helper",
         "filter": [
           "**/*"
+        ]
+      },
+      {
+        "from": "../r6playbook/app",
+        "to": "page",
+        "filter": [
+          "page.html",
+          "vendor/**"
+        ]
+      },
+      {
+        "from": "../r6playbook/data",
+        "to": "data",
+        "filter": [
+          "operators.json",
+          "operator_overrides.json",
+          "maps.json"
         ]
       }
     ],
