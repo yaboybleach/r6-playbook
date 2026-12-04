@@ -236,6 +236,11 @@ function onShellEvent(e: ShellEvent): void {
   else if (e.kind === "quit") helperQuitMeant = true;
   else if (e.kind === "record") void recorder?.manual(e.what || "toggle");
   else if (e.kind === "privacy") void openPrivacy();
+  else if (e.kind === "pickfolder") void pickFolder(String((e as any).id || ""), String((e as any).start || ""));
+  else if (e.kind === "tour") {
+    tourOn = Boolean((e as any).on); // remembered: the tour can start before the rail does
+    rail?.pause(tourOn);
+  }
   else if (e.kind === "notify" && Notification.isSupported()) {
     new Notification({ title: e.title || TITLE, body: e.text || "", icon: ICON }).show();
   }
@@ -338,6 +343,7 @@ function start(): void {
 // ---- consent and ads (phase 7) --------------------------------------------------------------------
 
 let rail: AdRail | null = null;
+let tourOn = false;
 
 /** Overwolf's consent (CMP) first layer on every launch where it's needed (the installer may have
  * shown it already: then the check says no), and only then the ad rail, so no ad is requested
@@ -355,6 +361,21 @@ async function consentThenAds(): Promise<void> {
   if (!main || main.isDestroyed()) return;
   rail = new AdRail(main, log);
   rail.start();
+  if (tourOn) rail.pause(true);
+}
+
+/** A folder for the page (Edit + > Export to another folder): Windows' own folder dialog. */
+async function pickFolder(id: string, start: string): Promise<void> {
+  let folder: string | null = null;
+  try {
+    const opts: Electron.OpenDialogOptions = { title: "Choose a folder", properties: ["openDirectory", "createDirectory"] };
+    if (start) opts.defaultPath = start;
+    const r = main ? await dialog.showOpenDialog(main, opts) : await dialog.showOpenDialog(opts);
+    folder = r.canceled ? null : r.filePaths[0] || null;
+  } catch (e) {
+    log(`folder dialog: ${(e as Error).message}`);
+  }
+  await helper.pickedFolder(id, folder);
 }
 
 /** Settings > Privacy > Manage: the CMP's detailed settings (its second layer). */

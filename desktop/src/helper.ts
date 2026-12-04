@@ -150,6 +150,15 @@ export class Helper extends EventEmitter {
     }
   }
 
+  /** The folder the player picked in the shell's dialog (the page asked for it: pickfolder). */
+  async pickedFolder(id: string, folder: string | null): Promise<void> {
+    try {
+      await this.post("/api/shell/picked", { id, path: folder }, 5000);
+    } catch {
+      /* the page stops waiting by itself */
+    }
+  }
+
   /** The shell's recorder state, for the page (POST /api/shell/recorder). */
   async recorderState(state: object): Promise<void> {
     if (!this.running) return;

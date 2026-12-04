@@ -73,6 +73,7 @@ version 3 (LICENSE.txt next to this file). It includes other people's work. Than
   the Anthropic Python SDK (MIT)
 - faster-whisper and CTranslate2 (MIT); OpenAI Whisper small.en, converted by Systran (MIT)
 - Tesseract OCR (Apache-2.0) and tesserocr (MIT)
+- GridStack (MIT), for the page layouts you arrange
 - r6-dissect by redraskal, fork by ImAAhmad (MIT), with R6 Playbook's patch (tools/r6-dissect.patch)
 
 Rainbow Six Siege is a trademark of Ubisoft. R6 Playbook isn't made or endorsed by Ubisoft.
@@ -169,6 +170,7 @@ def pyinstaller(extra: list[tuple[Path, str]], overwolf: bool = False) -> Path:
     datas = [(PKG / "layouts", "r6playbook/layouts"), (PKG / "templates", "r6playbook/templates"),
              (PKG / "maps", "r6playbook/maps"), (PKG / "data", "r6playbook/data"),
              (PKG / "app" / "page.html", "r6playbook/app"), (PKG / "app" / "phone.html", "r6playbook/app"),
+             (PKG / "app" / "vendor", "r6playbook/app/vendor"),
              (PKG / "models" / "hud.onnx", "r6playbook/models"), (PKG / "models" / "players.onnx", "r6playbook/models"),
              (PKG / "bin" / "r6-dissect.exe", "r6playbook/bin"), (STAGE / "THIRD_PARTY_NOTICES.txt", "."),
              (STAGE / "LICENSE.txt", "."), *extra]

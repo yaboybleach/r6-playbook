@@ -46,6 +46,8 @@ DEFAULTS = {
     "call_sound": True,                     # a short tone for keys pressed in game
     "sound_volume": 35,                     # its volume, percent
     "caller_side": "attack",                # the side the numpad calls plays for (Numpad . switches)
+    "layout": None,                         # Edit +: tab order, hidden tabs, boxes per page (clean_layout)
+    "tour_done": False,                     # the app tour was seen (or skipped)
 }
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
@@ -118,7 +120,46 @@ def _clean_settings(new: dict, old: dict) -> dict:
                 s[k] = min(65535, max(1024, int(v)))
             except (TypeError, ValueError):
                 s[k] = DEFAULTS["phone_port"]
+        elif k == "layout":
+            s[k] = clean_layout(v)
+        elif k == "tour_done":
+            s[k] = bool(v)
     return s
+
+
+MAX_LAYOUT_PAGES = 40                       # layout units: tabs and their sub-views (page.html UNITS)
+
+
+def clean_layout(v) -> dict | None:
+    """The player's layout (Edit +), stored locally only: {"tabs": {"order": [...], "hidden": [...]},
+    "pages": {page: [{"id", "x", "y", "w", "h"}]}}. Ids and sizes are checked here; ids the page
+    doesn't know (an older or newer version) are dropped by the page itself. None: the defaults."""
+    if not isinstance(v, dict):
+        return None
+    ident = lambda x: isinstance(x, str) and 0 < len(x) <= 40 and x.replace(".", "").replace("-", "").replace("_", "").isalnum()  # noqa: E731
+    tabs = v.get("tabs") if isinstance(v.get("tabs"), dict) else {}
+    order = [t for t in tabs.get("order") or [] if ident(t)][:30]
+    hidden = [t for t in tabs.get("hidden") or [] if ident(t) and t not in ("settings", "home")][:30]
+    pages = {}
+    for page, boxes in list((v.get("pages") or {}).items())[:MAX_LAYOUT_PAGES]:
+        if not ident(page) or not isinstance(boxes, list):
+            continue
+        out = []
+        for b in boxes[:40]:
+            if not isinstance(b, dict) or not ident(b.get("id")):
+                continue
+            try:
+                x, y, w, h = (int(b.get(k, 0)) for k in ("x", "y", "w", "h"))
+            except (TypeError, ValueError):
+                continue
+            out.append({"id": b["id"], "x": max(0, min(11, x)), "y": max(0, min(200, y)),
+                        "w": max(1, min(12, w)), "h": max(1, min(30, h))})
+        pages[page] = out
+    # the boxes this layout already knew: one the player took off stays off; one added by an update
+    # (not in "seen") comes in at the end, marked New
+    seen = [i for i in v.get("seen") or [] if ident(i)][:200]
+    return {"tabs": {"order": list(dict.fromkeys(order)), "hidden": list(dict.fromkeys(hidden))}, "pages": pages,
+            "seen": list(dict.fromkeys(seen))}
 
 
 class Service:
@@ -161,6 +202,7 @@ class Service:
         self.shell = None                       # the desktop shell link when headless (r6playbook.app.shell)
         self.shell_records = False              # True: the shell records (Overwolf's recorder), not this app
         self.shell_recorder: dict = {}          # its recorder's state, as the shell last reported it
+        self.shell_picks: dict = {}             # folder dialog answers from the shell, by request id
         self.quit_fn = None                     # quits the app (r6playbook.app.main): the update's hand-over
         self._upd_stop = threading.Event()
         self._upd_lock = threading.Lock()
@@ -273,6 +315,38 @@ class Service:
         raise ValueError(f"{folder} isn't there. In File Explorer, open the team folder (Google Drive, My Drive, "
                          "then the shared folder: add a shortcut to it in My Drive first) and copy the path from "
                          "the address bar.")
+
+    # --- exported layouts (Edit + > Export / Import, r6playbook.layouts) --------------------------
+    def layouts_view(self, folder: str | None = None) -> dict:
+        from .. import layouts
+        default = layouts.default_folder(self.settings.get("snapshot_folder"))
+        f = Path(folder) if folder else default
+        return {"default": str(default), "folder": str(f), "team": str(default) != str(layouts._data("layouts")),
+                "files": layouts.listing(f)}
+
+    def layouts_export(self, name: str | None, folder: str | None, layout: dict | None = None) -> dict:
+        """The layout on screen (Edit +, not saved yet), else the saved one, to a file."""
+        from .. import layouts, replays
+        from ..team import me_of
+        layout = clean_layout(layout) if layout else self.settings.get("layout")
+        if not layout:
+            raise ValueError("arrange your layout with Edit + and press Done first")
+        me = me_of(replays.stored(self.replay_store)) or {}
+        f = layouts.export(layout, name, Path(folder) if folder else layouts.default_folder(self.settings.get("snapshot_folder")),
+                           me.get("name"))
+        self._log(f"layout exported: {f}")
+        return {"path": str(f), **self.layouts_view(str(f.parent))}
+
+    def layouts_import(self, path: str) -> dict:
+        """A layout file -> the player's layout (checked), saved like Edit + > Done."""
+        from .. import layouts
+        doc = layouts.read(path)
+        layout = clean_layout(doc["layout"])
+        if layout is None:
+            raise ValueError("that layout is empty")
+        self.save_settings({"layout": layout})
+        self._log(f"layout imported: {doc.get('name')}")
+        return {"layout": self.settings.get("layout"), "name": doc.get("name")}
 
     # --- the team folder: quick setup on Google Drive or OneDrive (r6playbook.teamfolder) ---------
     def teamfolder_view(self) -> dict:

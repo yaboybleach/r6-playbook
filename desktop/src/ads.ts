@@ -26,6 +26,7 @@ export class AdRail {
   private css: string | null = null; // the page's reserved space (insertCSS key)
   private pageReady = false;
   private shown = false;
+  private paused = false; // the page's tour is running: the tour stays on top until it ends
 
   constructor(private win: BrowserWindow, private log: Log) {
     win.on("resize", () => void this.layout());
@@ -40,6 +41,7 @@ export class AdRail {
       }
     });
     win.webContents.on("did-finish-load", () => {
+      this.paused = false; // a reloaded page starts any tour again itself
       this.pageReady = this.isAppPage(win.webContents.getURL());
       void this.layout();
     });
@@ -62,6 +64,12 @@ export class AdRail {
     this.log("ads: rail started");
   }
 
+  /** The page's app tour: no ad over it while it runs. */
+  pause(on: boolean): void {
+    this.paused = on;
+    void this.layout();
+  }
+
   private isAppPage(url: string): boolean {
     return /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(url) && !/[?&]view=caller/.test(url);
   }
@@ -69,7 +77,7 @@ export class AdRail {
   private async layout(): Promise<void> {
     if (!this.view || this.win.isDestroyed()) return;
     const [w, h] = this.win.getContentSize();
-    const show = this.pageReady && w - RAIL_W >= MIN_PAGE_W && h >= AD_H;
+    const show = this.pageReady && !this.paused && w - RAIL_W >= MIN_PAGE_W && h >= AD_H;
     if (show) this.view.setBounds({ x: w - RAIL_W, y: 0, width: RAIL_W, height: h });
     // display: none for the container is how Overwolf says to pause a slot; hiding the view does it
     this.view.setVisible(show);

@@ -807,3 +807,15 @@ def test_without_voice_matches_keep_their_callout_points(service, tmp_path, monk
     monkeypatch.setattr(svc, "VOICE", False)
     service.settings["callouts"] = "off"                 # forced: nothing can be heard
     assert service.reanalyse() == 0 and ran == []         # the match keeps its callout points
+
+
+def test_layouts_are_checked():
+    L = svc.clean_layout({"tabs": {"order": ["home", "team", "bad id!"], "hidden": ["team", "settings", "home"]},
+                          "pages": {"home": [{"id": "home.last", "x": 99, "y": -3, "w": 40, "h": 0}, {"id": 5}],
+                                    "no pe!": [{"id": "x", "x": 0, "y": 0, "w": 1, "h": 1}]},
+                          "seen": ["home.last", "home.tips"]})
+    assert L["tabs"] == {"order": ["home", "team"], "hidden": ["team"]}       # Home and Settings can't be hidden
+    assert L["pages"] == {"home": [{"id": "home.last", "x": 11, "y": 0, "w": 12, "h": 1}]}
+    assert L["seen"] == ["home.last", "home.tips"]
+    assert svc.clean_layout("x") is None
+    assert svc.clean_settings({"layout": None, "tour_done": 1}, svc.DEFAULTS)["tour_done"] is True

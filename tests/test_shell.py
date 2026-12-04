@@ -137,3 +137,17 @@ def test_the_overwolf_app_has_no_phone_access(service):  # noqa: F811
         assert service.save_settings({"phone": True})["phone"] is False and applied == []
     finally:
         srv.shutdown()
+
+
+def test_the_tour_pauses_the_shells_ad_rail(service):  # noqa: F811
+    srv = make_server(service, port=0, token="shell-token-1234567890")
+    port = srv.server_address[1]
+    try:
+        code, body = _req(port, "/api/shell/ui", {"tour": True}, token=srv.token)
+        assert code == 200 and json.loads(body) == {"shell": False}     # the desktop app: nothing to do
+        service.shell = Shell()
+        _req(port, "/api/shell/ui", {"tour": True}, token=srv.token)
+        _req(port, "/api/shell/ui", {"tour": False}, token=srv.token)
+        assert service.shell.take(0) == [{"kind": "tour", "on": True}, {"kind": "tour", "on": False}]
+    finally:
+        srv.shutdown()

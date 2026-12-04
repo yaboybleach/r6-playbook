@@ -1,7 +1,44 @@
 # Plan: the full-release GUI (declutter, custom layouts, app tour)
 
-**Status (2026-12-02):** planned for the full release, after the betas. Nothing built yet.
-The screenshots this starts from are in `out/gui_screens/` (beta 4, 25 screens).
+**Status (2026-12-04):** built for every tab (phase 8 of docs/plan_ow_electron.md).
+- **Every tab is made of boxes, and any box can go on any tab** (the user's change on 2026-12-04,
+  replacing "own page plus Home").
+  - Layout units: Home; Matches (All matches, History & trends, Scrims); Playbook; Team
+    (Overview, Weekly report, Film room, Focus); Messages; Profile; Tips; Scans; Settings
+    (General, Audio, Team folder, Hotkeys). 17 units, 56 boxes.
+  - The match page (one match) keeps a fixed layout.
+- **How boxes are made:** at start, from the page's own blocks (`UNITS` in page.html): a heading and
+  what follows it, a card, a list. Settings cards become boxes by their heading and keep their own
+  heading.
+  - The page's code fills a box by id wherever it sits.
+  - When a tab opens, every box on it gets its data, whichever tab it came from (each unit's
+    loader).
+  - A sub-view's boxes moved to another tab aren't hidden by that tab's sub-tabs.
+- **Unavailable boxes:** a box the app hides itself (the Privacy card outside the Overwolf app, the
+  phone cards in it) steps out of its grid until it's shown again, keeping its place.
+- **Edit +** (header):
+  - drag a box by its heading, resize from the corner, take it off with ×;
+  - drag tabs to reorder and × to hide them (not Home or Settings);
+  - the sidebar's "Add to this page" lists every box grouped by its tab, with "Move here" for a box
+    on another tab, a search field, and the hidden tabs;
+  - Done saves, Cancel undoes, "Reset to default".
+- **Layouts sidebar section:** a name, Export, Import.
+  - Files go to the team folder's `Layouts` folder by default (the squad sees them), or the app's
+    data folder without a team folder.
+  - "Other folder…" picks any folder: Windows' folder dialog in the Overwolf app, a typed path in the
+    desktop app.
+  - `r6playbook/layouts.py`, `GET /api/layouts`, `POST /api/layouts/export|import`.
+- **Saving:** the layout is kept in settings `layout`, checked by `service.clean_layout`.
+  - A box an update adds comes in "New" only on a tab the player had arranged; elsewhere a tab
+    just gets its defaults.
+- **Default sizes:** Settings cards are measured once at start (their page is shown out of sight
+  for a moment).
+- **Narrow windows:** one column below 860 px; the tab bar tightens and scrolls inside itself.
+- **The app tour:** 10 steps, on first run and from Settings > General > "Take the tour". The
+  Overwolf ad rail hides while it runs.
+
+**Left:** the top-bar search with "Unsorted", the "?" help popovers, sorting the remaining inline
+notes, and a tour step on the match page.
 
 The user's direction:
 1. **No explanation text between sections.** For example, the Playbook footnote "Score per
@@ -123,7 +160,7 @@ and Home) should be settled before step 3, because it changes the default tab li
 
 ## Decisions (2026-12-02)
 
-- A box can go on its own page and on Home, nowhere else.
+- ~~A box can go on its own page and on Home, nowhere else.~~ Changed 2026-12-04: any box on any tab, and every tab is editable.
 - Layouts are local, per install.
 - Search: edit mode's sidebar has a search field. The top-bar search outside edit mode finds
   everything, with hidden tabs and unplaced boxes under "Unsorted".

@@ -16,6 +16,9 @@ from pathlib import Path
 from . import service as svc
 
 PAGE = Path(__file__).with_name("page.html")
+VENDOR_DIR = Path(__file__).with_name("vendor")
+VENDOR = {"gridstack-all.js": "text/javascript; charset=utf-8",       # GridStack 14.1.1 (MIT): Edit + layouts
+          "gridstack.min.css": "text/css; charset=utf-8"}
 HOSTS = ("127.0.0.1", "localhost")
 
 
@@ -96,6 +99,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
             if path in ("/", "/index.html"):
                 html = PAGE.read_text(encoding="utf-8").replace("__TOKEN__", token)
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
+            if path.startswith("/vendor/"):               # libraries the page uses, shipped with the app
+                name = path[len("/vendor/"):]
+                if name in VENDOR:
+                    return send_file(self, VENDOR_DIR / name, VENDOR[name])
+                return self._send(404, {"error": "not found"})
             if path == "/api/status":
                 return self._send(200, service.status())
             if path == "/api/shell/recorder":               # the desktop shell's recorder: the player's settings
@@ -181,6 +189,14 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, service.snapshot_status())
             if path == "/api/teamfolder":
                 return self._send(200, service.teamfolder_view())
+            if path == "/api/layouts":
+                from urllib.parse import parse_qs, urlsplit
+                q = parse_qs(urlsplit(self.path).query)
+                return self._send(200, service.layouts_view((q.get("folder") or [None])[0]))
+            if path == "/api/shell/picked":                # the folder picked in the shell's dialog (pick-folder)
+                from urllib.parse import parse_qs, urlsplit
+                rid = (parse_qs(urlsplit(self.path).query).get("id") or [""])[0]
+                return self._send(200, service.shell_picks.get(rid) or {"waiting": True})
             if path == "/api/playbook":
                 from urllib.parse import parse_qs, urlsplit
                 q = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
@@ -293,6 +309,11 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 except (TypeError, ValueError):
                     wait = 25.0
                 return self._send(200, {"events": sh.take(wait)})
+            if path == "/api/shell/ui":                   # the page's tour is on or off: the shell pauses the ad rail
+                if service.shell is None:
+                    return self._send(200, {"shell": False})
+                service.shell.emit("tour", on=bool(body.get("tour")))
+                return self._send(200, {"shell": True})
             if path == "/api/shell/privacy":              # Settings > Privacy > Manage: the shell's CMP window
                 if service.shell is None:
                     return self._send(404, {"error": "not in the Overwolf app"})
@@ -407,6 +428,25 @@ def make_server(service: svc.Service, port: int = 8766, tips_fn=None, devices_fn
                 return self._send(200, {"ok": service.phone.devices.set_perms(dev_id, perms)})
             if path == "/api/phone/remove":
                 return self._send(200, {"removed": service.phone.devices.remove(str(body.get("id") or ""))})
+            if path in ("/api/layouts/export", "/api/layouts/import"):
+                try:
+                    if path.endswith("export"):
+                        return self._send(200, service.layouts_export(body.get("name"), body.get("folder") or None,
+                                                                      body.get("layout")))
+                    return self._send(200, service.layouts_import(str(body.get("path") or "")))
+                except (ValueError, OSError) as e:
+                    return self._send(400, {"error": str(e)})
+            if path == "/api/shell/pick-folder":           # Overwolf app: the shell's folder dialog
+                if service.shell is None:
+                    return self._send(404, {"error": "type the folder's path"})
+                rid = secrets.token_hex(6)
+                service.shell_picks.pop(rid, None)
+                service.shell.emit("pickfolder", id=rid, start=str(body.get("start") or ""))
+                return self._send(200, {"id": rid})
+            if path == "/api/shell/picked":                # the shell's answer
+                rid = str(body.get("id") or "")[:20]
+                service.shell_picks[rid] = {"path": body.get("path") or None}
+                return self._send(200, {"ok": True})
             if path in ("/api/teamfolder/create", "/api/teamfolder/use"):
                 try:
                     if path.endswith("create"):
