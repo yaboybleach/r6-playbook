@@ -320,8 +320,8 @@ class Service:
     # --- the in-game playbook (the Overwolf app's overlay, desktop/src/overlay.ts) -----------------
     def overlay_view(self, raw_map: str | None, side: str | None) -> dict:
         """The playbook for the match being loaded: the map Siege reports (its own name, e.g.
-        'KAFE DOSTOYEVSKY'), your side. Your starred plays that fit the map, the ones that do best
-        here first, each with its numpad slot (the play caller's keys)."""
+        'KAFE DOSTOYEVSKY'), your side. Your starred plays that fit the map, in numpad order (the play
+        caller's keys), each with how it does here."""
         from ..gep_match import map_name
         side = side if side in ("attack", "defense") else "attack"
         m = map_name(raw_map) if raw_map else None
@@ -338,7 +338,9 @@ class Service:
             plays.append({"id": p["id"], "name": p["name"], "kind": p.get("kind"), "site": p.get("site") or "",
                           "summary": p.get("summary") or "", "slot": slots.get(p["id"]),
                           "verdict": here.get("verdict"), "rate": here.get("rate"), "n": here.get("n", 0)})
-        plays.sort(key=lambda p: (order.get(p["verdict"], 3), p["slot"] or 99, p["name"].lower()))
+        # in numpad order (1, 2, 3...: the keys you press), whatever their record here; plays without
+        # a key after them, the ones that do best on this map first
+        plays.sort(key=lambda p: (p["slot"] or 99, order.get(p["verdict"], 3), p["name"].lower()))
         return {"map": m, "side": side, "plays": plays[:9]}
 
     # --- exported layouts (Edit + > Export / Import, r6playbook.layouts) --------------------------

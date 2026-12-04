@@ -334,7 +334,9 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 body.overlay-mode>*:not(#ov):not(script){display:none!important}
 body.overlay-mode #ov{display:block;margin:0;padding:14px 16px;background:rgba(11,13,16,.88);border:1px solid rgba(255,255,255,.08);
  border-radius:14px;font-size:13px;color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.45)}
-#ov .ov-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}#ov .ov-h b{font-size:17px}
+#ov .ov-h{display:flex;align-items:baseline;gap:8px;margin-bottom:8px;-webkit-app-region:drag;cursor:move;user-select:none}#ov .ov-h b{font-size:17px}
+#ov .ov-h:after{content:"⠿";margin-left:auto;color:var(--dim);font-size:14px}       /* the handle: drag it anywhere */
+body.overlay-mode{margin:0}
 #ov .ov-side{font-size:11px;letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border-radius:6px}
 #ov .ov-side.attack{background:rgba(255,159,67,.18);color:var(--atk)}#ov .ov-side.defense{background:rgba(90,169,255,.18);color:var(--def)}
 #ov .ov-p{display:grid;grid-template-columns:22px 1fr;gap:2px 8px;padding:7px 0;border-top:1px solid rgba(255,255,255,.06)}
@@ -2055,7 +2057,7 @@ async function overlayView(){const q=new URLSearchParams(location.search);
  $("ov-list").innerHTML=v.plays.length?v.plays.map(p=>`<div class="ov-p"><div class="ov-k">${p.slot||"·"}</div>
   <div class="ov-n">${E(p.name)}<small>${E((p.site||p.kind||"")+tag(p))}</small></div><div class="ov-s">${E(p.summary)}</div></div>`).join("")
   :'<div class="ov-s">Star plays in the Playbook to see them here.</div>';
- $("ov-foot").textContent=`Numpad calls a play · ${q.get("key")||"Ctrl+Shift+O"} hides this`}
+ $("ov-foot").textContent=`Drag the top to move · numpad calls a play · ${q.get("key")||"Ctrl+Shift+O"} hides this`}
 if(OVERLAY){document.body.classList.add("overlay-mode");
  Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});   /* only the panel covers the game */document.title="R6 Playbook: in-game playbook";overlayView();setInterval(overlayView,15000)}
 </script>

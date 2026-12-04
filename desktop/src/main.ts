@@ -73,6 +73,7 @@ const overlay = new PlaybookOverlay(
   () => helper.pageUrl,
   async () => (await helper?.recorderSettings())?.overlay !== false,
   (l) => log(l),
+  path.join(DATA, "overlay.json"),
 );
 
 const recorder = OW_RECORDER

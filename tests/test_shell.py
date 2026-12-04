@@ -166,6 +166,6 @@ def test_the_in_game_playbook(service, monkeypatch):  # noqa: F811
     monkeypatch.setattr(service, "caller_slots", lambda: {"attack": [{"id": "a", "n": 1}, {"id": "b", "n": 2}], "defense": []})
     v = service.overlay_view("KAFE DOSTOYEVSKY", "attack")
     assert seen == {"map": "Kafe Dostoyevsky", "side": "attack"} and v["map"] == "Kafe Dostoyevsky"
-    assert [(p["name"], p["slot"]) for p in v["plays"]] == [("Kafe 2F", 2), ("Fast Hit", 1)]   # works here first
+    assert [(p["name"], p["slot"]) for p in v["plays"]] == [("Fast Hit", 1), ("Kafe 2F", 2)]   # numpad order
     assert service.overlay_view(None, "sideways")["side"] == "attack"
     assert service.save_settings({"overlay": False})["overlay"] is False
