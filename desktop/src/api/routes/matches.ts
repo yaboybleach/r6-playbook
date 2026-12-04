@@ -12,7 +12,8 @@ import { isoLocal, mostCommon, parseLocal, pyTitle } from "../../core/py";
 import { readCsv } from "../../core/csv";
 import { stored } from "../../core/replays";
 import * as scrims from "../../core/scrims";
-import { ApiServer } from "../server";
+import { loadSettings } from "../settings";
+import { ApiServer, HttpError, send, sendFile } from "../server";
 
 export const MAP_NAMES = ["Bank", "Border", "Calypso Casino", "Chalet", "Close Quarter", "Clubhouse", "Coastline", "Consulate", "Emerald Plains",
   "Favela", "Fortress", "Hereford Base", "House", "Kafe Dostoyevsky", "Kanal", "Lair", "Nighthaven Labs", "Oregon", "Outback",
@@ -117,7 +118,33 @@ function replayRow(r: any) {
   };
 }
 
-export interface MatchesCtx { db: string; replayStore: string; scrimStore: string }
+export interface MatchesCtx { db: string; replayStore: string; scrimStore: string; settings?: string }
+
+/** A text with callout transcripts in it, as the callouts setting shows it (service.say): full: as
+ * is; minimal: the transcript left out; hidden/off: only that there was a callout. escaped: HTML. */
+export function say(text: string, mode: string | null | undefined, escaped = false): string {
+  if (!text || mode == null || mode === "full") return text;
+  const pat = escaped ? "&quot;(?:(?!&quot;)[^<]){0,400}?&quot;" : '"[^"<]{0,400}?"';
+  if (mode === "minimal") return text.replace(new RegExp(pat, "g"), "Callout");
+  return text.replace(new RegExp(pat + "( (?:at \\d+:\\d\\d|in prep))?(?::[^<]*)?", "g"), (_m, g1) => "Callout" + (g1 || ""));
+}
+
+/** A scanned match's video or report, only for matches in the history (Service.match_file). */
+export function matchFile(db: string, id: number, kind: "video" | "report"): string | null {
+  const m = history.matches(db).find((x) => x.id === id);
+  if (!m) return null;
+  const p = kind === "video" ? m.video : m.prefix + "_report.html";
+  return p && fs.existsSync(p) ? p : null;
+}
+
+/** A text file as Python's read_text gives it: universal newlines. */
+export const readText = (f: string) => fs.readFileSync(f, "utf8").replace(/\r\n?/g, "\n");
+
+const idOf = (p: string, head: string) => {
+  const rest = p.slice(head.length);
+  if (!/^\d+$/.test(rest)) throw new HttpError(404, "not found");
+  return Number(rest);
+};
 
 export function matchList(c: MatchesCtx): any[] {
   const rows = history.matches(c.db);
@@ -145,4 +172,15 @@ export function matchList(c: MatchesCtx): any[] {
 
 export function matchRoutes(api: ApiServer, c: MatchesCtx): void {
   api.on("GET", "/api/matches", () => matchList(c));
+  api.on("GET", "/video/*", (req, res) => {
+    const f = matchFile(c.db, idOf(req.path, "/video/"), "video");
+    if (!f) throw new HttpError(404, "no video");
+    sendFile(req.raw, res, f, "video/mp4");
+  });
+  api.on("GET", "/report/*", (req, res) => {
+    const f = matchFile(c.db, idOf(req.path, "/report/"), "report");
+    if (!f) throw new HttpError(404, "no report");
+    const mode = loadSettings(c.settings).callouts;
+    send(res, 200, say(readText(f), mode, true), "text/html; charset=utf-8");
+  });
 }

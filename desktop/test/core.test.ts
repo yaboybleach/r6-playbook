@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { describe, expect, it } from "vitest";
+import { say } from "../src/api/routes/matches";
 import { parseCsv } from "../src/core/csv";
 import { matchLine } from "../src/core/matchStats";
 import { mp4Duration } from "../src/core/mp4";
@@ -64,5 +65,15 @@ describe("the replay store's queues and the stats line", () => {
     expect(x.sides).toEqual({ attack: [1, 1], defense: [0, 1] });
     expect(x.operators.map((o: any) => o.name)).toEqual(["Ash", "Jäger"]);
     expect([x.plants, x.team_plants]).toEqual([1, 1]);
+  });
+});
+
+describe("callout transcripts as the callouts setting shows them", () => {
+  const t = '"Game room." at 1:57: location Game Room, action rotate; "push" in prep: action push';
+  it("full keeps them, minimal drops the words said, off keeps only that there was a callout", () => {
+    expect(say(t, "full")).toBe(t);
+    expect(say(t, "minimal")).toBe("Callout at 1:57: location Game Room, action rotate; Callout in prep: action push");
+    expect(say(t, "off")).toBe("Callout at 1:57");
+    expect(say("<li>&quot;stairs&quot; at 0:41: location Stairs</li>", "off", true)).toBe("<li>Callout at 0:41</li>");
   });
 });
