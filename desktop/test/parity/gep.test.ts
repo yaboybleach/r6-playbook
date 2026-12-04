@@ -8,22 +8,10 @@ import * as path from "path";
 import { describe, expect, it } from "vitest";
 import { setDataDir } from "../../src/core/gameData";
 import { matches, readLog, recordingsOf, toRecord } from "../../src/core/gepMatch";
+import { same } from "./same";
 
 const REPO = path.resolve(__dirname, "../../..");
 const LOGS = path.join(process.env.LOCALAPPDATA || "", "R6 Playbook", "gep");
-
-/** Equal, with numbers compared to 1e-6 (Python and JS round floats the same, but stay safe). */
-export function same(a: any, b: any, at = "$"): string | null {
-  if (typeof a === "number" && typeof b === "number") return Math.abs(a - b) < 1e-6 ? null : `${at}: ${a} != ${b}`;
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return a === b ? null : `${at}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`;
-  if (Array.isArray(a) !== Array.isArray(b)) return `${at}: array vs object`;
-  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
-  for (const k of keys) {
-    const d = same(a[k], b[k], `${at}.${k}`);
-    if (d) return d;
-  }
-  return null;
-}
 
 describe.runIf(process.env.R6PB_PARITY === "1")("game event match records: TypeScript = Python", () => {
   it("every logged match", () => {

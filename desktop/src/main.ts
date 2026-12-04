@@ -11,7 +11,8 @@ import { AdRail } from "./ads";
 import { data as dataPath, pageDir } from "./api/paths";
 import { dataDir, setDataDir } from "./core/gameData";
 import { importLogs } from "./core/gepMatch";
-import { latestSeason } from "./core/replayStore";
+import { latestSeason } from "./core/replays";
+import { matchRoutes } from "./api/routes/matches";
 import { staticRoutes } from "./api/routes/static";
 import { ApiServer } from "./api/server";
 import { GameEventLog } from "./gep";
@@ -337,6 +338,7 @@ function start(): void {
       // the app's own API first: the page talks to it, and it passes what isn't ported yet to the helper
       api = new ApiServer(helper.token, () => (helper.running ? helper.base : null), (l) => log(l));
       staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), helper.token);
+      matchRoutes(api, { db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json") });
       await api.listen(PORT).catch((e: any) => {
         throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
       });
