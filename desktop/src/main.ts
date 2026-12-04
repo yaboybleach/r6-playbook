@@ -7,6 +7,7 @@
 import { app, BrowserWindow, dialog, Menu, Notification, shell, Tray } from "electron";
 import * as fs from "fs";
 import * as path from "path";
+import { GameEventLog } from "./gep";
 import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
 
 const TITLE = "R6 Playbook";
@@ -46,6 +47,8 @@ try {
   log(`analytics opt-out failed: ${(e as Error).message}`);
 }
 
+const gameEvents = new GameEventLog(path.join(DATA, "gep"), (l) => log(l));
+
 function watchPackages(): void {
   // gep, recorder, utility (package.json). In dev they load only with OW_CLI_EMAIL and OW_CLI_API_KEY.
   const pk = ow?.packages;
@@ -53,7 +56,10 @@ function watchPackages(): void {
     log("not running as ow-electron: no Overwolf packages");
     return;
   }
-  pk.on("ready", (_e, name, version) => log(`Overwolf package ready: ${name} ${version}`));
+  pk.on("ready", (_e, name, version) => {
+    log(`Overwolf package ready: ${name} ${version}`);
+    if (name === "gep") gameEvents.attach((pk as any).gep); // (OWPackages in the package types)
+  });
   pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
   pk.on("crashed", (_e, canRecover) => log(`an Overwolf package crashed (recovers: ${canRecover})`));
   if (!process.env.OW_CLI_API_KEY && !app.isPackaged) {

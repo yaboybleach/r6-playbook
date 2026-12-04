@@ -366,9 +366,48 @@ Built and run on this PC (2026-12-03):
   - the app id is `hocdklgpgpacmkclghhgjooohmpihembagkjhebl`;
   - in dev mode, Overwolf's packages loaded: utility 2.12.10, gep 319.2.0, recorder 0.32.71;
   - the page loaded from the helper about 1 s after start.
-- **Left for phase 1:** the user's check of the window, the tray, close-to-tray and Quit.
-- The hotkeys and the FFmpeg recorder still run in the helper until phases 3 and 5 move them.
+- **The user checked** the window, the pages, the play caller, close-to-tray and Quit. Phase 1 is
+  done (864a792).
 
+## Phase 2 status (2026-12-03)
+
+- **`desktop/src/gep.ts`:** when Siege is detected, it enables game events and turns on every feature
+  Siege offers (`getFeatures`, so nothing is guessed). It logs every event and info update, plus
+  `getInfo` snapshots, to `<data>/gep/<start>.jsonl` until Siege closes.
+  - Only the newest 40 logs are kept.
+  - The logs hold other players' in-game names, so they stay on this PC.
+- **`tools/gep_log.py`:** summarises a log (counts by feature and key) and prints a timeline of the
+  events and match-state keys.
+- **First logged match (2026-12-03, Outback, Ranked Solo/Duo, lost 3–5):** compared with the
+  app's own scan of the same recording.
+
+  | | Game events | Our scan |
+  |---|---|---|
+  | Match start / end | `match_start`, `match_end`; our recording began 3 s after the start | The same match, cut by replay files |
+  | Rounds | 8, each with start, end, outcome and the score | 8 |
+  | Who won each round | All 8 | None yet (waits for the replay file) |
+  | Sides | Attack R1–2, defense R3–6, attack R7–8 | Wrong in R3 and R7 |
+  | Your operator per round | Every round (roster, the last pick of the round) | Not from the scan |
+  | Your kills | 7 (`kill` events = roster total) | 6 (one missed in R5) |
+  | Your deaths | 6 (`death` events = roster total) | 4 (R7 and R8 missed) |
+  | Queue | `RANKED_SOLO_DUO`: **Solo/Duo vs Flex is known** | From the replay file |
+  | Map | `OUTBACK` | Outback |
+
+- **Findings:**
+  - **Events beat the scan** on sides, kills, deaths, outcomes and operators. Phase 4 takes all of
+    these from events.
+  - **The kill feed (`match_info/kill_feed`) misses and misnames entries:** one of your deaths had
+    no feed line, and one of your kills was credited to a teammate. Count your kills and deaths
+    from `kill` / `death` and the roster; use the feed only for others' kills, and as a hint.
+  - **The roster lags within a round:** it shows `NONE` during the operator pick, and `role`
+    follows the pick. Take the last value before `roundEnd`.
+  - **`getFeatures` returned an empty list**, but info flowed once Siege was enabled. The shell
+    now asks for about 20 s, then sets the documented features.
+  - **Not seen:** `damage` (not in the documented list), `defuser` (no plant in this match).
+    The scan still gives fights, rooms, utility and "shot first".
+  - **The playlist names the queue,** so the replay reader is no longer needed for Solo/Duo vs
+    Flex.
+- **Phase 2 is done.**
 ## Phases
 
 Each phase ends with something that runs. The betas carry on from the Python app until phase 6
