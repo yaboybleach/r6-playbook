@@ -33,6 +33,7 @@ import { setVideos } from "./api/settings";
 import { Shortcuts } from "./shortcuts";
 import * as sounds from "./sounds";
 import { scanInParts } from "./scanJob";
+import { siegeRunning, watchSiege } from "./siegeProcess";
 import { runJob } from "./workers";
 
 const TITLE = "R6 Playbook";
@@ -354,6 +355,7 @@ function start(): void {
     };
     recorder.report("started");
     void (async () => {
+      await watchSiege(); // before any scan: a scan waits while Siege runs
       const n = await svc.fixRecordings();
       if (n) log(`${n} recording(s) made seekable`);
       await recorder.handOverLeftovers();
@@ -388,7 +390,7 @@ const token = randomBytes(24).toString("base64url");
 
 /** What the service needs from this side (api/appService.ts). */
 const hooks: Hooks = {
-  gameRunning: () => recorder.siegeOpen,
+  gameRunning: () => recorder.siegeOpen || siegeRunning(),
   runScan: (video, out, progress, line, jobs) => {
     const paths = { dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")), tessdata: tessdata() };
     const job = scanInParts(video, out, progress, jobs, paths, line);
