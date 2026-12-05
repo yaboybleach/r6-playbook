@@ -39,7 +39,7 @@ out["safe_names"] = [teamfolder.safe_name(n) for n in cases["names"]]
 s = svc.Service(settings_path=work / "app_settings.json", scans_dir=work / "recorded", db=work / "history.db",
                 replay_store=work / "replays_store", playbook_dir=work, profile_path=work / "profile.json")
 s._game_running = lambda: False
-s.scan_jobs = lambda: 1
+s.scan_jobs = lambda: 6
 rel = lambda p: str(Path(p).relative_to(work)).replace("\\", "/") if p else p  # noqa: E731
 sc = {"list": s.scan_list(), "unscanned": [rel(v) for v in s.unscanned()]}
 sc["renamed"] = [rel(s.rename_scanned(str(work / "replays" / n))) for n in cases["rename"]]

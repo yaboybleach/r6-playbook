@@ -1,0 +1,59 @@
+/**
+ * A scan read in parts at once (cli scan --jobs, reader.scan_parallel): one scanner window finds the
+ * layout, `jobs` windows each read a consecutive part of the recording, and one more runs the passes
+ * after reading (drone losses, fights re-read, motion, the analysis) on all the rows. Each part has
+ * its own window, so the parts run on separate CPU cores; stopping closes every window.
+ *
+ * Progress: <progress> says the stage; while reading, each part keeps <progress>.p<n> (the app sums
+ * them, appService.overall).
+ */
+import * as fs from "fs";
+import { scanParts } from "./scan/scanner";
+import type { WorkerJob } from "./worker";
+import { Running, runJob } from "./workers";
+
+export interface ScanPaths { dataDir: string; model: string; tessdata: string }
+
+function writeProgress(file: string, stage: string): void {
+  try {
+    fs.writeFileSync(file + ".tmp", JSON.stringify({ stage, done: 0, total: 0 }));
+    fs.renameSync(file + ".tmp", file);
+  } catch {
+    /* a nicety */
+  }
+}
+
+export function scanInParts(video: string, out: string, progress: string, jobs: number, paths: ScanPaths, log: (line: string) => void, range: { start?: number; end?: number } = {}): Running {
+  const running = new Set<Running>();
+  let stopped = false;
+  const start = (job: Partial<WorkerJob>, tag: string): Promise<any> => {
+    if (stopped) return Promise.reject(new Error("stopped"));
+    const r = runJob({ ...paths, ...job } as WorkerJob, (l) => log(tag + l));
+    running.add(r);
+    return r.done.finally(() => running.delete(r));
+  };
+  const stopAll = () => {
+    stopped = true;
+    for (const r of running) r.cancel();
+  };
+  const done = (async () => {
+    const t0 = Date.now();
+    writeProgress(progress, "starting");
+    const lay = await start({ kind: "layout", video, start: range.start, end: range.end }, "");
+    const parts = scanParts(lay.start, lay.end, 2.0, Math.max(1, jobs));
+    log(`reading in ${parts.length} part${parts.length > 1 ? "s" : ""} at once`);
+    writeProgress(progress, "reading");
+    let chunks: any[][];
+    try {
+      chunks = await Promise.all(parts.map(([a, b], i) => start({ kind: "read", video, layout: lay.layout, start: a, end: b, progress: `${progress}.p${i}` }, parts.length > 1 ? `part ${i + 1}: ` : "")));
+    } catch (e) {
+      stopAll(); // one part failed: the others stop too
+      throw e;
+    }
+    for (let i = 0; i < parts.length; i++) fs.rmSync(`${progress}.p${i}`, { force: true });
+    const rows = chunks.flat().sort((a, b) => a.video_s - b.video_s);
+    log(`read ${rows.length} frames in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    return start({ kind: "finish", video, out, layout: lay.layout, rows, progress }, "");
+  })();
+  return { done, cancel: stopAll };
+}

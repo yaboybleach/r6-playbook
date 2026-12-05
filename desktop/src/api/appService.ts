@@ -42,8 +42,8 @@ export interface ScanTask { done: Promise<void>; cancel(): void }
 export interface Hooks {
   /** Siege is running (scans wait until it isn't). */
   gameRunning(): boolean;
-  /** Run a scan in a scanner window (its lines go to log). */
-  runScan(video: string, out: string, progress: string, log: (line: string) => void): ScanTask;
+  /** Run a scan in scanner windows, read in `jobs` parts at once (its lines go to log). */
+  runScan(video: string, out: string, progress: string, log: (line: string) => void, jobs: number): ScanTask;
   /** Overwolf's recorder, as it last reported: null when there's no recorder. */
   recorder(): { siege: boolean; in_match: boolean; started: string | null } | null;
   /** Start or end the recording ("start", "end"). */
@@ -62,7 +62,7 @@ export interface Hooks {
   notify(title: string, text: string): void;
 }
 
-interface Job { video: string; out: string; started: string; progress: string; task: ScanTask | null; running: boolean; stopped?: boolean; cancelled?: boolean; ok?: boolean }
+interface Job { video: string; out: string; started: string; progress: string; task: ScanTask | null; running: boolean; jobs: number; stopped?: boolean; cancelled?: boolean; ok?: boolean }
 
 const stemOf = (f: string) => path.parse(f).name;
 const real = (f: string) => {
@@ -199,8 +199,6 @@ export class AppService {
   unread = 0;
   private notified = new Set<string>();
   private held: any[] = [];
-  /** The scan's parts at once (one scanner window for now). */
-  jobs = 1;
 
   constructor(
     readonly ctx: coach.Ctx & { scansDir: string; logDir: string },
@@ -323,6 +321,13 @@ export class AppService {
     return n;
   }
 
+  /** Parts a scan reads at once: a quarter of the CPU's threads, 2 to 6; only 2 while Siege runs
+   * (a scan allowed during games stays light). service.scan_jobs */
+  scanJobs(): number {
+    if (this.hooks.gameRunning()) return 2;
+    return Math.max(2, Math.min(6, Math.floor((require("os").cpus().length || 8) / 4)));
+  }
+
   // ---- the scan queue ------------------------------------------------------------------------------------
 
   queueScan(video: string): void {
@@ -362,14 +367,14 @@ export class AppService {
         /* best effort */
       }
     };
-    const job: Job = { video, out, started: nowIso(), progress: out + "_progress.json", task: null, running: true };
+    const job: Job = { video, out, started: nowIso(), progress: out + "_progress.json", task: null, running: true, jobs: this.scanJobs() };
     this.scans.push(job);
     if (this.scans.length > 20) this.scans = this.scans.filter((j) => j.running).concat(this.scans.filter((j) => !j.running).slice(-10));
     this.say(`scanning ${path.basename(video)}`);
     const t0 = Date.now();
     let failed: any = null;
     try {
-      job.task = this.hooks.runScan(video, out, job.progress, write);
+      job.task = this.hooks.runScan(video, out, job.progress, write, job.jobs);
       await job.task.done;
     } catch (e) {
       failed = e;
@@ -380,7 +385,7 @@ export class AppService {
     else if (!failed) {
       job.ok = true;
       const videoS = mp4Duration(video);
-      if (videoS > 60) writeQuiet(out + "_timing.json", JSON.stringify({ video_s: Math.round(videoS * 10) / 10, scan_s: Math.round((Date.now() - t0) / 100) / 10, jobs: this.jobs, at: Date.now() / 1000 }));
+      if (videoS > 60) writeQuiet(out + "_timing.json", JSON.stringify({ video_s: Math.round(videoS * 10) / 10, scan_s: Math.round((Date.now() - t0) / 100) / 10, jobs: job.jobs, at: Date.now() / 1000 }));
       const renamed = this.renameScanned(video);
       const n = this.syncHistory(renamed ? stemOf(renamed) : path.basename(out));
       this.say(`scan done: ${path.basename(renamed || video)}` + (n ? ` (added to your matches: ${n})` : ""));
@@ -405,7 +410,7 @@ export class AppService {
     for (const m of history.matches(this.ctx.db)) if (m.video) (byVideo.get(real(m.video)) || byVideo.set(real(m.video), []).get(real(m.video))!).push(m.id);
     const playing = this.hooks.gameRunning();
     const held = playing && !this.settings.scan_while_playing && !this.scanNow;
-    const rate = scanRate(this.scansDir, 5, this.jobs);
+    const jobs = this.scanJobs(), rate = scanRate(this.scansDir, 5, jobs);
     let ahead = 0;
     const etas = new Map<string, number>();
     for (const [key, j] of running) {
@@ -436,7 +441,7 @@ export class AppService {
       } else item.status = "not scanned";
       return item;
     });
-    return { recordings: out, siege_open: playing, held, auto_scan: Boolean(this.settings.auto_scan), queue_s: pyRound(ahead), rate: pyRound(rate, 3), jobs: this.jobs };
+    return { recordings: out, siege_open: playing, held, auto_scan: Boolean(this.settings.auto_scan), queue_s: pyRound(ahead), rate: pyRound(rate, 3), jobs };
   }
 
   /** A recording in the recordings folder by file name (nothing outside it). */

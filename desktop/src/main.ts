@@ -32,6 +32,7 @@ import { displayFor, MatchRecorder, RecorderSettings } from "./recorder";
 import { setVideos } from "./api/settings";
 import { Shortcuts } from "./shortcuts";
 import * as sounds from "./sounds";
+import { scanInParts } from "./scanJob";
 import { runJob } from "./workers";
 
 const TITLE = "R6 Playbook";
@@ -386,8 +387,9 @@ const token = randomBytes(24).toString("base64url");
 /** What the service needs from this side (api/appService.ts). */
 const hooks: Hooks = {
   gameRunning: () => recorder.siegeOpen,
-  runScan: (video, out, progress, line) => {
-    const job = runJob({ kind: "scan", dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")), tessdata: tessdata(), video, out, progress }, line);
+  runScan: (video, out, progress, line, jobs) => {
+    const paths = { dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")), tessdata: tessdata() };
+    const job = scanInParts(video, out, progress, jobs, paths, line);
     return { done: job.done.then(() => undefined), cancel: job.cancel };
   },
   recorder: () => recState,

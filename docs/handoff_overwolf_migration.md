@@ -72,9 +72,13 @@ See `plan_in_app.md` for the maintained progress summary.
   overlay) load without the helper, and the GPU check and scans run the HUD model on DirectML.
 - Not yet verified: a signed install, a live match through Overwolf's recorder (save, remux, scan,
   rename, match page, seeking), the overlay and ads in game.
-- Scans in the app were about 2.4x slower than Python's single-part scan (121 s vs 50 s for a
-  2-minute segment). Python reads 2-6 parts at once; the app needs the same (several scanner
-  windows).
+- Scans read in parts at once, as Python's do (`desktop/src/scanJob.ts`): a quarter of the CPU's
+  threads, 2 to 6 parts (2 while Siege runs), one scanner window each, then one window for the
+  passes after reading. 10 minutes of video scan in 131 s with 6 parts (0.22 s per second of
+  video; Python's full-match scans ran at 0.20-0.37). Events, fights, plays and rounds are
+  identical with 1, 2 and 4 parts; a few frame rows at part boundaries differ in OCR text only
+  (each part's reader starts fresh, as Python's parts do). Check:
+  `npx ow-electron test/electron/parts-main.cjs` (R6PB_JOBS, R6PB_RANGE).
 - The microphone list fills only once Overwolf's recorder package has loaded (a few seconds after
   start), and its "Default" entry isn't marked as the default.
 - `R6PB_OW_RECORDER` in `desktop/.env` is no longer read: the app always records with Overwolf.

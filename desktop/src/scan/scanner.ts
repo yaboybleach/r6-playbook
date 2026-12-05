@@ -7,6 +7,7 @@
  */
 import * as fs from "fs";
 import { csvText } from "../core/csv";
+import { pyRound } from "../core/py";
 import { analyzeRows } from "./analyze";
 import { matchMapName, resolveRows } from "./callouts";
 import { build } from "./events";
@@ -199,12 +200,10 @@ export class FrameReader {
 export interface ScanOptions { fps?: number; fightFps?: number; start?: number; end?: number | null; layout?: string | null; useOcr?: boolean; hud?: HudModel | null; progress?: string | null; log?: Log; stop?: () => boolean }
 
 /** The scan's progress for the app (r6playbook.progress): {stage, done, total}. */
-class Progress {
-  stage = "starting";
+export class Progress {
   done = 0;
-  total = 0;
   private last = 0;
-  constructor(private file: string | null | undefined) {
+  constructor(private file: string | null | undefined, public stage = "starting", public total = 0) {
     this.flush();
   }
   set(stage: string, total = 0) {
@@ -354,33 +353,42 @@ export function splitMatches(rows: any[]): any[][] {
   return bounds.slice(0, -1).map((a, i) => rows.slice(a, bounds[i + 1])).filter((p) => p.length);
 }
 
-/** Scan a recording into <out>_*.csv, meta and report. Returns how many matches it held. */
-export async function scanVideo(video: string, out: string, opts: ScanOptions = {}): Promise<number> {
-  const log = opts.log || (() => {}), fps = opts.fps ?? 2.0, fightFps = opts.fightFps ?? 4.0, useOcr = opts.useOcr ?? true, hud = opts.hud ?? null;
-  const prog = new Progress(opts.progress);
+/** The HUD layout of a recording (from 12 frames across [start, end]) and its length. */
+export async function scanLayout(video: string, opts: { start?: number; end?: number | null; useOcr?: boolean; log?: Log } = {}): Promise<{ layout: string; duration: number; start: number; end: number }> {
+  const log = opts.log || (() => {}), useOcr = opts.useOcr ?? true;
   await loadCv();
   await d.loadReaderAssets();
   if (useOcr) await o.startOcr();
   const src = new VideoFrames(video);
   try {
-    const start = opts.start ?? 0, stop = opts.end ?? src.duration;
-    let layout: Layout;
-    if (opts.layout) layout = loadLayout(opts.layout);
-    else {
-      const sample: Img[] = [];
-      const b = stop;
-      for (let k = 0; k < 12; k++) {
-        const f = await src.at(start + ((b - start) * (k + 0.5)) / 12);
-        if (f) sample.push({ ...f, data: f.data.slice() });
-      }
-      const [lay, scores] = detectLayout(sample, useOcr);
-      layout = lay;
-      log("layout scores: " + Object.entries(scores).map(([k, v]) => `${k}=${v}`).join(", "));
+    const start = opts.start ?? 0, end = opts.end ?? src.duration;
+    const sample: Img[] = [];
+    for (let k = 0; k < 12; k++) {
+      const f = await src.at(start + ((end - start) * (k + 0.5)) / 12);
+      if (f) sample.push({ ...f, data: f.data.slice() });
     }
-    log(`layout: ${layout.name}  video: ${src.width}x${src.height}${hud ? `  HUD model on ${hud.device}` : ""}`);
+    const [lay, scores] = detectLayout(sample, useOcr);
+    log("layout scores: " + Object.entries(scores).map(([k, v]) => `${k}=${v}`).join(", "));
+    log(`layout: ${lay.name}  video: ${src.width}x${src.height}`);
+    return { layout: lay.name, duration: src.duration, start, end };
+  } finally {
+    src.close();
+  }
+}
+
+/** Reads one part of a recording, [start, end], into rows (motion included): reader.read_chunk.
+ * Each part has its own reader state, as each of Python's parallel parts does. */
+export async function readPart(video: string, layoutName: string, start: number, end: number, opts: { fps?: number; useOcr?: boolean; hud?: HudModel | null; progress?: string | null; log?: Log; stop?: () => boolean } = {}): Promise<any[]> {
+  const fps = opts.fps ?? 2.0, useOcr = opts.useOcr ?? true, hud = opts.hud ?? null;
+  await loadCv();
+  await d.loadReaderAssets();
+  if (useOcr) await o.startOcr();
+  const layout = loadLayout(layoutName);
+  const src = new VideoFrames(video);
+  try {
     const reader = new FrameReader(layout, useOcr, hud);
-    const times = sampleTimes(start, stop, src.duration, fps);
-    prog.set("reading", times.length);
+    const times = sampleTimes(start, end, src.duration, fps);
+    const prog = new Progress(opts.progress, "reading", times.length);
     const rows: any[] = [];
     const t0 = Date.now();
     for (const t of times) {
@@ -394,25 +402,71 @@ export async function scanVideo(video: string, out: string, opts: ScanOptions = 
       rows.push(row);
       prog.step();
     }
-    prog.set("drones");
-    const lost = await markDroneLosses(video, rows, layout);
-    log(`${rows.length} frames in ${((Date.now() - t0) / 1000).toFixed(1)}s (${reader.ocrCalls} OCR calls, ${lost} drone(s) destroyed while watched)`);
-    prog.set("fights");
-    await refineFights(video, rows, layout, fightFps, fps, useOcr, hud, log);
-    prog.set("motion");
-    const n = await fillMotion(video, rows, layout);
-    log(`motion read on ${n} frames`);
-    prog.set("analysis");
-    const parts = splitMatches(rows);
-    if (parts.length === 1) analyzeRows(rows, out, { video, log });
-    else {
-      log(`${parts.length} matches in this recording (the map changes on operator select)`);
-      parts.forEach((p, i) => analyzeRows(p, `${out}_m${i + 1}`, { video, log }));
-      fs.writeFileSync(out + "_frames.csv", csvText(rows));
-    }
-    prog.clear();
-    return parts.length;
+    prog.done = prog.total;
+    prog.flush();
+    opts.log?.(`${rows.length} frames from ${start}-${end} s in ${((Date.now() - t0) / 1000).toFixed(1)}s (${reader.ocrCalls} OCR calls)`);
+    return rows;
   } finally {
     src.close();
   }
+}
+
+/** After reading: drone losses, fights re-read densely, motion, and the analysis written beside out.
+ * Returns how many matches the recording held. */
+export async function finishScan(video: string, out: string, rows: any[], layoutName: string, opts: { fps?: number; fightFps?: number; useOcr?: boolean; hud?: HudModel | null; progress?: string | null; log?: Log } = {}): Promise<number> {
+  const log = opts.log || (() => {}), fps = opts.fps ?? 2.0, fightFps = opts.fightFps ?? 4.0, useOcr = opts.useOcr ?? true, hud = opts.hud ?? null;
+  await loadCv();
+  await d.loadReaderAssets();
+  if (useOcr) await o.startOcr();
+  const layout = loadLayout(layoutName);
+  rows.sort((a, b) => a.video_s - b.video_s);
+  const prog = new Progress(opts.progress, "drones");
+  const lost = await markDroneLosses(video, rows, layout);
+  log(`${rows.length} frames, ${lost} drone(s) destroyed while watched`);
+  prog.set("fights");
+  await refineFights(video, rows, layout, fightFps, fps, useOcr, hud, log);
+  prog.set("motion");
+  const n = await fillMotion(video, rows, layout);
+  log(`motion read on ${n} frames`);
+  prog.set("analysis");
+  const parts = splitMatches(rows);
+  if (parts.length === 1) analyzeRows(rows, out, { video, log });
+  else {
+    log(`${parts.length} matches in this recording (the map changes on operator select)`);
+    parts.forEach((p, i) => analyzeRows(p, `${out}_m${i + 1}`, { video, log }));
+    fs.writeFileSync(out + "_frames.csv", csvText(rows));
+  }
+  prog.clear();
+  return parts.length;
+}
+
+/** The parts a scan of [start, end] is read in: consecutive, on the sampling grid, so their rows
+ * are the frames one pass would read (reader.scan_parallel). [[start, end], ...] */
+export function scanParts(start: number, end: number, fps: number, jobs: number): [number, number][] {
+  const step = 1 / fps, n = Math.trunc((end - start) / step) + 1;
+  const cuts = [...Array.from({ length: jobs }, (_, k) => start + pyRound((k * n) / jobs) * step), end + step];
+  const out: [number, number][] = [];
+  for (let i = 0; i < jobs; i++) {
+    const [a, b] = [cuts[i], cuts[i + 1]];
+    if (b - step / 2 >= a) out.push([pyRound(a, 4), pyRound(b - step / 2, 4)]);
+  }
+  return out;
+}
+
+/** Scan a recording into <out>_*.csv, meta and report, in one pass. Returns how many matches it held. */
+export async function scanVideo(video: string, out: string, opts: ScanOptions = {}): Promise<number> {
+  const log = opts.log || (() => {});
+  const prog = new Progress(opts.progress);
+  let layout = opts.layout || null, end = opts.end ?? Infinity; // to the end of the video
+  const start = opts.start ?? 0;
+  if (!layout) {
+    const l = await scanLayout(video, { start, end: opts.end, useOcr: opts.useOcr, log });
+    [layout, end] = [l.layout, l.end];
+  }
+  if (opts.hud) log(`HUD model on ${opts.hud.device}`);
+  prog.set("reading");
+  const rows = await readPart(video, layout, start, end, { ...opts, progress: opts.progress ? opts.progress + ".p0" : null, log });
+  const n = await finishScan(video, out, rows, layout, { ...opts, log });
+  fs.rmSync((opts.progress || "") + ".p0", { force: true });
+  return n;
 }
