@@ -10,7 +10,9 @@
  *   start-up screen, an error or an empty window), and hides when the window is too small for it;
  * - nothing covers it: it's a view of its own, above the page, so the page's dialogs dim only
  *   the page;
- * - consent first: it's created only after the CMP first layer is done (main.ts).
+ * - consent first: it's created only after the CMP first layer is done (main.ts);
+ * - fullscreen is the page's alone: a video put fullscreen (or the window) hides the rail until it's
+ *   back, so it never covers the player's controls.
  */
 import { BrowserWindow, WebContentsView } from "electron";
 import * as path from "path";
@@ -27,11 +29,26 @@ export class AdRail {
   private pageReady = false;
   private shown = false;
   private paused = false; // the page's tour is running: the tour stays on top until it ends
+  private fullscreen = false; // a video (or the window) is fullscreen: nothing over it
 
   constructor(private win: BrowserWindow, private log: Log) {
     win.on("resize", () => void this.layout());
     win.on("maximize", () => void this.layout());
     win.on("unmaximize", () => void this.layout());
+    const full = (on: boolean) => () => {
+      this.fullscreen = on || win.isFullScreen();
+      void this.layout();
+    };
+    win.webContents.on("enter-html-full-screen", full(true)); // the video player's fullscreen button
+    win.webContents.on("leave-html-full-screen", () => {
+      this.fullscreen = false;
+      void this.layout();
+    });
+    win.on("enter-full-screen", full(true));
+    win.on("leave-full-screen", () => {
+      this.fullscreen = false;
+      void this.layout();
+    });
     // a reload loses the inserted style: reserve the space again once the page is back
     win.webContents.on("did-start-navigation", (_e, _url, _inPage, isMainFrame) => {
       if (isMainFrame) {
@@ -77,7 +94,7 @@ export class AdRail {
   private async layout(): Promise<void> {
     if (!this.view || this.win.isDestroyed()) return;
     const [w, h] = this.win.getContentSize();
-    const show = this.pageReady && !this.paused && w - RAIL_W >= MIN_PAGE_W && h >= AD_H;
+    const show = this.pageReady && !this.paused && !this.fullscreen && w - RAIL_W >= MIN_PAGE_W && h >= AD_H;
     if (show) this.view.setBounds({ x: w - RAIL_W, y: 0, width: RAIL_W, height: h });
     // display: none for the container is how Overwolf says to pause a slot; hiding the view does it
     this.view.setVisible(show);
