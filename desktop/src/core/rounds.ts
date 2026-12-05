@@ -52,3 +52,72 @@ export function breakAt(brs: Break[], t: any): Break | null {
   const f = pyFloat(t);
   return brs.find((b) => f !== null && b.start <= f && f < b.end) || null;
 }
+
+// ---- rounds and phases from the round clock (rounds.segment) ------------------------------------
+
+export const PREP_MAX = 45, ACTION_MIN = 120, SLACK = 4, NEW_ROUND_GAP = 8, ROUND_BREAK_GAP = 40;
+const agrees = (a: [number, number], b: [number, number]) => Math.abs(a[1] - (b[0] - a[0]) - b[1]) <= SLACK;
+
+/** Our round numbers -> the game's, from the "ROUND N" label, when every labelled round agrees. */
+export function gameRoundNumbers(rows: any[]): Map<number, number> {
+  const seen = new Map<number, Map<number, number>>();
+  for (const r of rows) {
+    const m = /^ROUND (\d{1,2})$/.exec(r.round_label || "");
+    if (m && r.round) {
+      if (!seen.has(r.round)) seen.set(r.round, new Map());
+      const c = seen.get(r.round)!;
+      c.set(+m[1], (c.get(+m[1]) || 0) + 1);
+    }
+  }
+  const offsets = new Set<number>();
+  for (const [rnd, c] of seen) {
+    const top = Math.max(...c.values());
+    for (const [n, k] of c) if (k === top) offsets.add(n - rnd);
+  }
+  if (offsets.size !== 1) return new Map();
+  const off = [...offsets][0];
+  if (off === 0) return new Map();
+  return new Map([...new Set(rows.filter((r) => r.round).map((r) => r.round as number))].map((rnd) => [rnd, rnd + off]));
+}
+
+/** Adds 'round' (1, 2, ...) and 'phase' ('prep'/'action', null before the first clock). */
+export function segment(rows: any[]): void {
+  const clocks: [number, number, number][] = [];
+  rows.forEach((r, i) => r.clock_s != null && clocks.push([i, r.video_s, r.clock_s]));
+  const starts = new Map<number, [number, string | null]>();
+  let rnd = 0, phase: string | null = null, prev: [number, number] | null = null;
+  clocks.forEach(([i, t, c], k) => {
+    const nxt: [number, number] | null = k + 1 < clocks.length ? [clocks[k + 1][1], clocks[k + 1][2]] : null;
+    const backed = nxt === null || agrees([t, c], nxt);
+    if (prev === null) {
+      if (backed) {
+        [rnd, phase] = [1, c <= PREP_MAX ? "prep" : "action"];
+        starts.set(i, [rnd, phase]);
+        prev = [t, c];
+      }
+      return;
+    }
+    const gap = t - rows[clocks[k - 1][0]].video_s;
+    const newRound = c <= PREP_MAX && gap >= ROUND_BREAK_GAP && backed;
+    if (agrees(prev, [t, c]) && !newRound) {
+      prev = [t, c];
+      return;
+    }
+    if (!backed) return;
+    if (c >= ACTION_MIN && phase === "prep") phase = "action";
+    else if (c <= PREP_MAX && (gap >= NEW_ROUND_GAP || newRound)) [rnd, phase] = [rnd + 1, "prep"];
+    else if (c >= ACTION_MIN && gap >= NEW_ROUND_GAP) [rnd, phase] = [rnd + 1, "action"];
+    starts.set(i, [rnd, phase]);
+    prev = [t, c];
+  });
+  let cur: [number | null, string | null] = [null, null];
+  rows.forEach((r, i) => {
+    if (starts.has(i)) cur = starts.get(i)!;
+    [r.round, r.phase] = cur;
+  });
+  const first = rows.filter((r) => r.round === 1 && r.phase === "prep");
+  if (first.length && !rows.some((r) => r.phase === "action" && r.round === 1))
+    if (first.slice(0, 20).some((r) => (r.enemies || "").includes("D") || (r.team_roster || "").includes("D"))) for (const r of first) r.phase = "action";
+  const renumber = gameRoundNumbers(rows);
+  for (const r of rows) if (renumber.has(r.round)) r.round = renumber.get(r.round);
+}
