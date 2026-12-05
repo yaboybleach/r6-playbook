@@ -343,6 +343,17 @@ body.overlay-mode{margin:0}
 #ov .ov-k{grid-row:span 2;align-self:start;text-align:center;font-weight:700;color:var(--acc);border:1px solid rgba(255,181,71,.35);border-radius:6px;font-size:12px;line-height:20px}
 #ov .ov-n{font-weight:600}#ov .ov-n small{color:var(--mut);font-weight:400;margin-left:6px}
 #ov .ov-s{color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* the in-game scoreboard (Overwolf overlay, ?view=scoreboard): shown while its key is held; opaque, display only */
+#sb{display:none}body.scoreboard-mode{margin:0;background:#0b0d10!important}body.scoreboard-mode>*:not(#sb):not(script){display:none!important}
+body.scoreboard-mode #sb{display:block;padding:14px 18px;font-size:13px;color:var(--ink);background:#0b0d10;border:1px solid #262b31;border-radius:12px;height:100vh;box-sizing:border-box;overflow:hidden}
+#sb .sb-h{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}#sb .sb-h b{font-size:18px}#sb .sb-meta{color:var(--mut);font-size:12px;text-transform:capitalize}
+#sb .sb-score{margin-left:auto;font-size:22px;font-weight:700;letter-spacing:1px}#sb .sb-score .us{color:var(--def)}#sb .sb-score .them{color:var(--atk)}
+#sb .sb-rounds{display:flex;gap:4px;margin:0 0 10px}#sb .sb-r{width:22px;height:18px;border-radius:4px;font-size:11px;line-height:18px;text-align:center;background:#1b1f25;color:var(--dim)}
+#sb .sb-r.won{background:rgba(70,200,120,.25);color:#7fe0a3}#sb .sb-r.lost{background:rgba(255,90,90,.2);color:#ff9b9b}
+#sb table{width:100%;border-collapse:collapse;margin-bottom:10px;table-layout:fixed}#sb th{font-size:11px;font-weight:600;color:var(--dim);text-align:right;padding:2px 6px;text-transform:uppercase;letter-spacing:.5px}
+#sb td{padding:4px 6px;text-align:right;border-top:1px solid #1d2228;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sb th:first-child,#sb td:first-child{text-align:left;width:34%}
+#sb tr.me td{background:rgba(255,181,71,.08)}#sb tr.me td:first-child{color:var(--acc);font-weight:700}#sb .sb-t{font-size:11px;letter-spacing:1px;text-transform:uppercase;margin:4px 0 2px}
+#sb .sb-t.us{color:var(--def)}#sb .sb-t.them{color:var(--atk)}#sb .imp-hi{color:#7fe0a3}#sb .imp-lo{color:#ff9b9b}#sb .sb-f{color:var(--dim);font-size:11px}
 #ov .ov-f{margin-top:8px;color:var(--dim);font-size:11px}
 body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:100vh;box-sizing:border-box}
 .cl-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;align-content:start}
@@ -410,6 +421,7 @@ body.editing nav button .tab-x{display:inline}
 #tour .tip .row{display:flex;align-items:center;gap:8px}#tour .tip .row .n{margin-right:auto;color:var(--dim);font-size:12px}
 </style></head><body>
 <div id="ov"><div class="ov-h"><b id="ov-map"></b><span class="ov-side" id="ov-side"></span></div><div id="ov-list"></div><div class="ov-f" id="ov-foot"></div></div>
+<div id="sb"><div class="sb-h"><b id="sb-map"></b><span class="sb-meta" id="sb-meta"></span><span class="sb-score" id="sb-score"></span></div><div class="sb-rounds" id="sb-rounds"></div><div id="sb-body"></div><div class="sb-f" id="sb-foot"></div></div>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="messages">Messages<span class="nav-n hidden" id="nav-msg-n"></span></button><button data-tab="tips">Tips</button>
 <button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
@@ -741,6 +753,7 @@ body.editing nav button .tab-x{display:inline}
  <div class="btns"><button class="b" id="s-tour" onclick="startTour()">Take the tour</button></div></div>
 <div class="card hidden" id="s-overlay-card" style="max-width:640px;margin-bottom:16px"><h2>In-game playbook</h2>
  <div class="check"><input type="checkbox" id="s-overlay"><span>Show your plays for the map when a match is found, and during bans and operator picks (Ctrl+Shift+O hides it)</span></div>
+ <label style="margin-top:12px">Scoreboard: hold this key in game to see the score, every player&#39;s K/D/A, your team&#39;s impact this match and season stats</label><select id="s-scoreboard_key"><option value="Backquote">` or ~</option><option value="Tab">Tab (with Siege&#39;s scoreboard)</option><option value="Backslash">\</option><option value="F1">F1</option><option value="F2">F2</option><option value="F3">F3</option><option value="F4">F4</option><option value="F5">F5</option><option value="F6">F6</option><option value="F7">F7</option><option value="F8">F8</option><option value="F9">F9</option><option value="F10">F10</option><option value="F11">F11</option><option value="F12">F12</option><option value="off">Off</option></select>
  <div class="btns"><button class="b primary" id="save-overlay">Save</button><span class="sub" id="saved-overlay"></span></div></div>
 <div class="card hidden" id="s-privacy-card" style="max-width:640px;margin-bottom:16px"><h2>Privacy</h2>
  <div class="sub">Your recordings, matches and stats stay on this PC. Ads come from Overwolf: Manage changes what you agreed to.</div>
@@ -1269,7 +1282,7 @@ async function loadSettings(){gpuView();const [st,d]=await Promise.all([fetch("/
  $("s-watch").checked=s.watch;$("s-auto_scan").checked=s.auto_scan;$("s-mode").value=s.mode||"match";$("s-scan_while_playing").checked=!!s.scan_while_playing;$("s-replay_folder").value=s.replay_folder||"";
  document.querySelectorAll('input[name="s-callouts"]').forEach(x=>x.checked=x.value==(s.callouts||"full"));
  window.NOVOICE=st.voice===false;$("s-privacy-card").classList.toggle("hidden",!st.shell);
- $("s-overlay-card").classList.toggle("hidden",!st.shell);$("s-overlay").checked=s.overlay!==false;
+ $("s-overlay-card").classList.toggle("hidden",!st.shell);$("s-overlay").checked=s.overlay!==false;$("s-scoreboard_key").value=s.scoreboard_key||"Backquote";
  window.OVERWOLF=st.edition=="overwolf";["ph-access-card","ph-paired-card"].forEach(i=>$(i).classList.toggle("hidden",window.OVERWOLF));if(st.voice===false){$("st-audio").firstElementChild.appendChild($("save-audio").parentElement);$("s-callouts-card").classList.add("hidden")}}
 document.querySelectorAll("#s-tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#s-tabs button").forEach(x=>x.classList.toggle("on",x===b));
  ["general","audio","phone","hotkeys"].forEach(t=>$("st-"+t).classList.toggle("hidden",t!==b.dataset.st));if(b.dataset.st=="phone"){phoneSettings();teamFolder()}if(b.dataset.st=="hotkeys")hotkeys()});
@@ -1369,7 +1382,7 @@ $("save-snap").onclick=async()=>{const r=await post("/api/settings",{snapshot_fo
 $("sn-now").onclick=async()=>{$("saved-snap").textContent="Saving…";const r=await post("/api/snapshot/now");
  $("saved-snap").textContent=r.error?"":"Done";setTimeout(()=>$("saved-snap").textContent="",2000);phoneSettings()};
 $("s-privacy").onclick=()=>post("/api/shell/privacy",{});
-$("save-overlay").onclick=async()=>{await post("/api/settings",{overlay:$("s-overlay").checked});$("saved-overlay").textContent="Saved";setTimeout(()=>$("saved-overlay").textContent="",2000)};   // Overwolf's consent settings (the desktop shell)
+$("save-overlay").onclick=async()=>{await post("/api/settings",{overlay:$("s-overlay").checked,scoreboard_key:$("s-scoreboard_key").value});$("saved-overlay").textContent="Saved";setTimeout(()=>$("saved-overlay").textContent="",2000)};   // Overwolf's consent settings (the desktop shell)
 $("save-audio").onclick=async()=>{const c=document.querySelector('input[name="s-callouts"]:checked');
  const r=await post("/api/settings",{mic:$("s-mic").value||null,callouts:c?c.value:"full"});homeKey="";
  $("saved-audio").textContent=r.error?r.error:(c&&c.value=="off"&&!window.NOVOICE?"saved: re-scoring your matches without callouts":"saved");setTimeout(()=>$("saved-audio").textContent="",4000)};
@@ -2062,6 +2075,22 @@ async function overlayView(){const q=new URLSearchParams(location.search);
  $("ov-foot").textContent=`Drag the top to move · numpad calls a play · ${q.get("key")||"Ctrl+Shift+O"} hides this`}
 if(OVERLAY){document.body.classList.add("overlay-mode");
  Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});   /* only the panel covers the game */document.title="R6 Playbook: in-game playbook";overlayView();setInterval(overlayView,15000)}
+// ---- the in-game scoreboard (?view=scoreboard): shown while its key is held (desktop/src/scoreboard.ts) ----
+const SCOREBOARD=new URLSearchParams(location.search).get("view")=="scoreboard";
+function sbRow(p,us){const n=v=>v==null?"–":v;
+ const imp=p.impact==null?"–":`<span class="${p.impact>=1.1?"imp-hi":p.impact<0.9?"imp-lo":""}">${p.impact.toFixed(2)}</span>`;
+ const se=p.season?`${p.season.matches} · ${p.season.win_pct}% · ${p.season.kd==null?"–":p.season.kd.toFixed(2)}`:"–";
+ return `<tr class="${p.me?"me":""}"><td>${E(p.name)}</td>${us?`<td>${E(p.operator?opTitle(p.operator):"–")}</td>`:""}<td>${n(p.kills)}</td><td>${n(p.deaths)}</td><td>${n(p.assists)}</td><td>${n(p.score)}</td>${us?`<td>${imp}</td><td>${se}</td>`:""}</tr>`}
+function opTitle(o){return String(o).charAt(0)+String(o).slice(1).toLowerCase()}
+async function sbRefresh(){let v;try{v=await (await fetch("/api/scoreboard",{cache:"no-store"})).json()}catch(e){return}
+ if(!v.active){$("sb-map").textContent="No match right now";$("sb-meta").textContent="";$("sb-score").textContent="";$("sb-rounds").innerHTML="";$("sb-body").innerHTML="";$("sb-foot").textContent="The scoreboard fills in once a match starts.";return}
+ $("sb-map").textContent=v.map||"";$("sb-meta").textContent=[v.queue,v.mode,v.round?`round ${v.round}`:""].filter(Boolean).join(" · ").toLowerCase();
+ $("sb-score").innerHTML=`<span class="us">${v.score.us??"–"}</span> : <span class="them">${v.score.them??"–"}</span>`;
+ $("sb-rounds").innerHTML=v.rounds.map(r=>`<div class="sb-r ${r.won===true?"won":r.won===false?"lost":""}" title="${E(r.side||"")}">${r.round}</div>`).join("");
+ $("sb-body").innerHTML=`<div class="sb-t us">Your team</div><table><tr><th>Player</th><th>Op</th><th>K</th><th>D</th><th>A</th><th>Score</th><th>Impact</th><th>Season</th></tr>${v.us.map(p=>sbRow(p,true)).join("")}</table>`+
+  `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>Score</th></tr>${v.them.map(p=>sbRow(p,false)).join("")}</table>`;
+ $("sb-foot").textContent=`Impact: this match so far (1.00 = your lobbies' average). Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}).`}
+if(SCOREBOARD){document.body.classList.add("scoreboard-mode");document.title="R6 Playbook: scoreboard";sbRefresh();setInterval(sbRefresh,2000)}
 </script>
 <script>
 // ==== Edit +: every tab is made of boxes, and any box can go on any tab (docs/plan_release_gui.md) ====

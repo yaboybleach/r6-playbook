@@ -43,7 +43,11 @@ export const DEFAULTS: Record<string, any> = {
   layout: null,
   tour_done: false,
   overlay: true,
+  scoreboard_key: "Backquote", // the in-game scoreboard, held to show (scoreboard.ts SCOREBOARD_KEYS)
 };
+
+/** The keys the in-game scoreboard can be held on (KeyboardEvent.code). */
+export const SCOREBOARD_KEYS = ["Backquote", "Tab", "Backslash", ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`), "off"];
 
 /** The settings file over the defaults (unknown keys ignored); callouts "off" without voice. */
 export function loadSettings(file = SETTINGS_FILE(), voice = false): Record<string, any> {
@@ -101,6 +105,7 @@ export function cleanSettings(next: Record<string, any>, old: Record<string, any
         s[k] = DEFAULTS.phone_port;
       }
     } else if (k === "layout") s[k] = cleanLayout(v);
+    else if (k === "scoreboard_key") s[k] = typeof v === "string" && SCOREBOARD_KEYS.includes(v) ? v : "Backquote";
   }
   if (!voice) s.callouts = "off";
   return s;

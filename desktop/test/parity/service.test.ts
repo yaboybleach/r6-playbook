@@ -29,7 +29,7 @@ const cases = {
     { callouts: "full" }, { snapshot_folder: '"G:\\My Drive\\Team"' }, { snapshot_folder: "" }, { replay_folder: "  x  " },
     { hotkeys: { record: "alt+ctrl+r", scan: "Numpad5", window: "Ctrl+Alt+R" } }, { hotkeys: "nope" }, { numpad_calls: "always" }, { numpad_calls: "x" },
     { sound_volume: 150 }, { sound_volume: "-5" }, { caller_side: "defense" }, { caller_side: 1 }, { phone_port: 80 }, { phone_port: "abc" },
-    { tour_done: 1 }, { overlay: 0 }, { call_sound: "" }, { mode: "session" }, { mode: "x" }, { watch: [] }, { unknown: 1 },
+    { tour_done: 1 }, { overlay: 0 }, { scoreboard_key: "Tab" }, { scoreboard_key: "CapsLock" }, { scoreboard_key: "off" }, { call_sound: "" }, { mode: "session" }, { mode: "x" }, { watch: [] }, { unknown: 1 },
     { layout: { tabs: { order: ["home", "a b", "matches"], hidden: ["settings", "team"] }, pages: { home: [{ id: "x", x: 20, y: -1, w: 0, h: 99 }] }, seen: ["x", "x"] } },
   ],
   hotkeys: [null, {}, { record: "" }, { record: "Ctrl+Alt+P", caller: "Ctrl+Alt+P" }, { match: "F13", scan: "q" }, { window: "Shift+Win+f5" }, { record: "Numpad1" }],

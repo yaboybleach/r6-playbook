@@ -33,6 +33,8 @@ import { setVideos } from "./api/settings";
 import { Shortcuts } from "./shortcuts";
 import * as sounds from "./sounds";
 import { scanInParts } from "./scanJob";
+import { Scoreboard } from "./scoreboard";
+import { scoreboardView } from "./api/scoreboard";
 import { siegeRunning, watchSiege } from "./siegeProcess";
 import { runJob } from "./workers";
 
@@ -85,6 +87,9 @@ async function recorderSettings(): Promise<RecorderSettings> {
 // The in-game playbook (overlay): match found, bans and picks only (Settings: "overlay")
 const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false, (l) => log(l), path.join(DATA, "overlay.json"));
 
+// The in-game scoreboard: shown while the player holds its key (Settings: "scoreboard_key")
+const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l));
+
 /** A recording Overwolf's recorder saved: the app takes it (remux, match record, scan). */
 async function recordingSaved(video: string): Promise<boolean> {
   try {
@@ -111,7 +116,10 @@ function watchPackages(): void {
     log(`Overwolf package ready: ${name} ${version}`);
     if (name === "gep") gameEvents.attach((pk as any).gep); // (OWPackages in the package types)
     if (name === "recorder") recorder.attach((pk as any).recorder);
-    if (name === "overlay") overlay.attach((pk as any).overlay);
+    if (name === "overlay") {
+      overlay.attach((pk as any).overlay);
+      scoreboard.attach((pk as any).overlay);
+    }
     if (name === "utility") recorder.attachUtility((pk as any).utility);
   });
   pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
@@ -335,6 +343,7 @@ function start(): void {
       coachRoutes(api, apiCtx, (l) => log(l));
       teamRoutes(api, apiCtx, (l) => log(l));
       appRoutes(api, svc, appShell);
+      api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
       await api.listen(PORT);
     } catch (e: any) {
       quitting = true;
@@ -401,7 +410,10 @@ const hooks: Hooks = {
   importMatches: (why) => importMatches(why),
   snapshot: (force) => writeSnapshot(apiCtx, force, (l) => log(l)),
   hotkeyStatus: () => shortcuts?.status() ?? {},
-  rebindHotkeys: () => shortcuts?.bind(cleanHotkeys(svc.settings.hotkeys)),
+  rebindHotkeys: () => {
+    shortcuts?.bind(cleanHotkeys(svc.settings.hotkeys));
+    scoreboard.bind();
+  },
   changed: () => {},
   notify: (title, text) => {
     if (Notification.isSupported()) new Notification({ title: title || TITLE, body: text || "", icon: ICON }).show();

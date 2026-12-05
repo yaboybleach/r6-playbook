@@ -49,7 +49,10 @@ DEFAULTS = {
     "layout": None,                         # Edit +: tab order, hidden tabs, boxes per page (clean_layout)
     "tour_done": False,                     # the app tour was seen (or skipped)
     "overlay": True,                        # the Overwolf app's in-game playbook (match found, bans, picks)
+    "scoreboard_key": "Backquote",          # the Overwolf app's scoreboard: held to show (SCOREBOARD_KEYS)
 }
+# the keys the in-game scoreboard can be held on (KeyboardEvent.code; desktop/src/scoreboard.ts)
+SCOREBOARD_KEYS = ("Backquote", "Tab", "Backslash", *(f"F{n}" for n in range(1, 13)), "off")
 WINDOW_STARTS = ("normal", "minimized", "tray")
 # full: transcripts shown; minimal: only the callout words (fillers skipped); hidden: scored, nothing
 # of what was said shown; off: callouts aren't recognised (no listening) or scored
@@ -125,6 +128,8 @@ def _clean_settings(new: dict, old: dict) -> dict:
             s[k] = clean_layout(v)
         elif k == "tour_done":
             s[k] = bool(v)
+        elif k == "scoreboard_key":
+            s[k] = v if v in SCOREBOARD_KEYS else "Backquote"
     return s
 
 

@@ -225,7 +225,7 @@ export class AppService {
     this.settings = cleaned;
     writeSettings(this.settings, this.ctx.settings);
     const out = { ...this.settings };
-    if (JSON.stringify(before.hotkeys) !== JSON.stringify(out.hotkeys) || before.numpad_calls !== out.numpad_calls) this.hooks.rebindHotkeys();
+    if (JSON.stringify(before.hotkeys) !== JSON.stringify(out.hotkeys) || before.numpad_calls !== out.numpad_calls || before.scoreboard_key !== out.scoreboard_key) this.hooks.rebindHotkeys();
     if (out.snapshot_folder && out.snapshot_folder !== before.snapshot_folder) setTimeout(() => this.safely("snapshot", () => this.hooks.snapshot(true)), 0);
     return out;
   }

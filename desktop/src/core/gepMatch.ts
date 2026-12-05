@@ -129,8 +129,9 @@ function newRound(at: number, number: number | null, rounds: Round[]): Round {
   return { n, start: at, end: null, outcome: null, score: null, snap: {} };
 }
 
-/** The finished matches in a log (match_start ... match_end). */
-export function matches(recs: any[]): GepMatch[] {
+/** The finished matches in a log (match_start ... match_end); open: also the one still being played
+ * (no match_end yet), last (the live scoreboard). */
+export function matches(recs: any[], open = false): GepMatch[] {
   const out: GepMatch[] = [];
   let m: GepMatch | null = null;
   let number: number | null = null;
@@ -192,6 +193,7 @@ export function matches(recs: any[]): GepMatch[] {
       } else if (String(k).startsWith("roster_") && v && typeof v === "object" && v.player) m.roster[k] = v;
     }
   }
+  if (open && m) out.push(m);
   return out;
 }
 
