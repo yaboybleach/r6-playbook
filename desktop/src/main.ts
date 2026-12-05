@@ -190,6 +190,8 @@ function guard(win: BrowserWindow): void {
 function makeWindow(kind: "main" | "caller", dflt: Bounds, min: [number, number], title: string): BrowserWindow {
   const b = loadBounds(kind, dflt);
   const win = new BrowserWindow({
+    // Overwolf's window name (its metrics; never shown): fixed, lowercase, at most 20 characters
+    ...({ name: kind === "main" ? "main-window" : "play-caller" } as object),
     ...b,
     minWidth: min[0],
     minHeight: min[1],

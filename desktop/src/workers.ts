@@ -11,6 +11,7 @@ export interface Running { done: Promise<any>; cancel(): void }
 
 export function runJob(job: WorkerJob, onLog: (line: string) => void = () => {}): Running {
   const win = new BrowserWindow({
+    ...({ name: "scanner" } as object), // Overwolf's window name
     show: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false },
   });

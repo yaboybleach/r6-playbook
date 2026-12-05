@@ -735,7 +735,7 @@ body.editing nav button .tab-x{display:inline}
  <div class="btns"><button class="b primary" id="save-win">Save</button><span class="sub" id="saved-win"></span></div>
  <div class="sub" style="margin-top:10px">Applies the next time the app starts.</div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Report a problem</h2>
- <div class="sub">Makes a zip in your Downloads folder with the app's logs, its version and settings (without folder paths), and the recorder's state: no video, voice or match data. Send it in the squad chat.</div>
+ <div class="sub">Makes a zip in your Downloads folder with the app's logs, its version and settings (without folder paths), and the recorder's state: no video, voice or match data. Email it to r6playbook.dev@gmail.com with what went wrong.</div>
  <div class="btns"><button class="b" id="diag">Make a diagnostics file</button><span class="sub" id="diag-out"></span></div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>App tour</h2>
  <div class="btns"><button class="b" id="s-tour" onclick="startTour()">Take the tour</button></div></div>
@@ -743,7 +743,9 @@ body.editing nav button .tab-x{display:inline}
  <div class="check"><input type="checkbox" id="s-overlay"><span>Show your plays for the map when a match is found, and during bans and operator picks (Ctrl+Shift+O hides it)</span></div>
  <div class="btns"><button class="b primary" id="save-overlay">Save</button><span class="sub" id="saved-overlay"></span></div></div>
 <div class="card hidden" id="s-privacy-card" style="max-width:640px;margin-bottom:16px"><h2>Privacy</h2>
- <div class="btns"><button class="b" id="s-privacy">Manage</button></div></div>
+ <div class="sub">Your recordings, matches and stats stay on this PC. Ads come from Overwolf: Manage changes what you agreed to.</div>
+ <div class="btns"><button class="b" id="s-privacy">Manage</button></div>
+ <div class="sub" style="margin-top:10px"><a href="https://yaboybleach.github.io/r6-playbook/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="https://yaboybleach.github.io/r6-playbook/legal/terms.html" target="_blank" rel="noopener">Terms of Use</a> · Support: r6playbook.dev@gmail.com</div></div>
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>Graphics card <small id="gpu-name"></small></h2>
  <div class="sub">Which parts of a scan run on the graphics card. Each part falls back to the CPU by itself when it can't use it.</div>
  <div id="gpu-rows" style="margin-top:8px"></div>

@@ -67,7 +67,7 @@ export function play(kind: string, volume = DEFAULT_VOLUME): void {
   if (!cache.has(key)) cache.set(key, wav(kind, volume).toString("base64"));
   if (!player || player.isDestroyed()) {
     const { BrowserWindow: Win } = require("electron") as typeof import("electron"); // only in the app (tests use samples())
-    player = new Win({ show: false, webPreferences: { autoplayPolicy: "no-user-gesture-required", sandbox: true, contextIsolation: true } });
+    player = new Win({ ...({ name: "sounds" } as object), show: false, webPreferences: { autoplayPolicy: "no-user-gesture-required", sandbox: true, contextIsolation: true } });
     player.webContents.on("will-navigate", (e) => e.preventDefault());
     void player.loadURL("data:text/html;charset=utf-8,<title>sounds</title>");
   }
