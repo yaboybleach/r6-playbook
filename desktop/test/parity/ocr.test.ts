@@ -10,7 +10,7 @@ import { loadCv } from "../../src/scan/read/cv";
 import * as d from "../../src/scan/read/detectors";
 import { loadLayout } from "../../src/scan/read/layout";
 import * as o from "../../src/scan/read/ocr";
-import { loadFrame } from "./readers.test";
+import { loadFrame } from "./frame";
 import { data } from "../../src/api/paths";
 import * as history from "../../src/core/history";
 import { bestOf, loadRooms } from "../../src/scan/callouts";

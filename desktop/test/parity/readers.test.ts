@@ -1,26 +1,15 @@
 /** Parity with the Python app: the image-only HUD readers on saved frames (dump_frames.py). R6PB_PARITY=1 only. */
 import * as fs from "fs";
 import * as path from "path";
-import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { setDataDir } from "../../src/core/gameData";
-import { Img, img, loadCv } from "../../src/scan/read/cv";
+import { loadCv } from "../../src/scan/read/cv";
+import { loadFrame } from "./frame";
 import * as d from "../../src/scan/read/detectors";
 import { loadLayout } from "../../src/scan/read/layout";
 
 const REPO = path.resolve(__dirname, "../../..");
 const DIR = process.env.R6PB_FRAMES || path.join(process.env.TEMP || "", "r6pb-frames");
-
-export async function loadFrame(file: string): Promise<Img> {
-  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const out = img(info.width, info.height, 3);
-  for (let i = 0; i < info.width * info.height; i++) {
-    out.data[i * 3] = data[i * 3 + 2];
-    out.data[i * 3 + 1] = data[i * 3 + 1];
-    out.data[i * 3 + 2] = data[i * 3];
-  }
-  return out;
-}
 
 describe.runIf(process.env.R6PB_PARITY === "1" && fs.existsSync(path.join(DIR, "frames.json")))("HUD readers: TypeScript = Python", () => {
   it("every saved frame", async () => {
