@@ -334,9 +334,11 @@ export function view(folder: string | null | undefined, ownReps: any[], myName: 
   let roster: Set<string>;
   if (team && team.members.length) {
     roster = new Set(team.members.map((m: any) => m.profile_id));
-    for (const m of team.members) if (m.name && m.name !== "?") names[m.profile_id] = m.name;
+    // Siege's rules: a player shows by their in-game name (a custom name too); the roster's name
+    // only for someone who isn't in any match yet
+    for (const m of team.members) if (m.name && m.name !== "?" && !(m.profile_id in names)) names[m.profile_id] = m.name;
   } else roster = new Set([...snapByPid.keys(), ...(me ? [me.profile_id] : [])]);
-  for (const [pid, s] of snapByPid) if (s.player) names[pid] = s.player;
+  for (const [pid, s] of snapByPid) if (s.player && !(pid in names)) names[pid] = s.player;
   if (me && myName) names[me.profile_id] = myName;
   const need = Math.min(SQUAD_MIN, Math.max(1, roster.size));
   const squad = matches.filter((m) => overlap(ids(m.rep), roster) >= need);

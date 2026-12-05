@@ -219,19 +219,11 @@ function readJson(file: string): any {
   }
 }
 
-/** {profile_id: the name to show}: yours from the Profile, your squad's from the team roster. */
+/** {profile_id: the name to show}: only yours, from the Profile (streamer mode renames you every
+ * match). Everyone else shows by their name in that match, as the game showed it, even when they're
+ * on your team roster (Overwolf's Siege rules: custom names are kept). */
 export function playerNames(c: DetailCtx, reps: any[]): Record<string, string> {
   const names: Record<string, string> = {};
-  const folder = loadSettings(c.settings).snapshot_folder;
-  const t = folder ? readJson(path.join(folder, "team.json")) : null;
-  const seen = new Set<string>();
-  for (const m of (t && typeof t === "object" && t.members) || []) {
-    const pid = String(m.profile_id || "").trim();
-    if (!pid || seen.has(pid)) continue;
-    seen.add(pid);
-    const name = pySlice(String(m.name || "?"), 40);
-    if (name) names[pid] = name;
-  }
   const prof = readJson(c.profile);
   const mine = prof && typeof prof === "object" ? pySlice(squash(String(prof.name || "")), 24) : "";
   const me = [...reps].sort((a, b) => ((b.started || "") < (a.started || "") ? -1 : (b.started || "") > (a.started || "") ? 1 : 0)).map((r) => (r.team || []).find((p: any) => p.me)).find((p) => p && p.profile_id);

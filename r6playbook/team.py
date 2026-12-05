@@ -384,10 +384,16 @@ def view(folder: Path | None, own_reps: list[dict], my_name: str | None = None, 
     latest = max(matches, key=lambda m: m["rep"].get("started") or "", default=None)
     if team and team["members"]:
         roster = {m["profile_id"] for m in team["members"]}
-        names.update({m["profile_id"]: m["name"] for m in team["members"] if m.get("name") and m["name"] != "?"})
+        # Siege's rules: a player shows by their in-game name (a custom name too); the roster's name
+        # only for someone who isn't in any match yet
+        for m in team["members"]:
+            if m.get("name") and m["name"] != "?":
+                names.setdefault(m["profile_id"], m["name"])
     else:
         roster = set(snap_by_pid) | ({me["profile_id"]} if me else set())
-    names.update({pid: s["player"] for pid, s in snap_by_pid.items() if s.get("player")})
+    for pid, s in snap_by_pid.items():
+        if s.get("player"):
+            names.setdefault(pid, s["player"])
     if me and my_name:
         names[me["profile_id"]] = my_name
     squad = [m for m in matches if len(_ids(m["rep"]) & roster) >= min(SQUAD_MIN, max(1, len(roster)))]

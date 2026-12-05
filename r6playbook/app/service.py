@@ -1305,14 +1305,11 @@ class Service:
 
     # --- Playbook --------------------------------------------------------------------------
     def _player_names(self) -> dict:
-        """{profile_id: the name to show}: yours from the Profile (streamer mode renames you every
-        match), your squad's from the team roster when there is one."""
+        """{profile_id: the name to show}: only yours, from the Profile (streamer mode renames you
+        every match). Everyone else shows by their name in that match, as the game showed it, even
+        when they're on your team roster (Overwolf's Siege rules: custom names are kept)."""
         from .. import profile, replays, team
         names = {}
-        t = team.load_team(self.team_folder())
-        for m in (t or {}).get("members") or []:
-            if m.get("profile_id") and m.get("name"):
-                names[m["profile_id"]] = m["name"]
         mine = profile.load(self.profile_path).get("name")
         me = team.me_of(replays.stored(self.replay_store))
         if me and mine:

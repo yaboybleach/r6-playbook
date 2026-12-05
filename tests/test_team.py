@@ -94,6 +94,18 @@ def test_names_survive_streamer_mode(tmp_path):
     assert team.view(None, [a, b])["me"]["profile_id"] == ME
 
 
+def test_teammates_show_their_in_game_name(tmp_path):
+    """Overwolf's Siege rules: a player's custom (streamer mode) name is what the app shows, even for a
+    roster member; the roster's name only for someone in no match yet."""
+    a = rep("Match-a", "2026-11-28T20:00:00")
+    b = rep("Match-b", "2026-11-28T21:00:00", match_id="m2")
+    b["team"][1]["name"] = "CustomName#12"                           # Dawson, renamed for this match
+    team.save_team(tmp_path, {"members": [{"profile_id": ME, "name": "Me"}, {"profile_id": DAWSON, "name": "Dawson"},
+                                          {"profile_id": "p-new", "name": "Newcomer"}], "igl": ME}, ME)
+    p = {x["profile_id"]: x["name"] for x in team.view(tmp_path, [a, b])["players"]}
+    assert p[DAWSON] == "CustomName#12" and p["p-new"] == "Newcomer"
+
+
 def test_view_without_folder_uses_your_reports():
     v = team.view(None, [rep("Match-a", "2026-11-28T20:00:00")])
     assert not v["folder_ok"] and v["team"] is None and v["record"]["matches"] == 1 and v["can_edit"]
