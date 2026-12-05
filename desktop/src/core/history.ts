@@ -61,3 +61,76 @@ export function matchCount(db: string): number {
     con.close();
   }
 }
+
+// ---- writing (history.connect, ingest, forget) ------------------------------------------------
+
+export const SCHEMA = `create table if not exists matches (id integer primary key, prefix text unique, video text, map text, played text, added text default (datetime('now')));
+create table if not exists fights (match_id integer references matches(id) on delete cascade, n integer, data text);
+create table if not exists rounds (match_id integer references matches(id) on delete cascade, n integer, data text);
+create table if not exists tip_log (run text, tip text, matches integer, n integer, rate real, base real);`;
+
+/** The history database for writing (made with its tables when it isn't there). */
+export function openWrite(db: string): DatabaseSync {
+  fs.mkdirSync(require("path").dirname(db), { recursive: true });
+  const con = new DatabaseSync(db);
+  con.exec("pragma foreign_keys = on");
+  con.exec(SCHEMA);
+  return con;
+}
+
+/** The date in a recording's name (YYYY-MM-DD), or null. */
+export function playedOn(video: string | null | undefined): string | null {
+  const stem = require("path").basename(String(video || "")).replace(/\.[^.]*$/, "");
+  let m = /(\d{4})-(\d{2})-(\d{2})_\d{2}-\d{2}/.exec(stem);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = /(\d{1,2})-(\d{1,2})-(\d{4})/.exec(stem);
+  return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : null;
+}
+
+const baseLower = (p: string) => require("path").basename(p).toLowerCase();
+
+/** Add (or replace) one analysed match: its fights and rounds. Returns how many fights. */
+export function ingest(db: string, prefix: string, readCsv: (f: string) => any[]): number {
+  prefix = require("path").resolve(prefix);
+  let meta: any = {};
+  try {
+    meta = JSON.parse(fs.readFileSync(prefix + "_meta.json", "utf8"));
+  } catch {
+    /* no meta */
+  }
+  const rows = readCsv(prefix + "_fights.csv");
+  const rounds = fs.existsSync(prefix + "_rounds.csv") && fs.statSync(prefix + "_rounds.csv").size ? readCsv(prefix + "_rounds.csv") : [];
+  const con = openWrite(db);
+  try {
+    con.exec("begin");
+    con.prepare("delete from matches where prefix = ?").run(prefix);
+    for (const r of con.prepare("select id, prefix from matches").all() as any[]) if (baseLower(r.prefix) === baseLower(prefix)) con.prepare("delete from matches where id = ?").run(r.id);
+    const mid = Number(con.prepare("insert into matches (prefix, video, map, played) values (?, ?, ?, ?)").run(prefix, meta.video ?? null, meta.map ?? null, playedOn(meta.video)).lastInsertRowid);
+    const fi = con.prepare("insert into fights (match_id, n, data) values (?, ?, ?)");
+    rows.forEach((r, i) => fi.run(mid, i, JSON.stringify(r)));
+    const ri = con.prepare("insert into rounds (match_id, n, data) values (?, ?, ?)");
+    rounds.forEach((r, i) => ri.run(mid, /^\d+$/.test(String(r.round ?? "")) ? Number(r.round) : i, JSON.stringify(r)));
+    con.exec("commit");
+  } catch (e) {
+    try {
+      con.exec("rollback");
+    } catch {
+      /* not in a transaction */
+    }
+    throw e;
+  } finally {
+    con.close();
+  }
+  return rows.length;
+}
+
+/** Remove a match (and the _m1, _m2 parts of a split recording) from the history. */
+export function forget(db: string, prefix: string): number {
+  const k = require("path").resolve(prefix);
+  const con = openWrite(db);
+  try {
+    return Number(con.prepare("delete from matches where prefix = ? or prefix like ?").run(k, k + "_m%").changes);
+  } finally {
+    con.close();
+  }
+}

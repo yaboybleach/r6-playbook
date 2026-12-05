@@ -91,7 +91,9 @@ export function findFights(rows: any[], events: any[]): any[] {
 /** What the player did between their last kill and this fight (hold or rotate, don't swing). */
 export function afterKills(fights: any[], rows: any[]): void {
   for (const f of fights) {
-    f.after_kill_s = f.kill_room = f.moved_after_kill = null;
+    f.after_kill_s = null; // (in Python's order: these keys become CSV columns)
+    f.kill_room = null;
+    f.moved_after_kill = null;
     const prev = fights.filter((p) => p.round === f.round && p.end_s < f.start_s && p.kills && f.start_s - p.end_s <= AFTER_KILL_S);
     if (!prev.length) continue;
     const p = prev[prev.length - 1];

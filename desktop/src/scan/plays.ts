@@ -274,3 +274,9 @@ export function buildPlays(rows: any[], events: any[], fights: any[], loadouts: 
     };
   });
 }
+
+/** Rule name -> the check name it reports (for stage_of: which stage a check belongs to). */
+export const CHECK_OF: Record<string, string> = {
+  intel_before: "info", warned_before: "info", after_kill: "refrag", low_hp_entry: "numbers", magazine: "reload", utility_before: "utility",
+  engagement: "engagement", initiative: "initiative", outcome: "outcome", intel_after: "intel_after", health_push: "health", enemy_scan: "lion",
+};
