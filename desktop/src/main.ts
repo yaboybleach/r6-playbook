@@ -1,10 +1,10 @@
 /**
- * R6 Playbook on ow-electron: the desktop shell (docs/plan_ow_electron.md, phase 1).
- *
- * This process owns the window, the tray, single instance and Overwolf's packages. The Python
- * helper (helper.ts) serves the page and does the analysis, as the app always has.
+ * R6 Playbook on ow-electron (the Overwolf app). This process owns the window, the tray, single
+ * instance and Overwolf's packages, and serves the page and its API (api/), which does everything
+ * the Python helper used to: match records, the playbook and team, the scan queue (scans run in
+ * hidden scanner windows: worker.ts), hotkeys and the play caller (docs/plan_in_app.md).
  */
-import { app, BrowserWindow, dialog, Menu, Notification, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, Menu, Notification, screen, shell, Tray } from "electron";
 import * as fs from "fs";
 import * as path from "path";
 import { AdRail } from "./ads";
@@ -12,6 +12,11 @@ import { data as dataPath, pageDir } from "./api/paths";
 import { dataDir, setDataDir } from "./core/gameData";
 import { importLogs } from "./core/gepMatch";
 import { latestSeason } from "./core/replays";
+import { randomBytes } from "crypto";
+import { AppService, Hooks } from "./api/appService";
+import { appRoutes, Shell } from "./api/routes/app";
+import { writeJson } from "./core/files";
+import { isoLocal } from "./core/py";
 import { coachRoutes } from "./api/routes/coach";
 import { homeRoutes } from "./api/routes/home";
 import { teamRoutes } from "./api/routes/team";
@@ -20,19 +25,22 @@ import { matchDetailRoutes } from "./api/routes/matchDetail";
 import { matchRoutes } from "./api/routes/matches";
 import { staticRoutes } from "./api/routes/static";
 import { ApiServer } from "./api/server";
+import { clean as cleanHotkeys } from "./core/hotkeys";
 import { GameEventLog } from "./gep";
-import { ALREADY_RUNNING, Helper, ShellEvent } from "./helper";
 import { PlaybookOverlay } from "./overlay";
-import { MatchRecorder, RecorderSettings } from "./recorder";
+import { displayFor, MatchRecorder, RecorderSettings } from "./recorder";
+import { setVideos } from "./api/settings";
+import { Shortcuts } from "./shortcuts";
+import * as sounds from "./sounds";
+import { runJob } from "./workers";
 
 const TITLE = "R6 Playbook";
 const BG = "#0b0d10"; // the page's --bg
 const PORT = Number(process.env.R6PB_PORT) || 8766; // the app's API and page (desktop/src/api)
-const HELPER_PORT = PORT + 2; // the Python helper, behind it, while parts move over (docs/plan_in_app.md)
 const PAGE_URL = `http://localhost:${PORT}/`;
 const REPO = path.resolve(__dirname, "..", ".."); // dev: desktop/dist -> the repo
 const ICON = path.join(__dirname, "..", "assets", "icon.ico");
-const DATA = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), TITLE); // the helper's data folder too
+const DATA = path.join(process.env.LOCALAPPDATA || app.getPath("userData"), TITLE); // the desktop edition's data folder too
 
 // ---- log -------------------------------------------------------------------------------------
 
@@ -66,34 +74,29 @@ try {
 
 const gameEvents = new GameEventLog(path.join(DATA, "gep"), (l) => log(l));
 
-// Overwolf's recorder records the matches, and the helper's own recorder stays off. In dev,
-// R6PB_OW_RECORDER=0 (desktop/.env) leaves recording to the helper instead.
-const OW_RECORDER = process.env.R6PB_OW_RECORDER !== "0";
-
-/** The player's settings, from the helper (it knows where its settings file is). */
+/** The player's recorder settings (Settings > General and Audio). */
 async function recorderSettings(): Promise<RecorderSettings> {
-  const s = await helper?.recorderSettings();
-  return {
-    folder: s?.folder || path.join(app.getPath("videos"), TITLE),
-    fps: Number(s?.fps) || 60,
-    mic: s?.mic || null,
-    monitor: s?.monitor ? Number(s.monitor) : null,
-  };
+  const s = svc.settings;
+  return { folder: svc.folder, fps: Number(s.fps) || 60, mic: s.mic || null, monitor: s.monitor ? Number(s.monitor) : null };
 }
 
 // The in-game playbook (overlay): match found, bans and picks only (Settings: "overlay")
-const overlay = new PlaybookOverlay(
-  gameEvents,
-  () => PAGE_URL,
-  async () => (await helper?.recorderSettings())?.overlay !== false,
-  (l) => log(l),
-  path.join(DATA, "overlay.json"),
-);
+const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false, (l) => log(l), path.join(DATA, "overlay.json"));
 
-const recorder = OW_RECORDER
-  ? new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), (video) => helper?.recordingSaved(video) ?? Promise.resolve(false),
-      path.join(DATA, "recordings"))
-  : null;
+/** A recording Overwolf's recorder saved: the app takes it (remux, match record, scan). */
+async function recordingSaved(video: string): Promise<boolean> {
+  try {
+    const r = await svc.recordingNew(video);
+    log(`took ${path.basename(video)}${r.queued ? " (scan queued)" : ""}`);
+    return true;
+  } catch (e) {
+    log(`couldn't take ${path.basename(video)}: ${(e as Error).message}`);
+    return false;
+  }
+}
+
+const recorder = new MatchRecorder(gameEvents, recorderSettings, (l) => log(l), recordingSaved, path.join(DATA, "recordings"));
+let recState: { siege: boolean; in_match: boolean; started: string | null } | null = null;
 
 function watchPackages(): void {
   // gep, recorder, utility (package.json). In dev they load only with OW_CLI_EMAIL and OW_CLI_API_KEY.
@@ -105,9 +108,9 @@ function watchPackages(): void {
   pk.on("ready", (_e, name, version) => {
     log(`Overwolf package ready: ${name} ${version}`);
     if (name === "gep") gameEvents.attach((pk as any).gep); // (OWPackages in the package types)
-    if (name === "recorder") recorder?.attach((pk as any).recorder);
+    if (name === "recorder") recorder.attach((pk as any).recorder);
     if (name === "overlay") overlay.attach((pk as any).overlay);
-    if (name === "utility") recorder?.attachUtility((pk as any).utility);
+    if (name === "utility") recorder.attachUtility((pk as any).utility);
   });
   pk.on("failed-to-initialize", (_e, name) => log(`Overwolf package failed to load: ${name}`));
   pk.on("crashed", (_e, canRecover) => log(`an Overwolf package crashed (recovers: ${canRecover})`));
@@ -118,13 +121,13 @@ function watchPackages(): void {
 
 // ---- windows -------------------------------------------------------------------------------------
 
-let helper: Helper;
+let svc: AppService;
+let shortcuts: Shortcuts | null = null;
 let api: ApiServer | null = null;
 let main: BrowserWindow | null = null;
 let caller: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
-let helperQuitMeant = false; // the helper said "quit" first (an update's hand-over, Quit from the page)
 
 type Bounds = { x?: number; y?: number; width: number; height: number; maximized?: boolean };
 const BOUNDS_FILE = (kind: string) => path.join(DATA, `shell_${kind}.json`);
@@ -256,128 +259,114 @@ function makeTray(): void {
   tray.on("click", showMain);
 }
 
-function onShellEvent(e: ShellEvent): void {
-  if (e.kind === "show") showMain();
-  else if (e.kind === "caller") openCaller();
-  else if (e.kind === "quit") helperQuitMeant = true;
-  else if (e.kind === "record") void recorder?.manual(e.what || "toggle");
-  else if (e.kind === "privacy") void openPrivacy();
-  else if (e.kind === "pickfolder") void pickFolder(String((e as any).id || ""), String((e as any).start || ""));
-  else if (e.kind === "tour") {
-    tourOn = Boolean((e as any).on); // remembered: the tour can start before the rail does
-    rail?.pause(tourOn);
-  }
-  else if (e.kind === "notify" && Notification.isSupported()) {
-    new Notification({ title: e.title || TITLE, body: e.text || "", icon: ICON }).show();
+/** A hotkey (Settings > Hotkeys); a short tone says it worked (r6playbook/app/main.py on_key). */
+function onKey(name: string): void {
+  const vol = Number(svc.settings.sound_volume ?? 35);
+  const sound = (k: string) => svc.settings.call_sound !== false && sounds.play(k, vol);
+  if (name === "record") sound(svc.recordToggle());
+  else if (name === "match") sound(({ start: "on", end: "off" } as any)[svc.markMatch("toggle")] || "error");
+  else if (name === "window") showMain();
+  else if (name === "caller") openCaller();
+  else if (name === "scan") sound(({ stopped: "off", started: "on" } as any)[svc.scanToggle()] || "error");
+  else if (name === "side") sound(svc.callerSide());
+  else if (name === "undo") sound(svc.callerUndo() ? "back" : "error");
+  else if (name.startsWith("slot")) {
+    try {
+      svc.callerCall(Number(name.slice(4)), null, "hotkey");
+      sound("ok");
+    } catch (e) {
+      svc.say(`call: ${(e as Error).message}`);
+      sound("error");
+    }
   }
 }
 
 // ---- start and quit --------------------------------------------------------------------------------
 
-function start(): void {
-  helper = new Helper({
-    packaged: app.isPackaged,
-    resourcesPath: process.resourcesPath,
-    repoRoot: REPO,
-    port: HELPER_PORT,
-    // the helper keeps only what isn't ported yet (docs/plan_in_app.md)
-    extraArgs: [...(OW_RECORDER ? ["--no-recorder"] : []), "--no-gep-import"],
-    log,
-  });
+/** Where the app's shipped files are: resources/<name> when installed, the repo in dev. */
+const resource = (name: string) => (app.isPackaged ? path.join(process.resourcesPath, name) : path.join(REPO, "r6playbook", name));
+function tessdata(): string {
+  if (app.isPackaged) return path.join(process.resourcesPath, "tessdata");
+  for (const d of [path.join(REPO, "r6playbook", "bin", "tesseract", "tessdata"), "C:/Program Files/Tesseract-OCR/tessdata"]) if (fs.existsSync(path.join(d, "eng.traineddata"))) return d;
+  return "";
+}
 
+function start(): void {
   app.on("window-all-closed", () => {
     /* the tray keeps the app running */
   });
 
   app.on("before-quit", (e) => {
-    if (helper.running) {
-      e.preventDefault(); // the helper finishes a recording first; then we exit
-      if (!quitting) {
-        quitting = true;
-        log("quitting: asking the helper to finish");
-        main?.hide();
-        caller?.close();
-        void (async () => {
-          if (recorder?.busy) await recorder.finish(); // the match file is finished first
-          await helper.quit();
-        })();
-      }
-    }
-  });
-
-  helper.on("event", onShellEvent);
-  helper.on("exit", async (code: number) => {
-    if (quitting || helperQuitMeant) {
-      quitting = true;
+    if (quitting) return;
+    e.preventDefault(); // a recording is finished into its file first; then we exit
+    quitting = true;
+    log("quitting: finishing any recording");
+    main?.hide();
+    caller?.close();
+    void (async () => {
+      if (recorder.busy) await recorder.finish();
+      svc?.stopScans(); // stopped scans run again next time
+      shortcuts?.stop();
+      sounds.closeSounds();
+      api?.close();
       tray?.destroy();
       app.exit(0);
-      return;
-    }
-    quitting = true;
-    if (code === ALREADY_RUNNING) {
-      await dialog.showMessageBox({
-        type: "info",
-        title: TITLE,
-        message: `${TITLE} is already running.`,
-        detail: "Another copy (an older install, perhaps) has it open. Quit that one from its tray icon, then start this one again.",
-      });
-    } else {
-      await dialog.showMessageBox({
-        type: "error",
-        title: TITLE,
-        message: `${TITLE} stopped unexpectedly.`,
-        detail: `Its log is in ${path.join(DATA, "logs")}. Start the app again to carry on.`,
-      });
-    }
-    tray?.destroy();
-    app.exit(1);
+    })();
   });
 
   app.whenReady().then(async () => {
-    log(`${TITLE} ${app.getVersion()} (ow-electron: ${Boolean(ow)}; app id: ${process.env.OVERWOLF_APP_UID ?? "-"}; recorder: ${OW_RECORDER ? "Overwolf" : "the helper's"})`);
+    log(`${TITLE} ${app.getVersion()} (ow-electron: ${Boolean(ow)}; app id: ${process.env.OVERWOLF_APP_UID ?? "-"})`);
+    setVideos(path.join(app.getPath("videos"), TITLE));
+    setDataDir(dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }));
+    svc = new AppService({ ...apiCtx, scansDir: dataPath("recorded"), logDir: path.join(DATA, "logs") }, hooks, app.getVersion());
     watchPackages();
     makeTray();
     createMain();
-    setDataDir(dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }));
     try {
-      // the app's own API first: the page talks to it, and it passes what isn't ported yet to the helper
-      api = new ApiServer(helper.token, () => (helper.running ? helper.base : null), (l) => log(l));
-      staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), helper.token);
-      matchRoutes(api, { db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json") });
-      const ctx = apiCtx;
-      matchDetailRoutes(api, ctx);
-      homeRoutes(api, ctx);
-      coachRoutes(api, ctx, (l) => log(l));
-      teamRoutes(api, ctx, (l) => log(l));
-      await api.listen(PORT).catch((e: any) => {
-        throw new Error(e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy first.` : e?.message || String(e));
-      });
-      helper.start();
-      await helper.ready();
-    } catch (e) {
-      if (quitting) return; // the exit handler has said why
-      log(`the helper didn't start: ${(e as Error).message}`);
+      api = new ApiServer(token, (l) => log(l));
+      staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), token);
+      matchRoutes(api, apiCtx);
+      matchDetailRoutes(api, apiCtx);
+      homeRoutes(api, apiCtx);
+      coachRoutes(api, apiCtx, (l) => log(l));
+      teamRoutes(api, apiCtx, (l) => log(l));
+      appRoutes(api, svc, appShell);
+      await api.listen(PORT);
+    } catch (e: any) {
       quitting = true;
-      helper.kill();
-      await dialog.showMessageBox({
-        type: "error",
-        title: TITLE,
-        message: `${TITLE} couldn't start.`,
-        detail: `${(e as Error).message}\n\nIts log is in ${path.join(DATA, "logs")}.`,
-      });
+      const why = e?.code === "EADDRINUSE" ? `${TITLE} is already running (port ${PORT} is taken). Quit the other copy from its tray icon first.` : e?.message || String(e);
+      log(`couldn't start: ${why}`);
+      await dialog.showMessageBox({ type: "error", title: TITLE, message: `${TITLE} couldn't start.`, detail: `${why}\n\nIts log is in ${path.join(DATA, "logs")}.` });
       app.exit(1);
       return;
     }
-    helper.pollEvents();
+    shortcuts = new Shortcuts(onKey, () => svc.numpadWanted(), (l) => svc.say(l));
+    shortcuts.start(cleanHotkeys(svc.settings.hotkeys));
     importMatches("start");
     gameEvents.on("match-end", () => setTimeout(() => importMatches("match end"), 8000)); // the end screen's roster first
     gameEvents.on("exit", () => setTimeout(() => importMatches("Siege closed"), 2000));
-    if (recorder) {
-      recorder.onState = (s) => void helper.recorderState(s);
-      recorder.report("started");
-      void recorder.handOverLeftovers();
-    }
-    log("the helper is up: loading the page");
+    recorder.onState = (s) => {
+      recState = { siege: s.siege, in_match: s.in_match, started: s.started };
+      shortcuts?.checkNumpad();
+    };
+    recorder.report("started");
+    void (async () => {
+      const n = await svc.fixRecordings();
+      if (n) log(`${n} recording(s) made seekable`);
+      await recorder.handOverLeftovers();
+      const k = svc.resumeScans();
+      if (k) svc.say(`${k} recording(s) not scanned yet: queued`);
+    })();
+    svc.checkMessages(false); // what's there at start: counted, not notified
+    setInterval(() => {
+      try {
+        svc.checkMessages(true);
+      } catch (e) {
+        svc.say(`messages: ${(e as Error).message}`);
+      }
+    }, 30_000);
+    setInterval(() => writeSnapshot(apiCtx, false, (l) => log(l)), 60_000); // new match, scan, call or edit
+    log("loading the page");
     await main?.loadURL(PAGE_URL).catch(() => {});
     void consentThenAds();
   });
@@ -391,12 +380,128 @@ const apiCtx = {
   profile: dataPath("profile.json"), playbookDir: dataPath(),
 };
 
+/** The page's token for changes (it's put into the page; other local programs don't have it). */
+const token = randomBytes(24).toString("base64url");
+
+/** What the service needs from this side (api/appService.ts). */
+const hooks: Hooks = {
+  gameRunning: () => recorder.siegeOpen,
+  runScan: (video, out, progress, line) => {
+    const job = runJob({ kind: "scan", dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")), tessdata: tessdata(), video, out, progress }, line);
+    return { done: job.done.then(() => undefined), cancel: job.cancel };
+  },
+  recorder: () => recState,
+  record: (what) => void recorder.manual(what),
+  importMatches: (why) => importMatches(why),
+  snapshot: (force) => writeSnapshot(apiCtx, force, (l) => log(l)),
+  hotkeyStatus: () => shortcuts?.status() ?? {},
+  rebindHotkeys: () => shortcuts?.bind(cleanHotkeys(svc.settings.hotkeys)),
+  changed: () => {},
+  notify: (title, text) => {
+    if (Notification.isSupported()) new Notification({ title: title || TITLE, body: text || "", icon: ICON }).show();
+  },
+};
+
+// ---- the graphics card check (r6playbook/gpu.py): can the HUD model run on it? -------------------
+
+const GPU_FILE = () => dataPath("gpu.json");
+let gpuChecking = false;
+
+function gpuSummary(c: any): any[] {
+  if (!c) return [];
+  const hud = c.hud || {};
+  const rows: any[] = [];
+  if (hud.gpu) rows.push({ part: "HUD reading", ok: true, text: "on the graphics card (DirectML)" });
+  else if (hud.error) rows.push({ part: "HUD reading", ok: false, text: `the HUD model couldn't start, so scans read the HUD with text recognition only (slower, less accurate). ${hud.error}` });
+  else rows.push({ part: "HUD reading", ok: false, text: "no graphics card the model can use (DirectML): scans read the HUD with text recognition only, which is slower and less accurate. Updating the graphics driver may help." });
+  rows.push({ part: "Video", ok: true, text: "decoded on the CPU, ahead of the HUD reading (faster than the card's decoder here, which has to copy every frame back)" });
+  return rows;
+}
+
+function gpuStatus(): any {
+  let c: any = null;
+  try {
+    c = JSON.parse(fs.readFileSync(GPU_FILE(), "utf8"));
+  } catch {
+    /* not checked yet */
+  }
+  return { check: c, rows: gpuSummary(c), checking: gpuChecking, stale: !c || c.version !== app.getVersion() };
+}
+
+async function adapterName(): Promise<string | null> {
+  try {
+    const info: any = await app.getGPUInfo("complete");
+    const r = String(info?.auxAttributes?.glRenderer || "");
+    const m = /ANGLE \(([^,]+),\s*([^(]+?)\s*(\(|Direct3D|$)/.exec(r);
+    return m ? m[2].trim() : r || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Runs the check in a scanner window (it loads the model on the graphics card); false when one runs. */
+function gpuCheck(): boolean {
+  if (gpuChecking) return false;
+  gpuChecking = true;
+  void (async () => {
+    const out: any = { version: app.getVersion(), checked: isoLocal(new Date()), adapter: await adapterName(), hud: { provider: null, gpu: false, error: null }, decode: "cpu" };
+    try {
+      const r = await runJob({ kind: "gpu", dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")) }).done;
+      out.hud = { provider: r.provider, gpu: r.gpu, error: r.error };
+    } catch (e) {
+      out.hud.error = String((e as Error).message || e).split(String.fromCharCode(10))[0].slice(0, 300);
+    }
+    try {
+      writeJson(GPU_FILE(), out);
+    } catch (e) {
+      log(`gpu check: ${(e as Error).message}`);
+    }
+    gpuChecking = false;
+  })();
+  return true;
+}
+
+/** Microphones and monitors for the settings (monitors numbered as the recorder takes them). */
+async function devices(): Promise<any> {
+  const out: any = { mics: [], monitors: [] };
+  out.mics = (await recorder.microphones()).map((m) => ({ name: m.name, default: false }));
+  if (!out.mics.length) out.mics_error = "Overwolf's recorder hasn't started yet: Windows' default microphone is used";
+  const primary = screen.getPrimaryDisplay();
+  const ordered = [...screen.getAllDisplays()].sort((a, b) => Number(b.id === primary.id) - Number(a.id === primary.id) || a.bounds.x - b.bounds.x || a.bounds.y - b.bounds.y);
+  out.monitors = ordered.map((d, i) => ({ number: i + 1, name: d.label || `Display ${i + 1}`, size: `${Math.round(d.size.width * d.scaleFactor)}x${Math.round(d.size.height * d.scaleFactor)}`, main: d.id === primary.id }));
+  return out;
+}
+
+/** What the page asks of the window side (api/routes/app.ts). */
+const appShell: Shell = {
+  version: app.getVersion(),
+  openCaller: () => openCaller(),
+  tour: (on) => {
+    tourOn = on; // remembered: the tour can start before the rail does
+    rail?.pause(on);
+  },
+  privacy: () => {
+    if (!ow) return false;
+    void openPrivacy();
+    return true;
+  },
+  pickFolder: (start) => pickFolder(start),
+  openExternal: (url) => void shell.openExternal(url),
+  showInFolder: (f) => shell.showItemInFolder(f),
+  playSound: (kind, volume) => sounds.play(kind, volume),
+  gpuStatus,
+  gpuCheck,
+  devices,
+  diagnostics: async () => svc.diagnostics(app.getPath("downloads"), { gpu: gpuStatus().check }),
+};
+
 function importMatches(why: string): void {
   try {
     const store = dataPath("replays");
     const got = importLogs(dataPath("gep"), store, dataPath(), latestSeason(store), (l) => log(l));
     if (got.length) {
       log(`matches: ${got.length} from game events (${why})`);
+      svc?.reanalyse(); // a scan of that match is corrected by its record
       writeSnapshot(apiCtx, false, (l) => log(l)); // the team folder gets the new match (when there's one)
     }
   } catch (e) {
@@ -429,7 +534,7 @@ async function consentThenAds(): Promise<void> {
 }
 
 /** A folder for the page (Edit + > Export to another folder): Windows' own folder dialog. */
-async function pickFolder(id: string, start: string): Promise<void> {
+async function pickFolder(start: string): Promise<string | null> {
   let folder: string | null = null;
   try {
     const opts: Electron.OpenDialogOptions = { title: "Choose a folder", properties: ["openDirectory", "createDirectory"] };
@@ -439,7 +544,7 @@ async function pickFolder(id: string, start: string): Promise<void> {
   } catch (e) {
     log(`folder dialog: ${(e as Error).message}`);
   }
-  await helper.pickedFolder(id, folder);
+  return folder;
 }
 
 /** Settings > Privacy > Manage: the CMP's detailed settings (its second layer). */

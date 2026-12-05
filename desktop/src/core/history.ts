@@ -134,3 +134,49 @@ export function forget(db: string, prefix: string): number {
     con.close();
   }
 }
+
+/** Match prefixes in scan folders: <prefix>_fights.csv, the parts of a split recording instead of
+ * the whole, no live sessions (history.analysed). */
+export function analysed(folders: string[]): string[] {
+  const path = require("path");
+  const out: string[] = [];
+  for (const folder of folders) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(folder).filter((f) => f.endsWith("_fights.csv")).sort();
+    } catch {
+      continue;
+    }
+    for (const f of names) {
+      const prefix = path.join(folder, f.slice(0, -"_fights.csv".length));
+      if (fs.existsSync(prefix + "_m1_fights.csv") || path.basename(prefix).startsWith("live")) continue;
+      out.push(prefix);
+    }
+  }
+  return out;
+}
+
+/** True when this match isn't stored, or its fights file changed after it was stored. A scan stored
+ * from another folder (same file name) counts as stored; a row whose scan files are gone (the folder
+ * moved) is moved to this prefix (history.stale, _stored). */
+export function stale(db: string, prefix: string): boolean {
+  const path = require("path");
+  const k = path.resolve(prefix);
+  const con = openWrite(db);
+  try {
+    let row = con.prepare("select id, prefix, added from matches where prefix = ?").get(k) as any;
+    if (!row) {
+      const same = (con.prepare("select id, prefix from matches").all() as any[]).find((r) => baseLower(r.prefix) === baseLower(k));
+      if (!same) return true;
+      if (!fs.existsSync(same.prefix + "_fights.csv")) con.prepare("update matches set prefix = ? where id = ?").run(k, same.id);
+      row = con.prepare("select id, prefix, added from matches where id = ?").get(same.id);
+    }
+    const f = k + "_fights.csv";
+    if (!fs.existsSync(f)) return false;
+    // "added" is SQLite's datetime('now'): UTC, whole seconds
+    const added = Date.parse(String(row.added).replace(" ", "T") + "Z");
+    return (fs.statSync(f).mtimeMs - added) / 1000 > 1;
+  } finally {
+    con.close();
+  }
+}

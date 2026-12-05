@@ -313,67 +313,65 @@ function mdia(m: Buffer, t: Track, mediaDur: number, offsets: number[]): Buffer 
 
 /**
  * Rewrites a fragmented MP4 in place as an ordinary MP4 with its index first. false when it isn't
- * fragmented, or the copy failed (the original is then left as it was).
+ * fragmented, or the copy failed (the original is then left as it was). The fragments' headers are
+ * read at once (small); the samples are copied without blocking the app (recordings run to GBs).
  */
-export function remux(file: string, log: (l: string) => void = () => {}): boolean {
+export async function remux(file: string, log: (l: string) => void = () => {}): Promise<boolean> {
   if (!isFragmented(file)) return false;
   const tmp = path.join(path.dirname(file), path.parse(file).name + ".remux.mp4");
-  let fd = -1, out = -1;
+  let src: fs.promises.FileHandle | null = null, out: fs.promises.FileHandle | null = null;
   try {
-    fd = fs.openSync(file, "r");
-    const size = fs.fstatSync(fd).size;
-    const src = readFragments(fd, size);
+    let frags: ReturnType<typeof readFragments>;
+    const fd = fs.openSync(file, "r");
+    try {
+      frags = readFragments(fd, fs.fstatSync(fd).size);
+    } finally {
+      fs.closeSync(fd);
+    }
     // runs in file order: the mdat is the old one's samples, in the order they were written
-    const order = [...src.tracks.values()].flatMap((track) => track.runs.map((run) => ({ track, run }))).sort((a, b) => a.run.offset - b.run.offset);
+    const order = [...frags.tracks.values()].flatMap((track) => track.runs.map((run) => ({ track, run }))).sort((a, b) => a.run.offset - b.run.offset);
     const dataLen = order.reduce((a, { run }) => a + run.sizes.reduce((x, y) => x + y, 0), 0);
     if (!dataLen) throw new Error("no samples");
-    const ftyp = src.ftyp ?? box("ftyp", Buffer.from("isom"), u32s([0x200]), Buffer.from("isomiso2avc1mp41"));
+    const ftyp = frags.ftyp ?? box("ftyp", Buffer.from("isom"), u32s([0x200]), Buffer.from("isomiso2avc1mp41"));
     // the moov's size doesn't depend on the offsets (co64 is fixed width): build it once to measure
     const mdatHead = 16; // a 64-bit size: recordings can pass 4 GB
-    const probe = buildMoov(src, order, 0);
-    const dataAt = ftyp.length + probe.length + mdatHead;
-    const moov = buildMoov(src, order, dataAt);
-    out = fs.openSync(tmp, "w");
-    let w = 0;
-    const put = (b: Buffer) => {
-      fs.writeSync(out, b, 0, b.length, w);
-      w += b.length;
-    };
-    put(ftyp);
-    put(moov);
+    const dataAt = ftyp.length + buildMoov(frags, order, 0).length + mdatHead;
+    const moov = buildMoov(frags, order, dataAt);
     const mh = Buffer.alloc(16);
     mh.writeUInt32BE(1, 0);
     mh.write("mdat", 4, "latin1");
     mh.writeBigUInt64BE(BigInt(16 + dataLen), 8);
-    put(mh);
+    src = await fs.promises.open(file, "r");
+    out = await fs.promises.open(tmp, "w");
+    let w = 0;
+    for (const b of [ftyp, moov, mh]) {
+      await out.write(b, 0, b.length, w);
+      w += b.length;
+    }
     const buf = Buffer.alloc(8 << 20);
     for (const { run } of order) {
       let left = run.sizes.reduce((a, b) => a + b, 0), at = run.offset;
       while (left > 0) {
-        const n = fs.readSync(fd, buf, 0, Math.min(buf.length, left), at);
+        const { bytesRead: n } = await src.read(buf, 0, Math.min(buf.length, left), at);
         if (n <= 0) throw new Error("the recording ended early");
-        fs.writeSync(out, buf, 0, n, w);
+        await out.write(buf, 0, n, w);
         (w += n), (at += n), (left -= n);
       }
     }
-    fs.closeSync(out);
-    out = -1;
-    fs.closeSync(fd);
-    fd = -1;
+    await out.close();
+    out = null;
+    await src.close();
+    src = null;
     if (isFragmented(tmp) || fs.statSync(tmp).size !== dataAt + dataLen) throw new Error("the copy is incomplete");
     fs.renameSync(tmp, file);
     log(`recording made seekable: ${path.basename(file)}`);
     return true;
   } catch (e) {
     log(`couldn't rewrite ${path.basename(file)} for the player: ${(e as Error).message}`);
-    try {
-      if (out >= 0) fs.closeSync(out);
-      fs.rmSync(tmp, { force: true });
-    } catch {
-      /* best effort */
-    }
+    await out?.close().catch(() => {});
+    fs.rmSync(tmp, { force: true });
     return false;
   } finally {
-    if (fd >= 0) fs.closeSync(fd);
+    await src?.close().catch(() => {});
   }
 }

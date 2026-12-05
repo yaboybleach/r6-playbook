@@ -28,7 +28,7 @@ describe.runIf(process.env.R6PB_PARITY === "1" && SRC)("remux: TypeScript = Pyth
         expect(isFragmented(frag)).toBe(true);
         fs.copyFileSync(frag, ts);
         fs.copyFileSync(frag, pyf);
-        expect(remux(ts)).toBe(true);
+        expect(await remux(ts)).toBe(true);
         expect((await py("remux", pyf)).trim().split(String.fromCharCode(10)).pop()!.trim()).toBe("True");
         expect(isFragmented(ts)).toBe(false);
         const got = JSON.parse(await py("packets", ts, pyf));
@@ -44,8 +44,8 @@ describe.runIf(process.env.R6PB_PARITY === "1" && SRC)("remux: TypeScript = Pyth
       }
     }, 600_000);
   }
-  it("leaves an ordinary MP4 alone", () => {
+  it("leaves an ordinary MP4 alone", async () => {
     expect(isFragmented(SRC!)).toBe(false);
-    expect(remux(SRC!)).toBe(false);
+    expect(await remux(SRC!)).toBe(false);
   });
 });

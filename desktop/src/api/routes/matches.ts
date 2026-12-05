@@ -54,7 +54,7 @@ export function playedAt(m: history.HistoryMatch): Date {
 }
 
 const durations = new Map<string, number>();
-function duration(video: string | null): number {
+export function duration(video: string | null): number {
   if (!video) return 0;
   if (!durations.has(video)) durations.set(video, mp4Duration(video));
   return durations.get(video)!;

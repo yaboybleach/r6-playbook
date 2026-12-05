@@ -1,10 +1,18 @@
 /**
  * The player's settings (a port of r6playbook/app/service.py: DEFAULTS, load_settings,
- * clean_settings' layout rules). The file is <data>/app_settings.json, shared with the Python helper
- * while it still owns writing it; this side reads it.
+ * clean_settings). The file is <data>/app_settings.json, the same one the desktop edition uses.
  */
 import * as fs from "fs";
+import * as path from "path";
+import { writeJson } from "../core/files";
+import { clean as cleanHotkeys } from "../core/hotkeys";
 import { data } from "./paths";
+
+/** Where recordings go by default: <Videos>/R6 Playbook (paths.VIDEOS). Set at start (Electron
+ * knows the Videos folder, wherever the player moved it). */
+let videos = path.join(process.env.USERPROFILE || "", "Videos", "R6 Playbook");
+export const setVideos = (dir: string) => (videos = dir);
+export const VIDEOS = () => videos;
 
 export const SETTINGS_FILE = () => data("app_settings.json");
 
@@ -46,8 +54,61 @@ export function loadSettings(file = SETTINGS_FILE(), voice = false): Record<stri
   } catch {
     /* no file yet, or half-written: the defaults */
   }
+  if (!s.replays) s.replays = videos;
   if (!voice) s.callouts = "off"; // the Overwolf app has no voice recognition
   return s;
+}
+
+export const WINDOW_STARTS = ["normal", "minimized", "tray"];
+export const CALLOUT_MODES = ["full", "minimal", "hidden", "off"];
+
+const pyIntArg = (v: any): number => {
+  // int(v) as Python takes it: an int, a float (truncated) or a whole-number string
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (typeof v === "number" && Number.isFinite(v)) return Math.trunc(v);
+  if (typeof v === "string" && /^\s*[-+]?\d+\s*$/.test(v)) return Number.parseInt(v, 10);
+  throw new TypeError(`invalid literal for int(): ${JSON.stringify(v)}`);
+};
+/** Python's bool(v): empty lists, dicts and strings, 0 and None are false. */
+export const truthy = (v: any): boolean =>
+  Array.isArray(v) ? v.length > 0 : v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v);
+const pathSetting = (v: any): string | null => (truthy(v) ? String(v).trim().replace(/^"+|"+$/g, "").trim() || null : null);
+
+/** Only known keys, with sane types and ranges (service.clean_settings). Throws TypeError for a
+ * number that isn't one (the API answers 400). */
+export function cleanSettings(next: Record<string, any>, old: Record<string, any>, voice = false): Record<string, any> {
+  const s: Record<string, any> = { ...old };
+  for (const [k, v] of Object.entries(next || {})) {
+    if (!(k in DEFAULTS)) continue;
+    if (k === "mode") s[k] = v === "match" || v === "session" ? v : "match";
+    else if (["watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay", "call_sound", "tour_done"].includes(k)) s[k] = truthy(v);
+    else if (k === "fps") s[k] = pyIntArg(v) <= 30 ? 30 : 60;
+    else if (k === "quality") s[k] = Math.max(15, Math.min(35, pyIntArg(v)));
+    else if (k === "monitor" || k === "window_monitor") s[k] = v === null || v === "" || v === 0 || v === "0" ? null : Math.max(1, pyIntArg(v));
+    else if (k === "mic") s[k] = truthy(v) ? String(v).trim() || null : null;
+    else if (k === "replays") s[k] = String(v ?? "").trim() || videos;
+    else if (k === "window_start") s[k] = WINDOW_STARTS.includes(v) ? v : "normal";
+    else if (k === "callouts") s[k] = CALLOUT_MODES.includes(v) ? v : "full";
+    else if (k === "replay_folder" || k === "snapshot_folder") s[k] = pathSetting(v); // "Copy as path" adds quotes
+    else if (k === "hotkeys") s[k] = cleanHotkeys(v);
+    else if (k === "numpad_calls") s[k] = ["game", "always", "off"].includes(v) ? v : "game";
+    else if (k === "sound_volume") s[k] = Math.max(0, Math.min(100, pyIntArg(v)));
+    else if (k === "caller_side") s[k] = v === "attack" || v === "defense" ? v : "attack";
+    else if (k === "phone_port") {
+      try {
+        s[k] = Math.min(65535, Math.max(1024, pyIntArg(v)));
+      } catch {
+        s[k] = DEFAULTS.phone_port;
+      }
+    } else if (k === "layout") s[k] = cleanLayout(v);
+  }
+  if (!voice) s.callouts = "off";
+  return s;
+}
+
+/** Writes the settings file (as the desktop edition does: indent 1). */
+export function writeSettings(s: Record<string, any>, file = SETTINGS_FILE()): void {
+  writeJson(file, s, 1);
 }
 
 const IDENT = /^(?=.{1,40}$)[A-Za-z0-9._-]+$/;

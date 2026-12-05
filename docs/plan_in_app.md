@@ -3,6 +3,8 @@
 **Status (2026-12-04):** Overwolf won't allow the Python background process (the helper) for the
 scoring, so the Overwolf app has to do it itself. This is "plan B" of docs/plan_overwolf.md. The
 Python code stays the reference and the test oracle, and the desktop edition keeps running on it.
+Steps 1–5 are implemented. The Overwolf version will not decode `.rec` files until a native
+Overwolf reader is built; signed release validation remains.
 
 ## What the Python helper does today (22,400 lines)
 
@@ -56,13 +58,46 @@ How the app can do it without a background process:
 | 3 | **Coaching and team:** tips, playbook and play caller, team view, messages, snapshots, team folder, layouts, boards | Every tab works with no Python, except fight scoring | L |
 | 4 | **Scoring logic:** events → fights → plays → scores, fed by game events plus empty frame readings first | Scores for kills/deaths/trades from events alone; tests ported from tests/ | M |
 | 5 | **Frame reading:** WebCodecs + hud.onnx + the ammo, location and icon readers | The same fight rows as the Python scan on the test recordings | L |
-| 6 | **Replay files:** r6-dissect as WebAssembly (or retire) | Queue and full-team stats from .rec, in the app | M |
+| 6 | **Replay files:** deferred; build a native Overwolf reader later | Restore replay-derived round data and full-team stats without r6-dissect | Future |
 | 7 | **Remove the helper** from the Overwolf build; the desktop edition keeps Python | The installer has no Python; size well under 400 MB | S |
 
 After step 3 the Overwolf app is fully usable without Python apart from scoring; steps 4–5 bring
 the scoring back.
 
-## Progress
+## Current status (2026-12-04)
+
+Steps 1–3 are implemented: the Node app serves the UI and API, ingests match records from game
+events, and includes the match, Home, History, coaching, Team, boards, and inbox features. The
+server returns 404 for unported routes rather than proxying to Python.
+
+Steps 4–5 are implemented: TypeScript scoring and the in-app recording scanner cover frame decoding,
+HUD/OCR readers, motion, and scan output. The hidden scanner worker runs in the app, and fragmented
+recordings are normalized there.
+
+Latest validation:
+- `npm test`: 28 passed; 19 real-data parity tests are skipped unless `R6PB_PARITY=1`.
+- `npm run build`: TypeScript compilation passes.
+- `npm run build:qa`: produced an approximately 181 MB installer with no Python/helper payload.
+  The build is unsigned because Overwolf signing credentials are unavailable; Overwolf packages
+  will not load from it, so a signed install still needs validation.
+- The app was launched without the Python helper and API routes responded. The match screens have
+  not been visually exercised in the app window.
+- A two-minute in-app scan completed and its cancellation path returned `stopped`. Fights, plays,
+  and rounds matched the Python output. Events differed by one location row: TypeScript read
+  `1F sue Stairs`, while Python read `1F ae Stairs`. The frame at 213.5 s visibly says
+  `1F Blue Stairs`, so the TypeScript result was correct and Python missed it. Do not tune the
+  Overwolf reader to match Python on this case.
+
+Step 6 is deferred by product decision: do not port `r6-dissect` to WASM or ship `.rec` decoding in
+the current Overwolf version. A future native Overwolf reader can restore replay-derived round
+data and full-team stats. Until then, the app relies on game-event data and video scans; TypeScript
+`core/dissect.ts` only handles event placement/correction, not replay decoding.
+
+Step 7 is implemented in the working tree, pending release verification: the Python helper module
+is staged for deletion and no helper payload appears in the QA package. Build and verify a signed
+Overwolf install before calling the switch complete.
+
+## Initial progress (historical; superseded by the current status above)
 
 **Overwolf's answers (2026-12-04):** native Node modules in the app's process, a WebAssembly build of
 r6-dissect, and decoding our own recordings in the app are all allowed.

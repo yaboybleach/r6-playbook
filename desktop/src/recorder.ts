@@ -10,9 +10,9 @@
  * Audio tracks, as the Python recorder writes them (r6playbook.audio): 1 the mix, 2 Siege's own
  * sound (game, in-game voice, announcer), 3 the microphone, 4 Discord.
  *
- * Files go to <recordings folder>/Overwolf/R6Playbook_<date>.mp4 (kept apart from the Python
- * recorder's until phase 4 hands them to the helper), each with a <file>.json beside it: when it
- * started and the game event log it belongs to.
+ * Files go to <recordings folder>/R6Playbook_<date>.mp4 (renamed by when and where the match was
+ * played once it's scanned), each with notes in <data>/recordings/<name>.json: when it started and
+ * the game event log it belongs to.
  */
 import { screen } from "electron";
 import * as fs from "fs";
@@ -61,7 +61,7 @@ export class MatchRecorder {
   private warnings: string[] = [];
   private siegeRunning = false;
   private startedAt: string | null = null;
-  /** Called with the recorder's state whenever it changes (the helper shows it on the page). */
+  /** Called with the recorder's state whenever it changes (the page shows it). */
   onState: (s: { siege: boolean; in_match: boolean; started: string | null; why: string }) => void = () => {};
 
   constructor(
@@ -89,6 +89,21 @@ export class MatchRecorder {
       void this.stop("siege closed");
       this.report("siege closed");
     });
+  }
+
+  /** Siege is running (as the game events say). */
+  get siegeOpen(): boolean {
+    return this.siegeRunning;
+  }
+
+  /** The microphones Overwolf's recorder can capture (Settings > Audio), by name. */
+  async microphones(): Promise<{ id: string; name: string }[]> {
+    try {
+      const info = await this.rec?.queryInformation();
+      return (info?.audio?.inputDevices || []).map((d: any) => ({ id: String(d.id), name: String(d.name) }));
+    } catch {
+      return [];
+    }
   }
 
   /** The state for the page: Siege running, a match being recorded, since when. */
@@ -254,7 +269,7 @@ export class MatchRecorder {
         } catch (e) {
           this.log(`recorder: couldn't write the sidecar: ${(e as Error).message}`);
         }
-        if (!a?.hasError || (a?.duration ?? 0) > 0) void this.handOver(file); // the helper scans it
+        if (!a?.hasError || (a?.duration ?? 0) > 0) void this.handOver(file); // the app scans it
       }
     }
     this.state = "idle";
@@ -264,7 +279,7 @@ export class MatchRecorder {
     this.report("saved");
   }
 
-  /** Give a saved recording to the helper; its .json notes when that worked. */
+  /** Give a saved recording to the app (remux, match record, scan); its .json notes when that worked. */
   private async handOver(video: string): Promise<void> {
     if (!(await this.onSaved(video))) return; // tried again on the next start (handOverLeftovers)
     const side = this.metaFile(video);
@@ -277,7 +292,7 @@ export class MatchRecorder {
     }
   }
 
-  /** Recordings saved but never handed to the helper (the app closed or crashed first). */
+  /** Recordings saved but never handed over (the app closed or crashed first). */
   async handOverLeftovers(): Promise<void> {
     if (!this.metaDir || !fs.existsSync(this.metaDir)) return;
     for (const f of fs.readdirSync(this.metaDir).filter((n) => n.endsWith(".json")).sort()) {

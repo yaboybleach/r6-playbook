@@ -21,9 +21,10 @@
     "build": "tsc -p .",
     "start": "npm run build && dotenv --override --no-expand -- ow-electron .",
     "start:test-ad": "npm run build && dotenv --override --no-expand -- ow-electron --test-ad .",
-    "build:ow-electron": "npm run build && dotenv --override --no-expand -- ow-electron-builder --publish=never",
-    "build:qa": "npm run build && ow-electron-builder --publish=never -c.overwolf.requireSigning=false",
-    "test": "vitest run"
+    "build:ow-electron": "npm run build && npm run stage && dotenv --override --no-expand -- ow-electron-builder --publish=never",
+    "build:qa": "npm run build && npm run stage && ow-electron-builder --publish=never -c.overwolf.requireSigning=false",
+    "test": "vitest run",
+    "stage": "node tools/stage.js"
   },
   "devDependencies": {
     "@overwolf/ow-electron": "44.11.3",
@@ -47,7 +48,10 @@
     },
     "files": [
       "dist/**/*",
-      "assets/**/*"
+      "assets/**/*",
+      "!node_modules/onnxruntime-node/bin/napi-v6/darwin/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/linux/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/win32/arm64/**"
     ],
     "win": {
       "icon": "assets/icon.ico",
@@ -62,13 +66,6 @@
       "artifactName": "R6PlaybookOverwolf-Setup-${version}.${ext}"
     },
     "extraResources": [
-      {
-        "from": "../dist/helper/R6 Playbook",
-        "to": "helper",
-        "filter": [
-          "**/*"
-        ]
-      },
       {
         "from": "../r6playbook/app",
         "to": "page",
@@ -87,6 +84,41 @@
           "starter_plays.json",
           "strategy_terms.json",
           "roles.json"
+        ]
+      },
+      {
+        "from": "../r6playbook/layouts",
+        "to": "layouts",
+        "filter": [
+          "*.json"
+        ]
+      },
+      {
+        "from": "../r6playbook/maps",
+        "to": "maps",
+        "filter": [
+          "*.txt"
+        ]
+      },
+      {
+        "from": "../r6playbook/templates",
+        "to": "templates",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../r6playbook/models",
+        "to": "models",
+        "filter": [
+          "hud.onnx"
+        ]
+      },
+      {
+        "from": "build-res/tessdata",
+        "to": "tessdata",
+        "filter": [
+          "eng.traineddata"
         ]
       }
     ],

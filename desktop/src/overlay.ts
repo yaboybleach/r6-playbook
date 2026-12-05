@@ -1,6 +1,6 @@
 /**
  * The in-game playbook: a small Overwolf overlay with your plays for the map of the match being
- * loaded (the page's ?view=overlay, from the helper).
+ * loaded (the page's ?view=overlay, from the app's own server).
  *
  * When it shows (Overwolf's overlay rules: only at natural pauses, never over the game's own UI,
  * never during active play, easy to dismiss):
@@ -38,7 +38,7 @@ export class PlaybookOverlay {
 
   constructor(
     private events: GameEventLog,
-    private pageUrl: () => string, // the helper's page
+    private pageUrl: () => string, // the app's page
     private enabled: () => Promise<boolean>, // Settings: "overlay"
     private log: Log,
     private posFile = "", // <data>/overlay.json

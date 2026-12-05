@@ -7,8 +7,7 @@ import { staticRoutes } from "../src/api/routes/static";
 import { ApiServer } from "../src/api/server";
 
 const TOKEN = "t".repeat(32);
-let api: ApiServer, helper: http.Server, port = 0, helperPort = 0;
-const seen: { url?: string; range?: string; token?: string } = {};
+let api: ApiServer, port = 0;
 
 function req(p: string, o: { method?: string; body?: any; token?: string; host?: string; headers?: any } = {}) {
   return new Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }>((resolve, reject) => {
@@ -22,24 +21,17 @@ function req(p: string, o: { method?: string; body?: any; token?: string; host?:
 }
 
 beforeAll(async () => {
-  helper = http.createServer((q, s) => {
-    seen.url = q.url; seen.range = q.headers.range as string; seen.token = q.headers["x-r6playbook-token"] as string;
-    s.writeHead(q.headers.range ? 206 : 200, { "Content-Type": "application/json" });
-    s.end(JSON.stringify({ from: "helper", host: q.headers.host }));
-  });
-  await new Promise<void>((r) => helper.listen(0, "127.0.0.1", () => r()));
-  helperPort = (helper.address() as any).port;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "r6pb-page-"));
   fs.writeFileSync(path.join(dir, "page.html"), "<script>const TOKEN='__TOKEN__'</script>");
   fs.mkdirSync(path.join(dir, "vendor"));
   fs.writeFileSync(path.join(dir, "vendor", "gridstack.min.css"), "x".repeat(100));
-  api = new ApiServer(TOKEN, () => `http://127.0.0.1:${helperPort}`, () => {});
+  api = new ApiServer(TOKEN, () => {});
   staticRoutes(api, dir, TOKEN);
   api.on("POST", "/api/echo", (r) => ({ got: r.body }));
   await api.listen(0);
   port = (api as any).server.address().port;
 });
-afterAll(() => { api.close(); helper.close(); });
+afterAll(() => { api.close(); });
 
 describe("the app's API", () => {
   it("serves the page with the token", async () => {
@@ -62,10 +54,7 @@ describe("the app's API", () => {
     expect(r.body).toBe("x".repeat(10));
     expect((await req("/vendor/%2e%2e%2fpage.html")).status).toBe(404);   // only the listed files
   });
-  it("passes what isn't ported to the helper, with its own host, the token and ranges", async () => {
-    const r = await req("/api/matches?x=1", { token: TOKEN, headers: { range: "bytes=0-9" } });
-    expect(r.status).toBe(206);
-    expect(JSON.parse(r.body)).toEqual({ from: "helper", host: `127.0.0.1:${helperPort}` });
-    expect(seen).toEqual({ url: "/api/matches?x=1", range: "bytes=0-9", token: TOKEN });
+  it("answers 404 for what it has no route for", async () => {
+    expect((await req("/api/nothing", { token: TOKEN })).status).toBe(404);
   });
 });

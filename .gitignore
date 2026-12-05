@@ -20,9 +20,10 @@ exports/
 replays/
 r6playbook/bin/
 
-# packaging output (tools/build.py)
+# packaging output (tools/build.py; desktop/tools/stage.js stages build-res/)
 build/
 dist/
+build-res/
 
 # your own map blueprints (game art): never committed
 /maps/

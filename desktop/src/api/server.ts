@@ -1,9 +1,6 @@
 /**
- * The app's API, in the app itself (docs/plan_in_app.md): the page talks to this server only.
- *
- * Moving off the Python helper one part at a time: a request this server has a route for is
- * answered here; anything else is passed through to the helper (on its own internal port) until
- * that part is ported too. The page never notices which side answered.
+ * The app's API, in the app itself (docs/plan_in_app.md): the page talks to this server only, with
+ * the same routes and JSON as the desktop edition's Python server.
  *
  * The same rules as the Python server (r6playbook/app/server.py):
  * - only this PC: the Host header must be localhost or 127.0.0.1 (no DNS rebinding);
@@ -39,7 +36,6 @@ export class ApiServer {
 
   constructor(
     private token: string,
-    private helperBase: () => string | null, // the Python helper, while parts are still there
     private log: (line: string) => void,
   ) {}
 
@@ -69,7 +65,7 @@ export class ApiServer {
       const url = new URL(req.url || "/", "http://localhost");
       const method = req.method || "GET";
       const route = this.routes.find((r) => r.method === method && r.match(url.pathname));
-      if (!route) return this.proxy(req, res);
+      if (!route) return send(res, 404, { error: "not found" });
       let body: any = null;
       if (method === "POST") {
         if ((req.headers["x-r6playbook-token"] || "") !== this.token) return send(res, 403, { error: "missing token" });
@@ -89,24 +85,6 @@ export class ApiServer {
       this.log(`api: ${req.method} ${req.url}: ${e?.stack || e}`);
       send(res, 500, { error: String(e?.message || e) });
     }
-  }
-
-  /** Not ported yet: to the Python helper, streamed both ways (videos with byte ranges too). */
-  private proxy(req: http.IncomingMessage, res: http.ServerResponse): void {
-    const base = this.helperBase();
-    if (!base) return send(res, 404, { error: "not found" });
-    const target = new URL(req.url || "/", base);
-    const headers = { ...req.headers, host: target.host };
-    const up = http.request(target, { method: req.method, headers }, (r) => {
-      res.writeHead(r.statusCode || 502, r.headers);
-      r.pipe(res);
-    });
-    up.on("error", (e) => {
-      if (!res.headersSent) send(res, 502, { error: `the helper didn't answer: ${e.message}` });
-      else res.end();
-    });
-    req.pipe(up);
-    res.on("close", () => up.destroy());
   }
 }
 
