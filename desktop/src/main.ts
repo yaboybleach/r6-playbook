@@ -347,6 +347,10 @@ function start(): void {
       // a middle click on the scoreboard (or its close button): take the mouse, or give it back
       api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));
       api.on("POST", "/api/scoreboard/drag", () => ({ dragging: scoreboard.startDragging() }));
+      api.on("POST", "/api/scoreboard/fit", (req) => {
+        const b = req.body || {};
+        return { scale: scoreboard.fit(Number(b.w), Number(b.h), b.scale == null ? null : Number(b.scale)) };
+      });
       await api.listen(PORT);
     } catch (e: any) {
       quitting = true;

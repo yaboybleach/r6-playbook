@@ -17,7 +17,7 @@
 import * as fs from "fs";
 import type { GameEventLog } from "./gep";
 
-const W = 760, H = 480;
+const W0 = 820, H0 = 560; // before the page has measured itself
 const NAMES = ["r6pb-scoreboard", "r6pb-scoreboard-shift"];
 
 /** The keys the setting offers: KeyboardEvent.code, and how Settings shows it. */
@@ -41,6 +41,8 @@ export class Scoreboard {
   private exclusive = false;
   private bound = "";
   private pos: { x: number; y: number } | null = null;
+  private scale = 1; // the player's size (resizing scales the whole panel)
+  private size: [number, number] = [W0, H0]; // the window: the page's natural size times the scale
 
   constructor(
     private events: GameEventLog,
@@ -52,6 +54,7 @@ export class Scoreboard {
     try {
       const p = JSON.parse(fs.readFileSync(posFile, "utf8"));
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) this.pos = { x: p.x, y: p.y };
+      if (Number.isFinite(p.scale)) this.scale = Math.max(0.6, Math.min(2.5, p.scale));
     } catch {
       /* first time: centred near the top */
     }
@@ -111,8 +114,8 @@ export class Scoreboard {
     if (this.win && !this.win.window.isDestroyed()) return;
     this.win = await this.api.createWindow({
       name: "r6pb-scoreboard",
-      width: W,
-      height: H,
+      width: this.size[0],
+      height: this.size[1],
       show: false,
       transparent: true, // the panel is semi-transparent (the page's #sb), the corners clear
       frame: false,
@@ -168,8 +171,9 @@ export class Scoreboard {
     try {
       if (on) {
         const before = this.api.getActiveGameInfo?.()?.gameInputInfo || {};
-        // in a round Siege hides the cursor: exclusive mode shows it and gives the overlay the input
-        if (!before.canInterceptInput) {
+        // exclusive mode: the cursor shows and the overlay gets the input (in drone and player view
+        // Siege hides the cursor). canInterceptInput says it's available (true in game, in menus too)
+        if (before.canInterceptInput !== false) {
           this.api.enterExclusiveMode({ backgroundColor: "rgba(0,0,0,0.15)", centerCursor: false });
           this.exclusive = true;
         }
@@ -180,8 +184,10 @@ export class Scoreboard {
         }
         w.focus();
         this.mark(true);
-        const after = this.api.getActiveGameInfo?.()?.gameInputInfo || {};
-        this.log(`scoreboard: interactive (input before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
+        setTimeout(() => {
+          const after = this.api.getActiveGameInfo?.()?.gameInputInfo || {};
+          this.log(`scoreboard: interactive (input before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
+        }, 300);
       } else {
         this.leaveExclusive();
         this.keepPosition();
@@ -217,12 +223,42 @@ export class Scoreboard {
     }
   }
 
+  /** The page measured itself (POST /api/scoreboard/fit): the window is that size times the scale,
+   * kept inside the game. scale: the player resized it (else the kept one). Returns the scale. */
+  fit(w: number, h: number, scale: number | null): number {
+    if (scale != null && Number.isFinite(scale)) this.scale = Math.max(0.6, Math.min(2.5, scale));
+    if (!this.win || this.win.window.isDestroyed() || !(w > 0) || !(h > 0)) return this.scale;
+    const game = this.api?.getActiveGameInfo?.()?.gameWindowInfo?.size;
+    if (game) this.scale = Math.min(this.scale, (game.width - 4) / w, (game.height - 4) / h); // never bigger than the game
+    const size: [number, number] = [Math.ceil(w * this.scale) + 2, Math.ceil(h * this.scale) + 2];
+    if (size[0] !== this.size[0] || size[1] !== this.size[1]) {
+      this.size = size;
+      try {
+        this.win.window.setSize(size[0], size[1]);
+        this.place();
+      } catch {
+        /* gone with the game */
+      }
+    }
+    if (scale != null) this.save();
+    return this.scale;
+  }
+
   /** Where the player dragged it, kept inside the game; the first time, centred near the top. */
   private place(): void {
     const size = this.api?.getActiveGameInfo?.()?.gameWindowInfo?.size;
     if (!size || !this.win) return;
-    const x = this.pos ? this.pos.x : Math.round((size.width - W) / 2), y = this.pos ? this.pos.y : Math.round(size.height * 0.12);
+    const [W, H] = this.size;
+    const x = this.pos ? this.pos.x : Math.round((size.width - W) / 2), y = this.pos ? this.pos.y : Math.round(size.height * 0.08);
     this.win.window.setPosition(Math.max(0, Math.min(size.width - W, x)), Math.max(0, Math.min(size.height - H, y)));
+  }
+
+  private save(): void {
+    try {
+      if (this.posFile) fs.writeFileSync(this.posFile, JSON.stringify({ ...(this.pos || {}), scale: this.scale }));
+    } catch {
+      /* a nicety */
+    }
   }
 
   private keepPosition(): void {
@@ -231,7 +267,7 @@ export class Scoreboard {
       const [x, y] = this.win.window.getPosition();
       if (this.pos && this.pos.x === x && this.pos.y === y) return;
       this.pos = { x, y };
-      if (this.posFile) fs.writeFileSync(this.posFile, JSON.stringify(this.pos));
+      this.save();
     } catch {
       /* the window went with the game */
     }
