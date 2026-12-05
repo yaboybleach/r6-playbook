@@ -9,12 +9,19 @@ import type { WorkerJob } from "./worker";
 
 export interface Running { done: Promise<any>; cancel(): void }
 
-export function runJob(job: WorkerJob, onLog: (line: string) => void = () => {}): Running {
-  const win = new BrowserWindow({
-    ...({ name: "scanner" } as object), // Overwolf's window name
+/** name: the window's Overwolf name, fixed per role ("scan-part-2"); Overwolf needs it unique among
+ * open windows, so a name still taken (a window closing) falls back to none. */
+export function runJob(job: WorkerJob, onLog: (line: string) => void = () => {}, name = "scanner"): Running {
+  const opts: Electron.BrowserWindowConstructorOptions = {
     show: false,
     webPreferences: { nodeIntegration: true, contextIsolation: false, sandbox: false, backgroundThrottling: false },
-  });
+  };
+  let win: BrowserWindow;
+  try {
+    win = new BrowserWindow({ ...({ name } as object), ...opts });
+  } catch {
+    win = new BrowserWindow(opts);
+  }
   win.webContents.on("will-navigate", (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   let settle: ((ok: boolean, v: any) => void) | null = null;

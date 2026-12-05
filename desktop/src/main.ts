@@ -450,7 +450,7 @@ function gpuCheck(): boolean {
   void (async () => {
     const out: any = { version: app.getVersion(), checked: isoLocal(new Date()), adapter: await adapterName(), hud: { provider: null, gpu: false, error: null }, decode: "cpu" };
     try {
-      const r = await runJob({ kind: "gpu", dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")) }).done;
+      const r = await runJob({ kind: "gpu", dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: resource(path.join("models", "hud.onnx")) }, () => {}, "gpu-check").done;
       out.hud = { provider: r.provider, gpu: r.gpu, error: r.error };
     } catch (e) {
       out.hud.error = String((e as Error).message || e).split(String.fromCharCode(10))[0].slice(0, 300);
