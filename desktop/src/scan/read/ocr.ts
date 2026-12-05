@@ -11,20 +11,33 @@ import { Img, cropBox, crop, cv, fromMat, gray, img, median, withMats } from "./
 import { CARDS_X, CARD_W, isLineup, resizeBy, VERSUS_BOX, x720, y720 } from "./detectors";
 import { Layout } from "./layout";
 
-let worker: any = null, workerPsm: string | null = null, workerWl: string | null = null;
+let api: any = null, core: any = null, curPsm: string | null = null, curWl: string | null = null;
 let langPath = "";
 /** Where eng.traineddata is (the app's resources, or an installed Tesseract's tessdata). */
 export const setLangPath = (p: string) => (langPath = p);
 
+/** Tesseract's WebAssembly core run in this process (no worker: the scanner window, a renderer,
+ * can't start Node workers). It does what tesseract.js's worker does, with the same core build
+ * its Node worker picks, so reads match the ones the parity tests measured. */
 export async function startOcr(): Promise<void> {
-  if (worker) return;
-  const { createWorker, OEM } = require("tesseract.js");
-  worker = await createWorker("eng", OEM.DEFAULT, { langPath, gzip: false, cacheMethod: "none" });
+  if (api) return;
+  const { simd, relaxedSimd } = require("wasm-feature-detect");
+  // tesseract.js passes its "LSTM only" flag where getCore expects an OEM, so it loads the full core
+  const name = (await relaxedSimd()) ? "tesseract-core-relaxedsimd" : (await simd()) ? "tesseract-core-simd" : "tesseract-core";
+  const Core = require(`tesseract.js-core/${name}`);
+  core = await Core({ TesseractProgress() {} });
+  const fs = require("fs"), path = require("path");
+  core.FS.writeFile("eng.traineddata", fs.readFileSync(path.join(langPath, "eng.traineddata")));
+  api = new core.TessBaseAPI();
+  if (api.Init(null, "eng", 3) === -1) {
+    api = null;
+    throw new Error("Tesseract could not start (eng.traineddata)");
+  }
 }
 export async function stopOcr(): Promise<void> {
-  if (worker) await worker.terminate();
-  worker = null;
-  workerPsm = workerWl = null;
+  api?.End();
+  api = null;
+  curPsm = curWl = null;
 }
 
 const recent: [string, Img, string][] = [];
@@ -34,15 +47,20 @@ const same = (a: Img, b: Img) => a.data.length === b.data.length && a.data.every
 /** Tesseract on a prepared (dark text on light) image; "" with no OCR. Identical images read
  * moments ago get that read again (as the Python scanner's cache does). */
 export async function ocr(a: Img, psm = 7, whitelist: string | null = null): Promise<string> {
-  if (!worker) return "";
+  if (!api) return "";
   const k = key(a, psm, whitelist);
   for (let i = recent.length - 1; i >= 0; i--) if (recent[i][0] === k && same(recent[i][1], a)) return recent[i][2];
-  if (workerPsm !== String(psm) || workerWl !== (whitelist || "")) {
-    await worker.setParameters({ tessedit_pageseg_mode: String(psm), tessedit_char_whitelist: whitelist || "" });
-    [workerPsm, workerWl] = [String(psm), whitelist || ""];
+  if (curPsm !== String(psm) || curWl !== (whitelist || "")) {
+    api.SetVariable("tessedit_pageseg_mode", String(psm));
+    api.SetVariable("tessedit_char_whitelist", whitelist || "");
+    [curPsm, curWl] = [String(psm), whitelist || ""];
   }
+  // as tesseract.js's setImage: a PNG written to the core's files, read by Leptonica
   const png = await sharp(Buffer.from(a.data.buffer, a.data.byteOffset, a.data.byteLength), { raw: { width: a.w, height: a.h, channels: a.c as 1 | 3 } }).png().toBuffer();
-  const text = String((await worker.recognize(png)).data.text || "").trim();
+  core.FS.writeFile("/input", png);
+  if (api.SetImageFile(1, 0) === 1) throw new Error("Tesseract could not read an image");
+  api.Recognize(null);
+  const text = String(api.GetUTF8Text() || "").trim();
   recent.push([k, a, text]);
   if (recent.length > 48) recent.shift();
   return text;

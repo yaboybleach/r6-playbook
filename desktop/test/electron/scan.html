@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><script>
+const { ipcRenderer } = require("electron");
+const path = require("path"), fs = require("fs");
+const root = path.resolve(__dirname, "../..");
+const log = (m) => ipcRenderer.send("log", m);
+(async () => {
+  try {
+    require(path.join(root, "dist/core/gameData.js")).setDataDir(path.join(root, "..", "r6playbook", "data"));
+    const o = require(path.join(root, "dist/scan/read/ocr.js"));
+    o.setLangPath("C:/Program Files/Tesseract-OCR/tessdata");
+    const { HudModel } = require(path.join(root, "dist/scan/read/hud.js"));
+    await require(path.join(root, "dist/scan/read/cv.js")).loadCv();
+    const hud = await HudModel.load(path.join(root, "..", "r6playbook", "models", "hud.onnx"));
+    const { scanVideo } = require(path.join(root, "dist/scan/scanner.js"));
+    const video = fs.readFileSync(path.join(process.env.TEMP, "scanvideo.txt"), "utf8").trim();
+    const out = path.join(process.env.TEMP, "scan-ts"); fs.mkdirSync(out, { recursive: true });
+    const t0 = Date.now();
+    const n = await scanVideo(video, path.join(out, "seg"), { start: 150, end: 270, hud, log, progress: path.join(out, "seg_progress.json") });
+    ipcRenderer.send("done", `scanned: ${n} match(es) in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  } catch (e) { ipcRenderer.send("done", "error: " + ((e && e.stack) || e)); }
+})();
+</script>

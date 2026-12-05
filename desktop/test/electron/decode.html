@@ -1,0 +1,49 @@
+<!doctype html><meta charset="utf-8"><script>
+const { ipcRenderer } = require("electron");
+const path = require("path"), fs = require("fs");
+const root = path.resolve(__dirname, "../..");
+const log = (m) => ipcRenderer.send("log", m);
+const within = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timed out: " + what)), ms))]);
+(async () => {
+  try {
+    const { VideoFrames } = require(path.join(root, "dist/scan/video.js"));
+    const sharp = require(path.join(root, "node_modules/sharp"));
+    const dir = path.join(process.env.TEMP, "r6pb-frames");
+    const frames = JSON.parse(fs.readFileSync(path.join(dir, "frames.json"), "utf8"));
+    const hist = require(path.join(root, "dist/core/history.js"));
+    const videos = new Map(hist.matches(path.join(process.env.LOCALAPPDATA, "R6 Playbook", "history.db")).map((m) => [String(m.id), m.video]));
+    const only = (process.env.R6PB_DECODE_N || "6") | 0;
+    const byVideo = new Map();
+    for (const f of frames) {
+      const id = f.file.split("_")[0];
+      if (!byVideo.has(id)) byVideo.set(id, []);
+      byVideo.get(id).push([parseFloat(f.file.split("_")[1]), f.file]);
+    }
+    let same = 0, n = 0;
+    for (const [id, list0] of byVideo) {
+      const list = list0.sort((a, b) => a[0] - b[0]).slice(0, only);
+      const v = new VideoFrames(videos.get(id));
+      log(`video ${id}: ${v.samples.length} samples, ${v.width}x${v.height}, keyframes ${v.samples.filter((s) => s.sync).length}`);
+      for (const [t, file] of list) {
+        const t0 = Date.now();
+        const got = await within(v.at(t), 30000, `${id} at ${t}`);
+        const { data, info } = await sharp(path.join(dir, file)).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+        let diff = 0, cnt = 0;
+        const where = [];
+        for (let i = 0; i < info.width * info.height; i++) for (let c = 0; c < 3; c++) {
+          const d = Math.abs(got.data[i * 3 + c] - data[i * 3 + 2 - c]);
+          if (d) { cnt++; if (where.length < 6) where.push(`(${i % info.width},${Math.floor(i / info.width)} c${c}: ${got.data[i * 3 + c]} vs ${data[i * 3 + 2 - c]})`); }
+          diff = Math.max(diff, d);
+        }
+        n++;
+        if (!diff) same++;
+        log(`  t=${t} frame@${v.time} ${v.lastFormat} ${got.w}x${got.h} max diff ${diff}, ${cnt} values differ, ${Date.now() - t0} ms ${cnt && cnt < 400 ? where.join(' ') : ''}`);
+      }
+      v.close();
+    }
+    ipcRenderer.send("done", `frames ${n}, identical ${same}`);
+  } catch (e) {
+    ipcRenderer.send("done", "error: " + ((e && e.stack) || e));
+  }
+})();
+</script>
