@@ -345,8 +345,8 @@ body.overlay-mode{margin:0}
 #ov .ov-s{color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* the in-game scoreboard (Overwolf overlay, ?view=scoreboard): shown while its key is held; semi-transparent, display only */
 #sb{display:none}body.scoreboard-mode{margin:0;background:transparent!important;overflow:hidden}body.scoreboard-mode>*:not(#sb):not(script){display:none!important}
-/* sized by its content at 10 pt (nothing cut off); resizing scales the whole panel (transform), so its layout never changes */
-body.scoreboard-mode #sb{display:inline-block;position:relative;padding:12pt 14pt;font-size:10pt;line-height:1.35;color:var(--ink);background:rgba(11,13,16,.85);border:1px solid rgba(255,255,255,.08);border-radius:10px;box-sizing:border-box;transform-origin:0 0}
+/* laid out at 10 pt; the window is any rectangle the player makes it: the panel scales to fit the tighter side and the tables stretch to fill the other (nothing cut off, nothing distorted) */
+body.scoreboard-mode #sb{display:block;position:absolute;left:0;top:0;overflow:hidden;padding:12pt 14pt;font-size:10pt;line-height:1.35;color:var(--ink);background:rgba(11,13,16,.85);border:1px solid rgba(255,255,255,.08);border-radius:10px;box-sizing:border-box;transform-origin:0 0}
 #sb .sb-h{display:flex;align-items:baseline;gap:10px;margin-bottom:6pt;white-space:nowrap}#sb .sb-h b{font-size:14pt}#sb .sb-meta{color:var(--mut);font-size:10pt;text-transform:capitalize}
 #sb .sb-score{margin-left:auto;padding-left:16pt;font-size:17pt;font-weight:700;letter-spacing:1px}#sb .sb-score .us{color:var(--def)}#sb .sb-score .them{color:var(--atk)}
 #sb .sb-rounds{display:flex;flex-wrap:wrap;gap:3pt;margin:0 0 8pt}#sb .sb-r{min-width:17pt;height:14pt;padding:0 2pt;box-sizing:border-box;border-radius:4px;font-size:9pt;line-height:14pt;text-align:center;background:rgba(255,255,255,.07);color:var(--dim)}
@@ -426,7 +426,7 @@ body.editing nav button .tab-x{display:inline}
 #tour .tip .row{display:flex;align-items:center;gap:8px}#tour .tip .row .n{margin-right:auto;color:var(--dim);font-size:12px}
 </style></head><body>
 <div id="ov"><div class="ov-h"><b id="ov-map"></b><span class="ov-side" id="ov-side"></span></div><div id="ov-list"></div><div class="ov-f" id="ov-foot"></div></div>
-<div id="sb"><div class="sb-h"><b id="sb-map"></b><span class="sb-meta" id="sb-meta"></span><span class="sb-score" id="sb-score"></span><button class="sb-x" id="sb-x" title="Close (or middle-click)">×</button></div><div class="sb-rounds" id="sb-rounds"></div><div id="sb-body"></div><div class="sb-f" id="sb-foot"></div><div class="sb-grip" id="sb-grip" title="Drag to resize (or scroll the wheel over it)"></div></div>
+<div id="sb"><div class="sb-h"><b id="sb-map"></b><span class="sb-meta" id="sb-meta"></span><span class="sb-score" id="sb-score"></span><button class="sb-x" id="sb-x" title="Close (or middle-click)">×</button></div><div class="sb-rounds" id="sb-rounds"></div><div id="sb-body"></div><div class="sb-f" id="sb-foot"></div><div class="sb-grip" id="sb-grip" title="Drag to resize: wider, taller or both (the wheel scales it)"></div></div>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="messages">Messages<span class="nav-n hidden" id="nav-msg-n"></span></button><button data-tab="tips">Tips</button>
 <button data-tab="scans">Scans</button><button data-tab="profile">Profile</button><button data-tab="settings">Settings</button></nav>
@@ -2096,12 +2096,17 @@ async function sbRender(){let v;try{v=await (await fetch("/api/scoreboard",{cach
   `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>Score</th></tr>${v.them.map(p=>sbRow(p,false)).join("")}</table>`;
  $("sb-foot").textContent=`Impact: this match so far (1.00 = your lobbies' average). Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}). `+(SB_INTERACTIVE?"Drag the top to move it, the corner (or the wheel) to resize it · middle-click or × to close.":"Middle-click it to move, resize or click it.")}
 // the panel is sized by its content; the app makes the window that size times the player's scale
-let SB_SCALE=1,sbFitT=null;
-const sbClamp=x=>Math.max(0.6,Math.min(2.5,x));
-function sbApply(){$("sb").style.transform=`scale(${SB_SCALE})`}
-function sbFit(scale){const el=$("sb");clearTimeout(sbFitT);sbFitT=setTimeout(()=>post("/api/scoreboard/fit",{w:el.offsetWidth,h:el.offsetHeight,scale:scale??null})
- .then(r=>{if(r&&r.scale&&scale==null){SB_SCALE=r.scale;sbApply()}}).catch(()=>{}),scale==null?0:50)}
-async function sbRefresh(){await sbRender();sbFit()}
+let SB_NAT=null,SB_SIZE=null,sbFitT=null;
+// its natural size: as wide and tall as its content at 10 pt
+function sbNatural(){const el=$("sb"),st=el.style,keep=[st.width,st.height,st.transform];st.display="inline-block";st.position="static";st.width=st.height=st.transform="";
+ const n=[el.offsetWidth,el.offsetHeight];st.display=st.position="";[st.width,st.height,st.transform]=keep;return n}
+// fits the panel into the window: scaled for the tighter side, stretched along the other
+function sbLayout(){if(!SB_NAT||!SB_SIZE)return;const [nw,nh]=SB_NAT,[w,h]=SB_SIZE,k=Math.min(w/nw,h/nh),st=$("sb").style;
+ st.width=`${w/k}px`;st.height=`${h/k}px`;st.transform=`scale(${k})`}
+// tells the app its natural size (and the size the player dragged it to); the app answers with the window size
+function sbFit(size){clearTimeout(sbFitT);sbFitT=setTimeout(()=>post("/api/scoreboard/fit",{nat:SB_NAT,size:size||null})
+ .then(r=>{if(r&&r.size&&!size){SB_SIZE=r.size;sbLayout()}}).catch(()=>{}),size?40:0)}
+async function sbRefresh(){await sbRender();SB_NAT=sbNatural();if(!SB_SIZE)SB_SIZE=SB_NAT;sbLayout();sbFit()}
 let SB_INTERACTIVE=false;
 // interactive (a middle click on it): it takes the mouse; the app says when it switches (desktop/src/scoreboard.ts)
 function sbMode(on){SB_INTERACTIVE=Boolean(on);document.body.classList.toggle("sb-interactive",SB_INTERACTIVE);sbRefresh()}
@@ -2110,11 +2115,12 @@ if(SCOREBOARD){document.addEventListener("mousedown",e=>{if(e.button===1){e.prev
  else if(e.button===0&&SB_INTERACTIVE&&e.target.closest(".sb-h")&&!e.target.closest(".sb-x"))post("/api/scoreboard/drag",{}).catch(()=>{})});
  document.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});$("sb-x").onclick=()=>sbInteract(false);
  // resize: drag the corner grip, or the wheel over it (interactive only)
- const g=$("sb-grip");let gs=null;
- g.addEventListener("pointerdown",e=>{if(!SB_INTERACTIVE)return;e.preventDefault();e.stopPropagation();g.setPointerCapture(e.pointerId);gs={x:e.screenX,s:SB_SCALE,w:$("sb").offsetWidth}});
- g.addEventListener("pointermove",e=>{if(!gs)return;SB_SCALE=sbClamp(gs.s*(gs.w*gs.s+(e.screenX-gs.x))/(gs.w*gs.s));sbApply();sbFit(SB_SCALE)});
+ const g=$("sb-grip");let gs=null;const sbMin=()=>[Math.round(SB_NAT[0]*0.5),Math.round(SB_NAT[1]*0.5)];
+ g.addEventListener("pointerdown",e=>{if(!SB_INTERACTIVE||!SB_SIZE)return;e.preventDefault();e.stopPropagation();g.setPointerCapture(e.pointerId);gs={x:e.screenX,y:e.screenY,w:SB_SIZE[0],h:SB_SIZE[1]}});
+ g.addEventListener("pointermove",e=>{if(!gs)return;const [mw,mh]=sbMin();SB_SIZE=[Math.max(mw,Math.round(gs.w+e.screenX-gs.x)),Math.max(mh,Math.round(gs.h+e.screenY-gs.y))];sbLayout();sbFit(SB_SIZE)});
  g.addEventListener("pointerup",e=>{gs=null;try{g.releasePointerCapture(e.pointerId)}catch(x){}});
- document.addEventListener("wheel",e=>{if(!SB_INTERACTIVE)return;e.preventDefault();SB_SCALE=sbClamp(SB_SCALE*(e.deltaY<0?1.06:1/1.06));sbApply();sbFit(SB_SCALE)},{passive:false})}
+ document.addEventListener("wheel",e=>{if(!SB_INTERACTIVE||!SB_SIZE)return;e.preventDefault();const f=e.deltaY<0?1.06:1/1.06,[mw,mh]=sbMin();
+  SB_SIZE=[Math.max(mw,Math.round(SB_SIZE[0]*f)),Math.max(mh,Math.round(SB_SIZE[1]*f))];sbLayout();sbFit(SB_SIZE)},{passive:false})}
 if(SCOREBOARD){document.body.classList.add("scoreboard-mode");Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});document.title="R6 Playbook: scoreboard";sbRefresh();setInterval(sbRefresh,2000)}
 </script>
 <script>

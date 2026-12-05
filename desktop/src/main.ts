@@ -349,7 +349,8 @@ function start(): void {
       api.on("POST", "/api/scoreboard/drag", () => ({ dragging: scoreboard.startDragging() }));
       api.on("POST", "/api/scoreboard/fit", (req) => {
         const b = req.body || {};
-        return { scale: scoreboard.fit(Number(b.w), Number(b.h), b.scale == null ? null : Number(b.scale)) };
+        const pair = (v: any): [number, number] | null => (Array.isArray(v) && v.length === 2 && v.every((x) => Number.isFinite(Number(x))) ? [Number(v[0]), Number(v[1])] : null);
+        return { size: scoreboard.fit(pair(b.nat), pair(b.size)) };
       });
       await api.listen(PORT);
     } catch (e: any) {

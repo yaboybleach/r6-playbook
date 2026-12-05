@@ -4,7 +4,8 @@
  * the player, so it never stays over the game on its own (Overwolf's overlay rules).
  *
  * It's an Overwolf overlay window with the page's ?view=scoreboard (data: api/scoreboard.ts),
- * semi-transparent, near the top of the game (or where the player dragged it: <data>/scoreboard.json).
+ * semi-transparent, a wide rectangle near the top of the game (or where and as big as the player made
+ * it: <data>/scoreboard.json).
  *
  * One window, two states (no new window when it switches):
  *   watching     (while the key is held) the game keeps the mouse and keys; the window hears the
@@ -41,8 +42,8 @@ export class Scoreboard {
   private exclusive = false;
   private bound = "";
   private pos: { x: number; y: number } | null = null;
-  private scale = 1; // the player's size (resizing scales the whole panel)
-  private size: [number, number] = [W0, H0]; // the window: the page's natural size times the scale
+  private size: [number, number] = [W0, H0]; // the window's size
+  private chosen: [number, number] | null = null; // the size the player dragged it to (kept)
 
   constructor(
     private events: GameEventLog,
@@ -54,7 +55,7 @@ export class Scoreboard {
     try {
       const p = JSON.parse(fs.readFileSync(posFile, "utf8"));
       if (Number.isFinite(p.x) && Number.isFinite(p.y)) this.pos = { x: p.x, y: p.y };
-      if (Number.isFinite(p.scale)) this.scale = Math.max(0.6, Math.min(2.5, p.scale));
+      if (Number.isFinite(p.w) && Number.isFinite(p.h)) this.chosen = this.size = [p.w, p.h];
     } catch {
       /* first time: centred near the top */
     }
@@ -223,25 +224,28 @@ export class Scoreboard {
     }
   }
 
-  /** The page measured itself (POST /api/scoreboard/fit): the window is that size times the scale,
-   * kept inside the game. scale: the player resized it (else the kept one). Returns the scale. */
-  fit(w: number, h: number, scale: number | null): number {
-    if (scale != null && Number.isFinite(scale)) this.scale = Math.max(0.6, Math.min(2.5, scale));
-    if (!this.win || this.win.window.isDestroyed() || !(w > 0) || !(h > 0)) return this.scale;
+  /** The page measured itself (POST /api/scoreboard/fit): nat is its natural size at 10 pt; size,
+   * the size the player dragged it to. The window: the player's size, else a wide rectangle that holds
+   * everything (at least 1.6 times as wide as tall, like a game's scoreboard); never smaller than half
+   * the natural size, never bigger than the game. Returns the window's size. */
+  fit(nat: [number, number] | null, size: [number, number] | null): [number, number] {
+    if (!nat || !(nat[0] > 0) || !(nat[1] > 0)) return this.size;
+    if (size && size[0] > 0 && size[1] > 0) this.chosen = [Math.round(size[0]), Math.round(size[1])];
+    let [w, h] = this.chosen ?? [Math.ceil(Math.max(nat[0], nat[1] * 1.6)), Math.ceil(nat[1])];
+    [w, h] = [Math.max(w, Math.ceil(nat[0] / 2)), Math.max(h, Math.ceil(nat[1] / 2))];
     const game = this.api?.getActiveGameInfo?.()?.gameWindowInfo?.size;
-    if (game) this.scale = Math.min(this.scale, (game.width - 4) / w, (game.height - 4) / h); // never bigger than the game
-    const size: [number, number] = [Math.ceil(w * this.scale) + 2, Math.ceil(h * this.scale) + 2];
-    if (size[0] !== this.size[0] || size[1] !== this.size[1]) {
-      this.size = size;
+    if (game) [w, h] = [Math.min(w, game.width - 4), Math.min(h, game.height - 4)];
+    if ((w !== this.size[0] || h !== this.size[1]) && this.win && !this.win.window.isDestroyed()) {
+      this.size = [w, h];
       try {
-        this.win.window.setSize(size[0], size[1]);
+        this.win.window.setSize(w, h);
         this.place();
       } catch {
         /* gone with the game */
       }
     }
-    if (scale != null) this.save();
-    return this.scale;
+    if (size) this.save();
+    return this.size;
   }
 
   /** Where the player dragged it, kept inside the game; the first time, centred near the top. */
@@ -255,7 +259,7 @@ export class Scoreboard {
 
   private save(): void {
     try {
-      if (this.posFile) fs.writeFileSync(this.posFile, JSON.stringify({ ...(this.pos || {}), scale: this.scale }));
+      if (this.posFile) fs.writeFileSync(this.posFile, JSON.stringify({ ...(this.pos || {}), ...(this.chosen ? { w: this.chosen[0], h: this.chosen[1] } : {}) }));
     } catch {
       /* a nicety */
     }
