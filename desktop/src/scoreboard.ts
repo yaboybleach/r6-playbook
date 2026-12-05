@@ -4,7 +4,7 @@
  * the player, so it never stays over the game during play (Overwolf's overlay rules).
  *
  * It's an Overwolf overlay window with the page's ?view=scoreboard (data: api/scoreboard.ts). Clicks
- * and keys go to the game (the key too: the scoreboard only watches it), it's opaque, centred near
+ * and keys go to the game (the key too: the scoreboard only watches it), it's semi-transparent, centred near
  * the top of the game, and it reads the match again each time it's shown.
  */
 import type { GameEventLog } from "./gep";
@@ -94,7 +94,7 @@ export class Scoreboard {
           width: W,
           height: H,
           show: false,
-          transparent: false,
+          transparent: true, // the panel is semi-transparent (the page's #sb), the corners clear
           frame: false,
           resizable: false,
           skipTaskbar: true,

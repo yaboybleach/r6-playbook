@@ -343,15 +343,15 @@ body.overlay-mode{margin:0}
 #ov .ov-k{grid-row:span 2;align-self:start;text-align:center;font-weight:700;color:var(--acc);border:1px solid rgba(255,181,71,.35);border-radius:6px;font-size:12px;line-height:20px}
 #ov .ov-n{font-weight:600}#ov .ov-n small{color:var(--mut);font-weight:400;margin-left:6px}
 #ov .ov-s{color:var(--mut);font-size:12px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-/* the in-game scoreboard (Overwolf overlay, ?view=scoreboard): shown while its key is held; opaque, display only */
-#sb{display:none}body.scoreboard-mode{margin:0;background:#0b0d10!important}body.scoreboard-mode>*:not(#sb):not(script){display:none!important}
-body.scoreboard-mode #sb{display:block;padding:14px 18px;font-size:13px;color:var(--ink);background:#0b0d10;border:1px solid #262b31;border-radius:12px;height:100vh;box-sizing:border-box;overflow:hidden}
+/* the in-game scoreboard (Overwolf overlay, ?view=scoreboard): shown while its key is held; semi-transparent, display only */
+#sb{display:none}body.scoreboard-mode{margin:0;background:transparent!important}body.scoreboard-mode>*:not(#sb):not(script){display:none!important}
+body.scoreboard-mode #sb{display:block;padding:14px 18px;font-size:13px;color:var(--ink);background:rgba(11,13,16,.85);border:1px solid rgba(255,255,255,.08);border-radius:12px;height:100vh;box-sizing:border-box;overflow:hidden}
 #sb .sb-h{display:flex;align-items:baseline;gap:10px;margin-bottom:8px}#sb .sb-h b{font-size:18px}#sb .sb-meta{color:var(--mut);font-size:12px;text-transform:capitalize}
 #sb .sb-score{margin-left:auto;font-size:22px;font-weight:700;letter-spacing:1px}#sb .sb-score .us{color:var(--def)}#sb .sb-score .them{color:var(--atk)}
-#sb .sb-rounds{display:flex;gap:4px;margin:0 0 10px}#sb .sb-r{width:22px;height:18px;border-radius:4px;font-size:11px;line-height:18px;text-align:center;background:#1b1f25;color:var(--dim)}
+#sb .sb-rounds{display:flex;gap:4px;margin:0 0 10px}#sb .sb-r{width:22px;height:18px;border-radius:4px;font-size:11px;line-height:18px;text-align:center;background:rgba(255,255,255,.07);color:var(--dim)}
 #sb .sb-r.won{background:rgba(70,200,120,.25);color:#7fe0a3}#sb .sb-r.lost{background:rgba(255,90,90,.2);color:#ff9b9b}
 #sb table{width:100%;border-collapse:collapse;margin-bottom:10px;table-layout:fixed}#sb th{font-size:11px;font-weight:600;color:var(--dim);text-align:right;padding:2px 6px;text-transform:uppercase;letter-spacing:.5px}
-#sb td{padding:4px 6px;text-align:right;border-top:1px solid #1d2228;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sb th:first-child,#sb td:first-child{text-align:left;width:34%}
+#sb td{padding:4px 6px;text-align:right;border-top:1px solid rgba(255,255,255,.07);text-shadow:0 1px 2px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#sb th:first-child,#sb td:first-child{text-align:left;width:34%}
 #sb tr.me td{background:rgba(255,181,71,.08)}#sb tr.me td:first-child{color:var(--acc);font-weight:700}#sb .sb-t{font-size:11px;letter-spacing:1px;text-transform:uppercase;margin:4px 0 2px}
 #sb .sb-t.us{color:var(--def)}#sb .sb-t.them{color:var(--atk)}#sb .imp-hi{color:#7fe0a3}#sb .imp-lo{color:#ff9b9b}#sb .sb-f{color:var(--dim);font-size:11px}
 #ov .ov-f{margin-top:8px;color:var(--dim);font-size:11px}
@@ -2090,7 +2090,7 @@ async function sbRefresh(){let v;try{v=await (await fetch("/api/scoreboard",{cac
  $("sb-body").innerHTML=`<div class="sb-t us">Your team</div><table><tr><th>Player</th><th>Op</th><th>K</th><th>D</th><th>A</th><th>Score</th><th>Impact</th><th>Season</th></tr>${v.us.map(p=>sbRow(p,true)).join("")}</table>`+
   `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>Score</th></tr>${v.them.map(p=>sbRow(p,false)).join("")}</table>`;
  $("sb-foot").textContent=`Impact: this match so far (1.00 = your lobbies' average). Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}).`}
-if(SCOREBOARD){document.body.classList.add("scoreboard-mode");document.title="R6 Playbook: scoreboard";sbRefresh();setInterval(sbRefresh,2000)}
+if(SCOREBOARD){document.body.classList.add("scoreboard-mode");Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});document.title="R6 Playbook: scoreboard";sbRefresh();setInterval(sbRefresh,2000)}
 </script>
 <script>
 // ==== Edit +: every tab is made of boxes, and any box can go on any tab (docs/plan_release_gui.md) ====
