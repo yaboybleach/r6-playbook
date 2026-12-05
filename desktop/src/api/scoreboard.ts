@@ -68,7 +68,65 @@ function liveRoster(recs: any[], since: number): any[] {
   return [...slots.values()].filter(Boolean);
 }
 
+/** Body parts as the damage report groups them: head, body, limbs. */
+export function partGroup(part: string): "head" | "body" | "limbs" {
+  const p = part.toLowerCase();
+  if (p.includes("head") || p.includes("neck")) return "head";
+  if (/arm|hand|leg|foot|feet|thigh|calf|shin/.test(p)) return "limbs";
+  return "body";
+}
+
+/** One side of an exchange (dealt or taken): total damage, and hits and damage by head / body / limbs. */
+function exchange(x: any): any {
+  const out: any = { total: int(x?.total_damage) ?? 0, head: { hits: 0, damage: 0 }, body: { hits: 0, damage: 0 }, limbs: { hits: 0, damage: 0 } };
+  for (const [part, v] of Object.entries<any>(x?.hit_locations || {})) {
+    const g = out[partGroup(part)];
+    g.hits += int(v?.hits) ?? 0;
+    g.damage += int(v?.damage) ?? 0;
+  }
+  return out;
+}
+
+/** Siege's damage report for each round played (the local player's exchanges with each opponent):
+ * {round: [{name, operator, dealt, taken, killed, killed_me}]}. The last report for a round counts. */
+export function damageReports(recs: any[], since: number, feed: { epoch: number; attacker: string; victim: string }[], rounds: { n: number; start: number; end: number | null }[], me: string | null): Record<number, any[]> {
+  const out: Record<number, any[]> = {};
+  for (const r of recs) {
+    if (r.feature !== "damage" || r.key !== "round_damage_report") continue;
+    const at = typeof r.t === "string" ? Date.parse(r.t) / 1000 : NaN;
+    if (!(at >= since - 1)) continue;
+    let v = r.value;
+    if (typeof v === "string") {
+      try {
+        v = JSON.parse(v);
+      } catch {
+        v = null;
+      }
+    }
+    const n = int(v?.round_number);
+    if (!v || n === null || !Array.isArray(v.opponents)) continue;
+    const rd = rounds.find((x) => x.n === n);
+    const inRound = (e: number) => Boolean(rd) && e >= rd!.start - 1 && (rd!.end === null || e <= rd!.end + 1);
+    out[n] = v.opponents.map((o: any) => ({
+      name: String(o.player_name || "?"), operator: o.operator && o.operator !== "NONE" ? String(o.operator) : null,
+      dealt: exchange(o.outgoing), taken: exchange(o.incoming),
+      killed: Boolean(me) && feed.some((f) => inRound(f.epoch) && f.attacker === me && f.victim === o.player_name),
+      killed_me: Boolean(me) && feed.some((f) => inRound(f.epoch) && f.victim === me && f.attacker === o.player_name),
+    }));
+  }
+  return out;
+}
+
 const int = (v: any) => (Number.isFinite(Number.parseInt(v, 10)) ? Number.parseInt(v, 10) : null);
+
+/** Your team's per-match columns from an impact line (the rounds played so far). */
+function lineStats(l: any): any {
+  if (!l || !l.rounds) return { fk: null, fd: null, kpr: null, srv_pct: null, clutches: null };
+  return {
+    fk: l.opening_kills ?? 0, fd: l.opening_deaths ?? 0, kpr: Math.round((100 * (l.kills ?? 0)) / l.rounds) / 100,
+    srv_pct: Math.round((100 * (l.survived ?? 0)) / l.rounds), clutches: l.clutches ?? 0,
+  };
+}
 
 export function scoreboardView(c: Ctx, logFile: string | null): any {
   if (!logFile || !fs.existsSync(logFile)) return { active: false };
@@ -84,10 +142,13 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
   const players = lobby.length ? lobby : Object.values<any>(m.roster);
 
   // impact so far, for your team: the match page's rating, on the rounds played, against your lobbies
-  const impactByName = new Map<string, number | null>();
+  const impactByName = new Map<string, number | null>(), lineByName = new Map<string, any>();
   try {
     const base = impactCtx(store, reps).base;
-    for (const l of impact.matchLines(rep)) impactByName.set(l.me ? "@me" : l.name, impact.rate(l, base).rating);
+    for (const l of impact.matchLines(rep)) {
+      impactByName.set(l.me ? "@me" : l.name, impact.rate(l, base).rating);
+      lineByName.set(l.me ? "@me" : l.name, l);
+    }
   } catch {
     /* no rating this early */
   }
@@ -114,6 +175,8 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
       operator: us && p.operator && p.operator !== "NONE" ? p.operator : null,
       kills: int(p.kills), deaths: int(p.deaths), assists: int(p.assists), score: int(p.score),
       impact: us ? impactByName.get(mine ? "@me" : p.player) ?? null : null,
+      // your team only: what the rounds played say (first kills / deaths, per round, survival, clutches)
+      ...(us ? lineStats(lineByName.get(mine ? "@me" : p.player)) : {}),
       season: us && !anon && p.player_id ? seasonByPid.get(mine && meRep ? meRep.profile_id : p.player_id) ?? null : null,
     };
   };
@@ -121,12 +184,49 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
   const score = m.score && typeof m.score === "object" ? m.score : null;
   const blue = String(ours || "Blue").toLowerCase() === "blue";
   const pair = score ? (blue ? [int(score.blue), int(score.orange)] : [int(score.orange), int(score.blue)]) : [null, null];
+  const us = rows.filter((r) => r.team === "us");
+  // kills per round over every round played (the score), with the game's own kill count
+  const played = (int(score?.blue) ?? 0) + (int(score?.orange) ?? 0);
+  if (played) for (const r of us) if (r.kills != null) r.kpr = Math.round((100 * r.kills) / played) / 100;
+  const withSeason = us.filter((r) => r.season);
+  const teamSeason = withSeason.length
+    ? {
+        players: withSeason.length,
+        win_pct: Math.round(withSeason.reduce((a, r) => a + (r.season.win_pct ?? 0), 0) / withSeason.length),
+        kd: withSeason.some((r) => r.season.kd != null) ? Math.round((100 * withSeason.filter((r) => r.season.kd != null).reduce((a, r) => a + r.season.kd, 0)) / withSeason.filter((r) => r.season.kd != null).length) / 100 : null,
+      }
+    : null;
+
+  // the timeline: each round, your operator, kills (headshots), death; and the match's HS %, damage
+  // balance per round and KOST
+  const damage = damageReports(recs, m.start, m.feed, m.rounds, me.player ?? null);
+  const intel = new Map<number, any>((rep.intel?.rounds || []).map((x: any) => [x.round, x]));
+  const timeline = (rep.rounds || []).map((r: any) => {
+    const ev = intel.get(r.round)?.events || [];
+    const dmg = damage[r.round] || [];
+    return {
+      round: r.round, side: r.side, won: r.won, operator: r.my_operator ?? null,
+      kills: ev.filter((e: any) => e.type === "kill" && e.by_me).map((e: any) => ({ headshot: Boolean(e.headshot) })),
+      died: ev.some((e: any) => e.on_me), dealt: dmg.reduce((a: number, o: any) => a + o.dealt.total, 0), taken: dmg.reduce((a: number, o: any) => a + o.taken.total, 0),
+      damage_known: r.round in damage,
+    };
+  });
+  const myLine = lineByName.get("@me");
+  const kills = timeline.reduce((a: number, r: any) => a + r.kills.length, 0), heads = timeline.reduce((a: number, r: any) => a + r.kills.filter((k: any) => k.headshot).length, 0);
+  const dmgRounds = timeline.filter((r: any) => r.damage_known);
+  const summary = {
+    hs_pct: kills ? Math.round((100 * heads) / kills) : null,
+    damage_delta: dmgRounds.length ? Math.round(dmgRounds.reduce((a: number, r: any) => a + r.dealt - r.taken, 0) / dmgRounds.length) : null,
+    kost_pct: myLine?.rounds ? Math.round((100 * myLine.kost) / myLine.rounds) : null,
+  };
+
   return {
-    active: true, live: m.end === null, map: mapTitle(mapName(m.map) || m.map), mode: m.mode?.mode_name ?? null, queue: m.mode?.playlist ?? null,
+    active: true, live: m.end === null, team_season: teamSeason, timeline, summary,
+    damage: Object.entries(damage).map(([n, opponents]) => ({ round: Number(n), opponents })).sort((a, b) => a.round - b.round), map: mapTitle(mapName(m.map) || m.map), mode: m.mode?.mode_name ?? null, queue: m.mode?.playlist ?? null,
     round: m.rounds.length ? m.rounds[m.rounds.length - 1].n : null, score: { us: pair[0], them: pair[1] },
     side: ({ attacker: "attack", defender: "defense" } as any)[String(me.role || "").toLowerCase()] ?? null,
     rounds: (rep.rounds || []).map((r: any) => ({ round: r.round, side: r.side, won: r.won })),
-    us: rows.filter((r) => r.team === "us"), them: rows.filter((r) => r.team === "them"), season: sf.label,
+    us, them: rows.filter((r) => r.team === "them"), season: sf.label,
   };
 }
 

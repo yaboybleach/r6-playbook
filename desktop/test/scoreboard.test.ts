@@ -91,3 +91,22 @@ describe("the in-game scoreboard", () => {
     expect(seasonLine([], seasonFilter("Y11S4").keep)).toBeNull();
   });
 });
+
+describe("the damage report", () => {
+  it("groups hits by head, body and limbs, and marks who got the kill", async () => {
+    const { damageReports, partGroup } = await import("../src/api/scoreboard");
+    expect(["head", "neck", "body", "left_forearm", "right_hand", "left_upper_leg", "foot"].map(partGroup)).toEqual(["head", "head", "body", "limbs", "limbs", "limbs", "limbs"]);
+    const t = (s: number) => new Date((1000 + s) * 1000).toISOString();
+    const report = { round_number: 1, opponents: [
+      { player_name: "foe1", operator: "MUTE", outgoing: { total_damage: 120, hit_locations: { head: { hits: 1, damage: 100 }, body: { hits: 1, damage: 20 } } }, incoming: { total_damage: 0, hit_locations: {} } },
+      { player_name: "foe2", operator: "NONE", outgoing: { total_damage: 0, hit_locations: {} }, incoming: { total_damage: 130, hit_locations: { left_forearm: { hits: 2, damage: 52 } } } },
+    ] };
+    const recs = [{ t: t(50), type: "info", feature: "damage", key: "round_damage_report", value: JSON.stringify(report) }];
+    const feed = [{ epoch: 1020, attacker: "me", victim: "foe1" }, { epoch: 1040, attacker: "foe2", victim: "me" }];
+    const got = damageReports(recs, 1000, feed, [{ n: 1, start: 1000, end: 1045 }], "me")[1];
+    expect(got[0]).toMatchObject({ name: "foe1", operator: "MUTE", killed: true, killed_me: false });
+    expect(got[0].dealt).toMatchObject({ total: 120, head: { hits: 1, damage: 100 }, body: { hits: 1, damage: 20 }, limbs: { hits: 0, damage: 0 } });
+    expect(got[1]).toMatchObject({ operator: null, killed: false, killed_me: true });
+    expect(got[1].taken.limbs).toEqual({ hits: 2, damage: 52 });
+  });
+});
