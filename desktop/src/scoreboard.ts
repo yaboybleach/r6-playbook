@@ -110,9 +110,10 @@ export class Scoreboard {
   /** The window in the input mode wanted (made again when the mode changes: Overwolf sets it at creation). */
   private async ensure(mode: "watching" | "interactive"): Promise<void> {
     if (this.win && !this.win.window.isDestroyed() && this.mode === mode) return;
-    this.close(false);
+    await this.closeAndWait();
     this.win = await this.api.createWindow({
-      name: "r6pb-scoreboard",
+      // a name per mode: Overwolf wants each open window's name unique, and the other one may still be closing
+      name: mode === "watching" ? "r6pb-scoreboard" : "r6pb-scoreboard-drag",
       width: W,
       height: H,
       show: false,
@@ -182,7 +183,7 @@ export class Scoreboard {
           await this.ensure("watching");
           this.place();
           this.win.window.showInactive();
-        } else this.close(false);
+        } else await this.closeAndWait();
         this.log("scoreboard: back to watching");
       }
     } catch (e) {
@@ -219,6 +220,18 @@ export class Scoreboard {
     } catch {
       /* the window went with the game */
     }
+  }
+
+  /** Closes the window and waits until it's gone (Overwolf frees its name then). */
+  private async closeAndWait(): Promise<void> {
+    const w = this.win?.window;
+    if (!w || w.isDestroyed()) return void this.close(false);
+    const gone = new Promise<void>((res) => {
+      w.once("closed", () => res());
+      setTimeout(res, 1500); // never wait forever
+    });
+    this.close(false);
+    await gone;
   }
 
   private close(all = true): void {
