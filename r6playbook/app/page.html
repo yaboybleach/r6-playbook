@@ -2092,10 +2092,13 @@ async function sbRefresh(){let v;try{v=await (await fetch("/api/scoreboard",{cac
  $("sb-body").innerHTML=`<div class="sb-t us">Your team</div><table><tr><th>Player</th><th>Op</th><th>K</th><th>D</th><th>A</th><th>Score</th><th>Impact</th><th>Season</th></tr>${v.us.map(p=>sbRow(p,true)).join("")}</table>`+
   `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K</th><th>D</th><th>A</th><th>Score</th></tr>${v.them.map(p=>sbRow(p,false)).join("")}</table>`;
  $("sb-foot").textContent=`Impact: this match so far (1.00 = your lobbies' average). Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}). `+(SB_INTERACTIVE?"Drag the top to move it · middle-click or × to close.":"Middle-click it to move it or click on it.")}
-const SB_INTERACTIVE=new URLSearchParams(location.search).get("interactive")=="1";
-// a middle click: the scoreboard takes the mouse (drag, click) or gives it back to the game (desktop/src/scoreboard.ts)
-function sbInteract(on){post("/api/scoreboard/interact",{on}).catch(()=>{})}
-if(SCOREBOARD){document.addEventListener("mousedown",e=>{if(e.button===1){e.preventDefault();sbInteract(!SB_INTERACTIVE)}});document.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});$("sb-x").onclick=()=>sbInteract(false);document.body.classList.toggle("sb-interactive",SB_INTERACTIVE)}
+let SB_INTERACTIVE=false;
+// interactive (a middle click on it): it takes the mouse; the app says when it switches (desktop/src/scoreboard.ts)
+function sbMode(on){SB_INTERACTIVE=Boolean(on);document.body.classList.toggle("sb-interactive",SB_INTERACTIVE);sbRefresh()}
+function sbInteract(on){post("/api/scoreboard/interact",{on}).then(r=>sbMode(r.interactive)).catch(()=>{})}
+if(SCOREBOARD){document.addEventListener("mousedown",e=>{if(e.button===1){e.preventDefault();sbInteract(!SB_INTERACTIVE)}
+ else if(e.button===0&&SB_INTERACTIVE&&e.target.closest(".sb-h")&&!e.target.closest(".sb-x"))post("/api/scoreboard/drag",{}).catch(()=>{})});
+ document.addEventListener("auxclick",e=>{if(e.button===1)e.preventDefault()});$("sb-x").onclick=()=>sbInteract(false)}
 if(SCOREBOARD){document.body.classList.add("scoreboard-mode");Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});document.title="R6 Playbook: scoreboard";sbRefresh();setInterval(sbRefresh,2000)}
 </script>
 <script>

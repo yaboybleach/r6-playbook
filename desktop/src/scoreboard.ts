@@ -6,12 +6,12 @@
  * It's an Overwolf overlay window with the page's ?view=scoreboard (data: api/scoreboard.ts),
  * semi-transparent, near the top of the game (or where the player dragged it: <data>/scoreboard.json).
  *
- * Two modes:
- *   watching     (while the key is held) the game keeps the mouse and keys; the window only hears
- *                the mouse (passThroughAndNotify), so a middle click on it can switch modes;
- *   interactive  (a middle click while it shows) the window takes the mouse: drag it by its header,
- *                click it. It stays up when the key is let go. Where Siege hides the cursor (in a
- *                round) Overwolf's exclusive mode shows it and holds the game's input. A middle click
+ * One window, two states (no new window when it switches):
+ *   watching     (while the key is held) the game keeps the mouse and keys; the window hears the
+ *                mouse (passThroughAndNotify), so a middle click on it can switch;
+ *   interactive  (a middle click on it) it stays up when the key is let go, and takes the mouse:
+ *                Overwolf's exclusive mode where Siege hides the cursor (in a round), and the
+ *                window asked to take mouse events. Drag it by its header, click it. A middle click
  *                again, its close button or the key again ends it.
  */
 import * as fs from "fs";
@@ -35,7 +35,6 @@ type Log = (line: string) => void;
 export class Scoreboard {
   private api: any = null;
   private win: any = null;
-  private mode: "watching" | "interactive" | "" = ""; // the open window's input mode
   private injected = false;
   private held = false;
   private interactive = false;
@@ -107,13 +106,11 @@ export class Scoreboard {
     }
   }
 
-  /** The window in the input mode wanted (made again when the mode changes: Overwolf sets it at creation). */
-  private async ensure(mode: "watching" | "interactive"): Promise<void> {
-    if (this.win && !this.win.window.isDestroyed() && this.mode === mode) return;
-    await this.closeAndWait();
+  /** The scoreboard's one window (made the first time it's shown). */
+  private async ensure(): Promise<void> {
+    if (this.win && !this.win.window.isDestroyed()) return;
     this.win = await this.api.createWindow({
-      // a name per mode: Overwolf wants each open window's name unique, and the other one may still be closing
-      name: mode === "watching" ? "r6pb-scoreboard" : "r6pb-scoreboard-drag",
+      name: "r6pb-scoreboard",
       width: W,
       height: H,
       show: false,
@@ -121,24 +118,27 @@ export class Scoreboard {
       frame: false,
       resizable: false,
       skipTaskbar: true,
-      // watching: the game keeps the mouse, the window hears it (a middle click); interactive: the window takes it
-      passthrough: mode === "watching" ? "passThroughAndNotify" : "noPassThrough",
+      passthrough: "passThroughAndNotify", // the game keeps the mouse; the window hears it (a middle click)
       zOrder: "topMost",
       ignoreKeyboardInput: true,
       dpiAware: true,
       webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
-    this.mode = mode;
     this.win.window.on("moved", () => this.keepPosition());
-    await this.win.window.loadURL(`${this.pageUrl()}?view=scoreboard${mode === "interactive" ? "&interactive=1" : ""}`);
+    await this.win.window.loadURL(`${this.pageUrl()}?view=scoreboard`);
+  }
+
+  /** Tells the page which state it's in (its border, header and hints). */
+  private mark(on: boolean): void {
+    void this.win?.window?.webContents?.executeJavaScript(`window.sbMode&&sbMode(${on})`).catch(() => {});
   }
 
   private async show(): Promise<void> {
     if (!this.api || !this.injected || this.held) return;
     this.held = true;
     try {
-      const fresh = !this.win || this.win.window.isDestroyed() || this.mode !== "watching";
-      await this.ensure("watching");
+      const fresh = !this.win || this.win.window.isDestroyed();
+      await this.ensure();
       if (!fresh) await this.win.window.webContents.executeJavaScript("window.sbRefresh&&sbRefresh()").catch(() => {});
       if (!this.held) return; // let go while it loaded
       this.place();
@@ -161,35 +161,50 @@ export class Scoreboard {
 
   /** A middle click on it (the page asks: POST /api/scoreboard/interact), or its close button. */
   async setInteractive(on: boolean): Promise<boolean> {
-    if (!this.api || !this.injected) return false;
+    if (!this.api || !this.injected || !this.win || this.win.window.isDestroyed()) return false;
     if (on === this.interactive) return on;
     this.interactive = on;
+    const w = this.win.window;
     try {
       if (on) {
-        await this.ensure("interactive");
-        this.place();
-        this.win.window.show();
-        this.win.window.focus();
-        // in a round Siege hides the cursor: exclusive mode shows it and holds the game's input
-        if (!this.api.getActiveGameInfo?.()?.gameInputInfo?.canInterceptInput) {
+        const before = this.api.getActiveGameInfo?.()?.gameInputInfo || {};
+        // in a round Siege hides the cursor: exclusive mode shows it and gives the overlay the input
+        if (!before.canInterceptInput) {
           this.api.enterExclusiveMode({ backgroundColor: "rgba(0,0,0,0.15)", centerCursor: false });
           this.exclusive = true;
         }
-        this.log("scoreboard: interactive");
+        try {
+          w.setIgnoreMouseEvents(false); // ask the window itself to take the mouse too
+        } catch {
+          /* not on this window */
+        }
+        w.focus();
+        this.mark(true);
+        const after = this.api.getActiveGameInfo?.()?.gameInputInfo || {};
+        this.log(`scoreboard: interactive (input before ${JSON.stringify(before)}, after ${JSON.stringify(after)})`);
       } else {
         this.leaveExclusive();
         this.keepPosition();
-        if (this.held) {
-          await this.ensure("watching");
-          this.place();
-          this.win.window.showInactive();
-        } else await this.closeAndWait();
+        this.mark(false);
+        if (!this.held) w.hide();
         this.log("scoreboard: back to watching");
       }
     } catch (e) {
       this.log(`scoreboard: couldn't switch: ${(e as Error).message}`);
     }
     return this.interactive;
+  }
+
+  /** The header held down while interactive: Overwolf moves the window with the mouse. */
+  startDragging(): boolean {
+    if (!this.interactive || !this.win || this.win.window.isDestroyed()) return false;
+    try {
+      this.win.startDragging();
+      return true;
+    } catch (e) {
+      this.log(`scoreboard: couldn't drag: ${(e as Error).message}`);
+      return false;
+    }
   }
 
   private leaveExclusive(): void {
@@ -222,18 +237,6 @@ export class Scoreboard {
     }
   }
 
-  /** Closes the window and waits until it's gone (Overwolf frees its name then). */
-  private async closeAndWait(): Promise<void> {
-    const w = this.win?.window;
-    if (!w || w.isDestroyed()) return void this.close(false);
-    const gone = new Promise<void>((res) => {
-      w.once("closed", () => res());
-      setTimeout(res, 1500); // never wait forever
-    });
-    this.close(false);
-    await gone;
-  }
-
   private close(all = true): void {
     if (all) {
       this.held = false;
@@ -246,6 +249,5 @@ export class Scoreboard {
       /* gone with the game */
     }
     this.win = null;
-    this.mode = "";
   }
 }

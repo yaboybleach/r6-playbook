@@ -346,6 +346,7 @@ function start(): void {
       api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
       // a middle click on the scoreboard (or its close button): take the mouse, or give it back
       api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));
+      api.on("POST", "/api/scoreboard/drag", () => ({ dragging: scoreboard.startDragging() }));
       await api.listen(PORT);
     } catch (e: any) {
       quitting = true;
