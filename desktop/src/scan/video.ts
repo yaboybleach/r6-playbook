@@ -43,8 +43,16 @@ export function readTrack(file: string): { samples: Sample[]; config: any; width
   }
   if (!info || !info.videoTracks.length) throw new Error(`could not open video: ${file} (it has no video, or it isn't a complete MP4)`);
   const tr = info.videoTracks[0], trak = f.getTrackById(tr.id);
+  // the edit list as FFmpeg applies it: an empty edit (media_time -1) delays the track, and the
+  // first real edit's media_time is where it starts
   const elst = trak.edts?.elst?.entries || [];
-  const shift = elst.find((e: any) => e.media_time >= 0)?.media_time ?? 0;
+  const movieScale = f.moov?.mvhd?.timescale || 1, mediaScale = trak.mdia.mdhd.timescale;
+  let delay = 0;
+  for (const e of elst) {
+    if (e.media_time >= 0) break;
+    delay += (e.segment_duration * mediaScale) / movieScale;
+  }
+  const shift = (elst.find((e: any) => e.media_time >= 0)?.media_time ?? 0) - delay;
   const samples: Sample[] = trak.samples.map((s: any) => ({ offset: s.offset, size: s.size, time: (s.cts - shift) / s.timescale, sync: s.is_sync, duration: s.duration / s.timescale }));
   // the codec's own configuration box (avcC / hvcC) is the decoder's description
   const entry = trak.mdia.minf.stbl.stsd.entries[0];
