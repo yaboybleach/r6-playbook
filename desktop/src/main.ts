@@ -88,7 +88,7 @@ async function recorderSettings(): Promise<RecorderSettings> {
 const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false, (l) => log(l), path.join(DATA, "overlay.json"));
 
 // The in-game scoreboard: shown while the player holds its key (Settings: "scoreboard_key")
-const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l));
+const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l), path.join(DATA, "scoreboard.json"));
 
 /** A recording Overwolf's recorder saved: the app takes it (remux, match record, scan). */
 async function recordingSaved(video: string): Promise<boolean> {
@@ -344,6 +344,8 @@ function start(): void {
       teamRoutes(api, apiCtx, (l) => log(l));
       appRoutes(api, svc, appShell);
       api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
+      // a middle click on the scoreboard (or its close button): take the mouse, or give it back
+      api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));
       await api.listen(PORT);
     } catch (e: any) {
       quitting = true;
