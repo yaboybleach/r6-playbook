@@ -22,6 +22,16 @@ const FIELDS = ["name", "unique", "unique_category", "gadgets"];
 let ops: any = null;
 let maps: Record<string, string> | null = null;
 
+/** The ranked map pool (maps.json "ranked_pool"; the player checks it each season), or null. */
+export function rankedPool(): string[] | null {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(DIR, "maps.json"), "utf8")).ranked_pool?.maps;
+    return Array.isArray(p) && p.length ? p.map(String) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function operators(): any {
   if (ops) return ops;
   const d = JSON.parse(fs.readFileSync(path.join(DIR, "operators.json"), "utf8"));

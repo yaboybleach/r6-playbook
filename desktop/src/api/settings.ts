@@ -43,6 +43,7 @@ export const DEFAULTS: Record<string, any> = {
   layout: null,
   tour_done: false,
   overlay: true,
+  overlay_auto: true, // the in-game playbook opens by itself when the map arrives (overlay.ts)
   scoreboard_key: "Backquote", // the in-game scoreboard, held to show (scoreboard.ts SCOREBOARD_KEYS)
 };
 
@@ -85,7 +86,7 @@ export function cleanSettings(next: Record<string, any>, old: Record<string, any
   for (const [k, v] of Object.entries(next || {})) {
     if (!(k in DEFAULTS)) continue;
     if (k === "mode") s[k] = v === "match" || v === "session" ? v : "match";
-    else if (["watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay", "call_sound", "tour_done"].includes(k)) s[k] = truthy(v);
+    else if (["watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay", "overlay_auto", "call_sound", "tour_done"].includes(k)) s[k] = truthy(v);
     else if (k === "fps") s[k] = pyIntArg(v) <= 30 ? 30 : 60;
     else if (k === "quality") s[k] = Math.max(15, Math.min(35, pyIntArg(v)));
     else if (k === "monitor" || k === "window_monitor") s[k] = v === null || v === "" || v === 0 || v === "0" ? null : Math.max(1, pyIntArg(v));

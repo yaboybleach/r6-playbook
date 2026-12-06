@@ -75,6 +75,15 @@ export class GameEventLog extends EventEmitter {
       this.write({ type: "info", feature: d?.feature, category: d?.category, key: d?.key, value: d?.value });
       if (d?.key === "phase" && typeof d.value === "string") this.emit("phase", d.value);
       else if (d?.key === "map_id" && typeof d.value === "string" && d.value) this.emit("map", d.value);
+      else if (d?.key === "match_id" && d.value) this.emit("match-id", String(d.value)); // the saved record's id too (gepMatch)
+      else if (d?.key === "game_mode" && d.value) {
+        try {
+          const g = typeof d.value === "string" ? JSON.parse(d.value) : d.value;
+          if (g?.playlist) this.emit("mode", String(g.playlist)); // RANKED, UNRANKED, QUICK MATCH, ...
+        } catch {
+          /* not JSON */
+        }
+      }
       else if (typeof d?.key === "string" && d.key.startsWith("roster_") && typeof d.value === "string" && d.value.includes('"is_local":true')) {
         try {
           const role = JSON.parse(d.value).role; // your side this round: attacker / defender

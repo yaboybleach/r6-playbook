@@ -27,7 +27,11 @@ import { staticRoutes } from "./api/routes/static";
 import { ApiServer, HttpError, send } from "./api/server";
 import { clean as cleanHotkeys } from "./core/hotkeys";
 import { GameEventLog } from "./gep";
+import { MatchBans } from "./core/matchBans";
 import { PlaybookOverlay } from "./overlay";
+import { pickBan } from "./core/pickban";
+import { sideOps, stratsView } from "./core/sitestrats";
+import { stored } from "./core/replays";
 import { displayFor, MatchRecorder, RecorderSettings } from "./recorder";
 import { setVideos } from "./api/settings";
 import { Shortcuts } from "./shortcuts";
@@ -86,8 +90,10 @@ async function recorderSettings(): Promise<RecorderSettings> {
 
 // The in-game playbook (overlay): Pick / Ban and the plays, while the scoreboard's key is held outside
 // rounds (Settings: "overlay")
-const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false,
-  () => SCOREBOARD_KEYS[cleanScoreboardKey(svc?.settings.scoreboard_key)] || "` or ~", (l) => log(l), path.join(DATA, "overlay.json"));
+const matchBans = new MatchBans(path.join(DATA, "match_bans.json")); // the bans the player enters, per match
+const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => ({ on: svc?.settings.overlay !== false, auto: svc?.settings.overlay_auto !== false }),
+  () => SCOREBOARD_KEYS[cleanScoreboardKey(svc?.settings.scoreboard_key)] || "` or ~",
+  (id) => matchBans.banned(id).length >= 4, (l) => log(l), path.join(DATA, "overlay.json"));
 
 // The in-game scoreboard: shown while the player holds its key (Settings: "scoreboard_key")
 const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l), path.join(DATA, "scoreboard.json"));
@@ -366,6 +372,48 @@ function start(): void {
         }
         send(res, 200, fs.readFileSync(out), "image/jpeg");
       });
+      // the in-game playbook's Bans tab: the match's bans (both teams), entered by the player
+      const COMMON = { attack: ["Thatcher", "Ace", "Thermite", "Twitch", "Deimos", "Ash", "Nomad", "Sledge"], defense: ["Mira", "Kaid", "Bandit", "Azami", "Valkyrie", "Aruni", "Echo", "Thorn"] };
+      api.on("GET", "/api/live/bans", () => {
+        const lv = overlay.live(), counts = matchBans.counts();
+        const order = (side: "attack" | "defense") => {
+          const n = (o: string) => (counts.ours[o] || 0) + (counts.theirs[o] || 0);
+          const all = sideOps(side);
+          const top = [...new Set([...all.filter((o) => n(o)).sort((a, b) => n(b) - n(a)), ...COMMON[side]])].slice(0, 8);
+          return { common: top, all };
+        };
+        let suggest: any = null;
+        try {
+          const v = pickBan(stored(apiCtx.replayStore), lv.map || null, "attack");
+          suggest = { attack: v.ban_attack.rows.slice(0, 3), defense: v.ban_defense.rows.slice(0, 3) };
+        } catch {
+          /* no history */
+        }
+        return { live: lv.inMatch && Boolean(lv.id), id: lv.id, bans: matchBans.get(lv.id), attack: order("attack"), defense: order("defense"), suggest };
+      });
+      api.on("POST", "/api/live/bans", (req) => {
+        const lv = overlay.live(), b = req.body || {};
+        if (!lv.id) throw new HttpError(409, "no match being played");
+        const team = b.team === "theirs" ? "theirs" : "ours", side = b.side === "defense" ? "defense" : "attack";
+        const op = b.op && sideOps(side).includes(String(b.op)) ? String(b.op) : null;
+        return { bans: matchBans.set(lv.id, team, side, op, { map: lv.map, mode: lv.mode }) };
+      });
+      // the Strats tab: the map's sites and the strats for your side, with the match's bans
+      api.on("GET", "/api/sitestrats", (req) => {
+        const lv = overlay.live(), q = req.query;
+        const side = q.get("side") === "defense" ? "defense" : "attack";
+        const map = q.get("map") || lv.map || null;
+        let prefer: string[] = [];
+        try {
+          prefer = pickBan(stored(apiCtx.replayStore), map, side).pick.rows.map((r: any) => r.name);
+        } catch {
+          /* no history */
+        }
+        const site = Number(q.get("site")) || null;
+        return stratsView(map, side, site, matchBans.banned(lv.id), prefer);
+      });
+      // a tab or site clicked on the in-game playbook
+      api.on("POST", "/api/overlay/state", async (req) => overlay.setState(req.body || {}));
       api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
       // a middle click on the scoreboard (or its close button): take the mouse, or give it back
       api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));

@@ -51,5 +51,26 @@
   "430788891316": "Theme Park",
   "441408792952": "Kanal",
   "423767322185": "Skyscraper"
+ },
+ "ranked_pool": {
+  "season": "Y11S4",
+  "checked": "2026-12-06 (in game, by the player)",
+  "maps": [
+   "Bank",
+   "Border",
+   "Calypso Casino",
+   "Chalet",
+   "Clubhouse",
+   "Coastline",
+   "Consulate",
+   "Fortress",
+   "Kafe Dostoyevsky",
+   "Kanal",
+   "Lair",
+   "Nighthaven Labs",
+   "Oregon",
+   "Outback",
+   "Villa"
+  ]
  }
 }

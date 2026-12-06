@@ -83,7 +83,8 @@
           "maps.json",
           "starter_plays.json",
           "strategy_terms.json",
-          "roles.json"
+          "roles.json",
+          "site_strats.json"
         ]
       },
       {

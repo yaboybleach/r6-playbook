@@ -1,7 +1,7 @@
 /**
  * Picks and bans from the player's own match history (the in-game playbook's Pick / Ban panel):
  *
- * - maps: the 5 maps with the best match win %;
+ * - maps: the 5 maps in the ranked pool (data/maps.json) with the best match win %;
  * - operator bans: the enemy operators the player's team loses to most (loss % of the rounds the
  *   enemy had that operator), attackers from your defence rounds, defenders from your attack rounds;
  * - operator picks: the player's own operators by round win %, for the side they're on.
@@ -9,6 +9,7 @@
  * On a known map the operator lists use that map's rounds when there are enough of them, else every
  * map's (and say so). A match stored twice (from Siege's replay file and from game events) counts once.
  */
+import { rankedPool } from "./gameData";
 import { mapTitle } from "./maps";
 
 export const MIN_MATCHES = 3; // a map needs this many finished matches
@@ -38,11 +39,14 @@ export function distinct(reps: any[]): any[] {
   return out;
 }
 
-/** The maps with the best match win % (finished matches; at least MIN_MATCHES). */
-export function topMaps(reps: any[]): Row[] {
+/** The maps with the best match win % (finished matches; at least MIN_MATCHES), from the ranked
+ * pool when it's known (a map out of rotation can't be picked). */
+export function topMaps(reps: any[], pool: string[] | null = null): Row[] {
+  const inPool = pool ? new Set(pool.map(norm)) : null;
   const by = new Map<string, { name: string; n: number; won: number }>();
   for (const r of reps) {
     if (!r.map || (r.won !== true && r.won !== false)) continue;
+    if (inPool && !inPool.has(norm(r.map))) continue;
     const k = norm(r.map), e = by.get(k) ?? { name: mapTitle(r.map), n: 0, won: 0 };
     e.n += 1;
     e.won += Number(r.won);
@@ -99,11 +103,11 @@ export const bans = (reps: any[], enemies: Side, map: string | null) =>
   onMap(reps, enemies === "attack" ? "defense" : "attack", map, (rs) => rank(rs, (x) => x.enemy_operators || [], (x) => x.won === false));
 
 /** The Pick / Ban panel: maps, attacker and defender bans, and picks for the side you're on. */
-export function pickBan(reps: any[], map: string | null, side: Side): any {
+export function pickBan(reps: any[], map: string | null, side: Side, pool: string[] | null = rankedPool()): any {
   const all = distinct(reps);
   return {
     map: map ? mapTitle(map) : null, side, matches: all.length,
-    maps: topMaps(all),
+    maps: topMaps(all, pool),
     ban_attack: bans(all, "attack", map), ban_defense: bans(all, "defense", map),
     pick: picks(all, side, map),
     min_rounds: MIN_ROUNDS, min_matches: MIN_MATCHES,

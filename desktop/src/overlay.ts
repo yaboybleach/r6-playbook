@@ -1,18 +1,25 @@
 /**
- * The in-game playbook: a small Overwolf overlay with the Pick / Ban panel (your best maps, the
- * operators you lose to most, your best operators: core/pickban.ts) and, in a match, your plays for
- * its map beside it (the page's ?view=overlay, from the app's own server).
+ * The in-game playbook (docs/plan_ban_phase_flow.md): an Overwolf overlay with three tabs (the page's
+ * ?view=overlay, from the app's own server):
  *
- * It shows only while the player holds the scoreboard's key (` or ~ by default; scoreboard.ts sends
- * the key here when it isn't a round), and is gone when it's let go: nothing opens it but the player
- * (Overwolf's overlay rules).
- *   before a round   (game_info/phase: loading, teammates, announce, variation_setup,
- *                    operator_select, pending_round_setup) Pick / Ban and your plays for the map;
- *   no match         (the lobby and menus) Pick / Ban only, over every map;
- *   in a round       (preparation, action, round_results) the key shows the scoreboard instead.
- * It starts at the right edge of the game, and the player drags it by its header to wherever it
- * covers nothing they need (the position is kept, <data>/overlay.json). The window is only as big as
- * the panel, so the game gets every click outside it. Settings: "overlay" (on by default; off, the
+ *   Strats  the map's bomb sites (keys 1-4 choose one), the strats for your side (core/sitestrats.ts),
+ *           on defense the team's operators, and your starred plays;
+ *   Bans    the operators your team and theirs banned, clicked in during the ban phase and kept for
+ *           the match (core/matchBans.ts);
+ *   Maps    Pick / Ban from your own matches (core/pickban.ts); the only tab outside a match.
+ * `-` and `=` move between tabs while it's up.
+ *
+ * When it shows (Overwolf's overlay rules: natural pauses, or when the player opens it):
+ *   the map arrives    it opens by itself (Settings: "overlay_auto"), on Bans when the mode has bans
+ *                      and they aren't in yet, else on Strats; it closes when the round starts, and
+ *                      the scoreboard's key closes it sooner;
+ *   key held           before a round and in prep (the Strats tab: attackers pick the site the
+ *                      drones found, defenders check their setup) and outside a match (Maps); in
+ *                      the action phase the key shows the scoreboard instead (scoreboard.ts).
+ * Your side comes from the game (the roster), so there's no switch. The map is taken only once a
+ * match is under way: in the lobby Overwolf repeats the last match's map.
+ * It starts at the right edge of the game, and the player drags it by its header (the position is
+ * kept, <data>/overlay.json). The window is only as big as the panel. Settings: "overlay" (off, the
  * key only shows the scoreboard).
  */
 import * as fs from "fs";
@@ -20,8 +27,16 @@ import type { GameEventLog } from "./gep";
 
 export const SIEGE = 10826;
 const PRE_ROUND = new Set(["loading", "teammates", "announce", "variation_setup", "operator_select", "pending_round_setup"]);
-const IN_ROUND = new Set(["preparation", "action", "round_results"]);
-const W = 380, MAX_W = 1000, H = 520, MIN_H = 120, MARGIN = 24; // W: the narrowest; with both panels, wider
+const ACTION = new Set(["action", "round_results"]); // the key shows the scoreboard
+const OUT = new Set(["", "lobby", "match_end"]); // not in a match
+const BAN_MODES = /RANKED|UNRANKED/i; // the playlists with operator bans
+const W = 380, MAX_W = 1100, MIN_H = 120, MARGIN = 24;
+export type Tab = "strats" | "bans" | "maps";
+const KEYS = [
+  { name: "r6pb-tab-prev", keyCode: "Minus", act: -1 },
+  { name: "r6pb-tab-next", keyCode: "Equal", act: 1 },
+  ...[1, 2, 3, 4].map((n) => ({ name: `r6pb-site-${n}`, keyCode: `Digit${n}`, act: 10 + n })),
+];
 
 type Log = (line: string) => void;
 
@@ -31,17 +46,26 @@ export class PlaybookOverlay {
   private injected = false;
   private phase = "";
   private map = "";
-  private side = "attack";
+  private side: "attack" | "defense" | "" = "";
+  private matchId: string | null = null;
+  private mode = "";
   private held = false; // the key is down
+  private pinned = false; // opened by itself when the map arrived (until the round starts)
+  private swallow = false; // the key press that closed it: its release does nothing
   private on = true; // Settings: "overlay"
+  private auto = true; // Settings: "overlay_auto"
+  private tab: Tab = "maps";
+  private site: { attack: number | null; defense: number | null } = { attack: null, defense: null };
+  private keysOn = false;
   private url = "";
   private pos: { x: number; y: number } | null = null; // where the player dragged it
 
   constructor(
     private events: GameEventLog,
     private pageUrl: () => string, // the app's page
-    private enabled: () => Promise<boolean>, // Settings: "overlay"
+    private settings: () => Promise<{ on: boolean; auto: boolean }>, // Settings: "overlay", "overlay_auto"
     private keyLabel: () => string, // the scoreboard's key, as Settings shows it
+    private bansIn: (id: string | null) => boolean, // the match's bans are all entered
     private log: Log,
     private posFile = "", // <data>/overlay.json
   ) {
@@ -51,30 +75,62 @@ export class PlaybookOverlay {
     } catch {
       /* first time: the right edge */
     }
-    events.on("phase", (p: string) => {
-      this.phase = p;
-      if (p === "lobby" || p === "") this.map = ""; // out of the match: every map
-      void this.update();
-    });
+    events.on("phase", (p: string) => this.onPhase(p));
     events.on("map", (m: string) => {
+      if (OUT.has(this.phase)) return; // the last match's map, repeated in the lobby
+      const fresh = m !== this.map;
       this.map = m;
+      if (fresh && PRE_ROUND.has(this.phase) && this.auto) {
+        this.pinned = true; // a natural pause: it opens by itself
+        this.tab = BAN_MODES.test(this.mode) && !this.bansIn(this.matchId) ? "bans" : "strats";
+      }
       void this.update();
     });
-    events.on("role", (s: string) => {
+    events.on("role", (s: "attack" | "defense") => {
+      if (s === this.side) return;
       this.side = s;
       void this.update();
     });
-    events.on("match-end", () => {
-      this.phase = "match_end";
-      this.map = "";
-      void this.update();
-    });
+    events.on("match-id", (id: string) => (this.matchId = id));
+    events.on("mode", (m: string) => (this.mode = m));
+    events.on("match-end", () => this.onPhase("match_end"));
     events.on("exit", () => {
-      this.phase = "";
-      this.map = "";
+      this.onPhase("");
       this.injected = false;
       this.close();
     });
+  }
+
+  private onPhase(p: string): void {
+    const was = this.phase;
+    this.phase = p;
+    if (p === "loading" && (OUT.has(was) || was === "loading")) this.newMatch();
+    if (OUT.has(p)) {
+      this.map = "";
+      this.pinned = false;
+      this.tab = "maps";
+    }
+    if (p === "preparation" && was !== "preparation") {
+      this.site.attack = null; // a new round: the attackers find the site again
+      this.pinned = false;
+      this.tab = "strats";
+    }
+    if (ACTION.has(p)) this.pinned = false;
+    void this.update();
+  }
+
+  private newMatch(): void {
+    this.map = "";
+    this.matchId = null;
+    this.mode = "";
+    this.site = { attack: null, defense: null };
+    this.pinned = false;
+    this.tab = "strats";
+  }
+
+  /** What the routes need: the match being played. */
+  live(): { id: string | null; map: string; mode: string; side: string; phase: string; inMatch: boolean } {
+    return { id: this.matchId, map: this.map, mode: this.mode, side: this.side, phase: this.phase, inMatch: !OUT.has(this.phase) && Boolean(this.map) };
   }
 
   attach(api: any): void {
@@ -104,56 +160,118 @@ export class PlaybookOverlay {
     this.log("overlay: listening for Siege");
   }
 
-  /** The key goes here (not to the scoreboard) when it isn't a round and the setting is on. */
+  /** The key goes here (not to the scoreboard) except in the action phase, when the setting is on. */
   wants(): boolean {
-    return this.injected && this.on && !IN_ROUND.has(this.phase);
+    return this.injected && this.on && !ACTION.has(this.phase);
   }
 
-  /** The key is down (true) or let go (false). */
+  /** The key is down (true) or let go (false). Pressed while it's open by itself: closes it. */
   hold(down: boolean): void {
-    this.held = down;
+    if (down && this.pinned) {
+      this.pinned = false;
+      this.swallow = true;
+    } else if (down) {
+      this.held = true;
+      if (this.phase === "preparation") this.tab = "strats";
+    } else {
+      this.held = false;
+      this.swallow = false;
+    }
     void this.update();
   }
 
-  /** A match is being set up or between rounds: the plays for its map show too. */
-  private inMatch(): boolean {
-    return PRE_ROUND.has(this.phase);
+  /** Settings: "overlay" and "overlay_auto" (asked when the settings change, and at the start). */
+  async refresh(): Promise<void> {
+    const s = await this.settings();
+    [this.on, this.auto] = [s.on, s.auto];
   }
 
-  /** Settings: "overlay" (asked when the settings change, and at the start). */
-  async refresh(): Promise<void> {
-    this.on = await this.enabled();
+  private inMatch(): boolean {
+    return (PRE_ROUND.has(this.phase) || this.phase === "preparation") && Boolean(this.map);
+  }
+
+  private tabs(): Tab[] {
+    return this.inMatch() ? ["strats", "bans", "maps"] : ["maps"];
   }
 
   private wanted(): boolean {
-    return this.injected && this.held && this.on && !IN_ROUND.has(this.phase);
+    if (!this.injected || !this.on) return false;
+    return (this.pinned && PRE_ROUND.has(this.phase)) || (this.held && !this.swallow && !ACTION.has(this.phase));
+  }
+
+  /** The page's state: the tab and the chosen site (for your side). */
+  private state(): { tab: Tab; site: number | null } {
+    const tabs = this.tabs();
+    if (!tabs.includes(this.tab)) this.tab = tabs[0];
+    return { tab: this.tab, site: this.side ? this.site[this.side] : null };
+  }
+
+  /** A tab or site clicked on the page (POST /api/overlay/state). */
+  async setState(s: { tab?: string; site?: number | null }): Promise<any> {
+    if (s.tab && (this.tabs() as string[]).includes(s.tab)) this.tab = s.tab as Tab;
+    if (s.site !== undefined && this.side) this.site[this.side] = s.site && s.site >= 1 && s.site <= 4 ? s.site : null;
+    await this.fit();
+    return this.state();
+  }
+
+  /** `-` / `=` (tabs) and 1-4 (sites), while it's up. */
+  private async key(act: number): Promise<void> {
+    if (!this.win || this.win.window.isDestroyed() || !this.win.window.isVisible()) return;
+    if (act > 10) {
+      if (!this.side || this.state().tab !== "strats") return;
+      const n = act - 10;
+      this.site[this.side] = this.site[this.side] === n ? null : n; // the same key again: back to every site
+    } else {
+      const tabs = this.tabs();
+      this.tab = tabs[(tabs.indexOf(this.state().tab) + act + tabs.length) % tabs.length];
+    }
+    try {
+      await this.win.window.webContents.executeJavaScript(`window.ovSet&&ovSet(${JSON.stringify(this.state())})`);
+    } catch {
+      /* the page is loading */
+    }
+    await this.fit();
+  }
+
+  private bindKeys(on: boolean): void {
+    if (on === this.keysOn || !this.api) return;
+    this.keysOn = on;
+    for (const k of KEYS) {
+      try {
+        if (on) this.api.hotkeys.register({ name: k.name, keyCode: k.keyCode, passthrough: true }, (_k: any, st: string) => st === "pressed" && void this.key(k.act));
+        else this.api.hotkeys.unregister(k.name);
+      } catch (e) {
+        if (on) this.log(`overlay: key ${k.keyCode} not registered: ${(e as Error).message}`);
+      }
+    }
   }
 
   private async update(): Promise<void> {
     if (!this.api) return;
     if (!this.wanted()) {
+      this.bindKeys(false);
       if (this.win?.window?.isVisible?.()) {
         this.keepPosition();
         this.win.window.hide();
       }
       return;
     }
-    const plays = this.inMatch();
-    const url =
-      `${this.pageUrl()}?view=overlay&map=${encodeURIComponent(plays ? this.map : "")}&plays=${plays ? 1 : 0}` +
-      `&side=${encodeURIComponent(this.side)}&key=${encodeURIComponent(this.keyLabel())}`;
+    const inMatch = this.inMatch();
+    const base =
+      `${this.pageUrl()}?view=overlay&map=${encodeURIComponent(inMatch ? this.map : "")}&plays=${inMatch ? 1 : 0}` +
+      `&side=${encodeURIComponent(this.side || "attack")}&known=${this.side ? 1 : 0}&key=${encodeURIComponent(this.keyLabel())}`;
     try {
       if (!this.win || this.win.window.isDestroyed()) {
         this.win = await this.api.createWindow({
           name: "r6pb-playbook",
           width: MAX_W, // room for the panel to lay itself out; fit() then makes it the panel's size
-          height: H,
+          height: this.maxH(),
           show: false,
           transparent: true,
           frame: false,
           resizable: false,
           skipTaskbar: true,
-          passthrough: "noPassThrough", // the panel takes the mouse (to drag it); the window is only the panel
+          passthrough: "noPassThrough", // the panel takes the mouse (drag it, click the tabs and bans); the window is only the panel
           zOrder: "topMost",
           ignoreKeyboardInput: true,
           dpiAware: true,
@@ -162,29 +280,39 @@ export class PlaybookOverlay {
         this.url = "";
         this.win.window.on("moved", () => this.keepPosition());
       }
-      if (url !== this.url) {
-        this.url = url;
-        this.win.window.setSize(MAX_W, H); // room to lay out again (the map or side changed)
-        await this.win.window.loadURL(url);
-        await this.fit();
+      const st = this.state();
+      if (base !== this.url) {
+        this.url = base;
+        this.win.window.setSize(MAX_W, this.maxH()); // room to lay out again (the map or side changed)
+        await this.win.window.loadURL(`${base}&tab=${st.tab}&site=${st.site ?? ""}`);
+      } else {
+        await this.win.window.webContents.executeJavaScript(`window.ovSet&&ovSet(${JSON.stringify(st)})`).catch(() => {});
       }
+      await this.fit();
       if (!this.wanted()) return void this.win.window.hide(); // let go while it loaded
       this.place();
       this.win.window.showInactive();
+      this.bindKeys(true);
     } catch (e) {
       this.log(`overlay: couldn't show: ${(e as Error).message}`);
     }
   }
 
-  /** The window the panel's size, once its plays (and the Pick / Ban panel) are in: nothing
-   * transparent over the game. */
+  private maxH(): number {
+    const g = this.api?.getActiveGameInfo?.()?.gameWindowInfo?.size;
+    return g ? Math.max(MIN_H, g.height - 2 * MARGIN) : 860;
+  }
+
+  /** The window the panel's size, once the page has drawn it (nothing transparent over the game). */
   private async fit(): Promise<void> {
+    if (!this.win || this.win.window.isDestroyed()) return;
     try {
+      this.win.window.setSize(MAX_W, this.maxH()); // lay out with room, then shrink to it
       const [w, h] = await this.win.window.webContents.executeJavaScript(
-        `new Promise(r=>{let n=0;const t=setInterval(()=>{const l=document.getElementById("ov-list"),p=document.getElementById("pb");` +
-          `if((l&&(l.children.length||document.body.classList.contains("ov-noplays"))&&p&&(p.children.length||n>10))||++n>40){clearInterval(t);const b=document.getElementById("ov").getBoundingClientRect();r([Math.ceil(b.width),Math.ceil(b.height)])}},100)})`,
+        `(window.ovRendered||Promise.resolve()).then(()=>new Promise(r=>requestAnimationFrame(()=>{const b=document.getElementById("ov").getBoundingClientRect();r([Math.ceil(b.width),Math.ceil(b.height)])})))`,
       );
-      if (Number.isFinite(w) && Number.isFinite(h)) this.win.window.setSize(Math.max(W, Math.min(MAX_W, w + 2)), Math.max(MIN_H, Math.min(H, h + 2)));
+      if (Number.isFinite(w) && Number.isFinite(h)) this.win.window.setSize(Math.max(W, Math.min(MAX_W, w + 2)), Math.max(MIN_H, Math.min(this.maxH(), h + 2)));
+      if (this.win.window.isVisible()) this.place();
     } catch {
       /* keep the size it has */
     }
@@ -212,6 +340,7 @@ export class PlaybookOverlay {
   }
 
   private close(): void {
+    this.bindKeys(false);
     try {
       if (this.win && !this.win.window.isDestroyed()) this.win.window.close();
     } catch {
@@ -221,4 +350,3 @@ export class PlaybookOverlay {
     this.url = "";
   }
 }
-

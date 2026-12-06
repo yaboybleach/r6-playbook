@@ -225,7 +225,7 @@ export class AppService {
     this.settings = cleaned;
     writeSettings(this.settings, this.ctx.settings);
     const out = { ...this.settings };
-    if (JSON.stringify(before.hotkeys) !== JSON.stringify(out.hotkeys) || before.numpad_calls !== out.numpad_calls || before.scoreboard_key !== out.scoreboard_key || before.overlay !== out.overlay) this.hooks.rebindHotkeys(); // (the key goes to the in-game playbook only when it's on)
+    if (JSON.stringify(before.hotkeys) !== JSON.stringify(out.hotkeys) || before.numpad_calls !== out.numpad_calls || before.scoreboard_key !== out.scoreboard_key || before.overlay !== out.overlay || before.overlay_auto !== out.overlay_auto) this.hooks.rebindHotkeys(); // (the key goes to the in-game playbook only when it's on)
     if (out.snapshot_folder && out.snapshot_folder !== before.snapshot_folder) setTimeout(() => this.safely("snapshot", () => this.hooks.snapshot(true)), 0);
     return out;
   }

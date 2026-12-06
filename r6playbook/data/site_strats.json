@@ -1,0 +1,3157 @@
+{
+ "_about": [
+  "Popular strats for each bomb site of the ranked pool, for the in-game playbook (docs/plan_site_strats.md).",
+  "First pass from docs/site_strats_research_2026-12.md (2026-12-06): summaries in our own words, read",
+  "mostly from strat titles on community sites. reviewed: false until the player checks each one in game.",
+  "lineup: the operators the strat is built on (banned ones get substitutes by role)."
+ ],
+ "season": "Y11S4",
+ "updated": "2026-12-06",
+ "maps": {
+  "bank": {
+   "name": "Bank",
+   "sites": [
+    {
+     "site": "CEO Office / Executive Lounge",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "bank-ceo-office-executive-lounge-a-1",
+       "name": "Ram + Sledge window rush",
+       "summary": "Ram + Sledge window rush.",
+       "lineup": [
+        "Ram",
+        "Sledge",
+        "Lion",
+        "Solid Snake",
+        "Zofia"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-ceo-office-executive-lounge-a-2",
+       "name": "Win Stock",
+       "summary": "Win Stock, open Top Square, plant by the bookshelf.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Buck",
+        "Zero",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-ceo-office-executive-lounge-a-3",
+       "name": "Thatcher",
+       "summary": "Thatcher then Thermite / Ace on the CEO east wall from Skylight; Iana fakes Banana.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-ceo-office-executive-lounge-a-4",
+       "name": "Recheck all of this after the alley change",
+       "summary": "Recheck all of this after the alley change.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "bank-ceo-office-executive-lounge-d-1",
+       "name": "Deny the Skylight / CEO wall",
+       "summary": "Deny the Skylight / CEO wall, Jäger at Exec / Banana, anchor Janitor.",
+       "lineup": [
+        "Kaid",
+        "Mira",
+        "Smoke",
+        "Jäger",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-ceo-office-executive-lounge-d-2",
+       "name": "Warden / Wamai / Mira inside",
+       "summary": "Warden / Wamai / Mira inside with Castle doors.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-ceo-office-executive-lounge-d-3",
+       "name": "Denari lasers",
+       "summary": "Denari lasers with Clash on the stairs. Roam Stock, Square, Conference.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Open Area / Staff Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "bank-open-area-staff-room-a-1",
+       "name": "Win Stock / Top Square",
+       "summary": "Win Stock / Top Square, Ram opens the floor, burn Square.",
+       "lineup": [
+        "Ace",
+        "Brava",
+        "Ram",
+        "Ash",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-a-2",
+       "name": "Blitz + Glaz Janitor take",
+       "summary": "Blitz + Glaz Janitor take, Capitão from Square.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-a-3",
+       "name": "Garage and Printer window pressure",
+       "summary": "Garage and Printer window pressure.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "bank-open-area-staff-room-d-1",
+       "name": "Shut the hatches",
+       "summary": "Shut the hatches, Kaid on the Square wall, roamer in Archives.",
+       "lineup": [
+        "Kaid",
+        "Castle",
+        "Mira",
+        "Smoke",
+        "Caveira"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-d-2",
+       "name": "Open–Tellers wall critical",
+       "summary": "Open–Tellers wall critical, Jäger at the Staff windows.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-d-3",
+       "name": "Mira + Castle below",
+       "summary": "Mira + Castle below, Thorn from 2F.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-d-4",
+       "name": "Tachanka anchor",
+       "summary": "Tachanka anchor.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-open-area-staff-room-d-5",
+       "name": "\"Ontario\" (post-rework)",
+       "summary": "\"Ontario\" (post-rework): Sentry + Warden below, Denari on both floors.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Tellers' Office / Archives",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "bank-tellers-office-archives-a-1",
+       "name": "Lobby take",
+       "summary": "Lobby take, vertical from Exec, projector plant.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Buck",
+        "Zero",
+        "Gridlock"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-tellers-office-archives-a-2",
+       "name": "Thermite / Ace on the Lobby / Archives…",
+       "summary": "Thermite / Ace on the Lobby / Archives wall.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "bank-tellers-office-archives-d-1",
+       "name": "Vertical hold from CEO",
+       "summary": "Vertical hold from CEO with power spots in Lobby and Open.",
+       "lineup": [
+        "Noor",
+        "Castle",
+        "Kaid",
+        "Maestro",
+        "Caveira"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-tellers-office-archives-d-2",
+       "name": "Trick the Lobby–Tellers wall",
+       "summary": "Trick the Lobby–Tellers wall, Mute on the breach, Maestro on Open long.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ]
+    },
+    {
+     "site": "CCTV Room / Lockers",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "bank-cctv-room-lockers-a-1",
+       "name": "Take Server",
+       "summary": "Take Server, breach CCTV, split through the Admin hatch.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Hibana",
+        "Nomad",
+        "Iana"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-cctv-room-lockers-a-2",
+       "name": "Server stairs + Tunnel at once",
+       "summary": "Server stairs + Tunnel at once.",
+       "lineup": [
+        "Blitz",
+        "Twitch",
+        "Grim",
+        "Deimos",
+        "Thatcher"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-cctv-room-lockers-a-3",
+       "name": "Sledge / Buck opens the Server hatch…",
+       "summary": "Sledge / Buck opens the Server hatch from 1F.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "bank-cctv-room-lockers-d-1",
+       "name": "Kaid on the Server wall",
+       "summary": "Kaid on the Server wall, Mira on Red Hallway; Kapkan on Blue Stairs / E-Box.",
+       "lineup": [
+        "Kaid",
+        "Mira",
+        "Smoke",
+        "Wamai",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-cctv-room-lockers-d-2",
+       "name": "Tachanka in Lockers",
+       "summary": "Tachanka in Lockers with three denying from above.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-cctv-room-lockers-d-3",
+       "name": "Echo below",
+       "summary": "Echo below, Vigil fakes the desk, Mute.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      },
+      {
+       "id": "bank-cctv-room-lockers-d-4",
+       "name": "Mira + Warden",
+       "summary": "Mira + Warden, Aruni gates. Roam Blue Stairs, Vault, Tunnel.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, AL."
+      }
+     ]
+    }
+   ]
+  },
+  "border": {
+   "name": "Border",
+   "sites": [
+    {
+     "site": "Armory Lockers / Archives",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "border-armory-lockers-archives-a-1",
+       "name": "West Balcony breach",
+       "summary": "West Balcony breach with an East Balcony pinch.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Buck",
+        "Capitão",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-armory-lockers-archives-a-2",
+       "name": "Clear Offices",
+       "summary": "Clear Offices, Fountain, Security and Break, then the main wall.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "border-armory-lockers-archives-d-1",
+       "name": "Deny West Balcony",
+       "summary": "Deny West Balcony, Armory desk crossfire.",
+       "lineup": [
+        "Mute",
+        "Maestro",
+        "Smoke",
+        "Jäger",
+        "Valkyrie"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-armory-lockers-archives-d-2",
+       "name": "Clash shows East",
+       "summary": "Clash shows East then falls back.",
+       "lineup": [
+        "Clash",
+        "Thorn",
+        "Kaid",
+        "Mira",
+        "Goyo"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-armory-lockers-archives-d-3",
+       "name": "Mira / Wamai / Aruni stack",
+       "summary": "Mira / Wamai / Aruni stack.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-armory-lockers-archives-d-4",
+       "name": "Sentry + Melusi",
+       "summary": "Sentry + Melusi, Denari lasers East.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Workshop / Ventilation Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "border-workshop-ventilation-room-a-1",
+       "name": "Top-floor control",
+       "summary": "Top-floor control, then a vertical.",
+       "lineup": [
+        "Sledge",
+        "Buck",
+        "Hibana",
+        "Thatcher",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "border-workshop-ventilation-room-d-1",
+       "name": "Win from 2F",
+       "summary": "Win from 2F.",
+       "lineup": [
+        "Kaid",
+        "Noor",
+        "Castle",
+        "Valkyrie",
+        "Aruni"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-workshop-ventilation-room-d-2",
+       "name": "Warden holes over Vents",
+       "summary": "Warden holes over Vents, Castle + Aruni shut the middle.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-workshop-ventilation-room-d-3",
+       "name": "Smoke in Vents",
+       "summary": "Smoke in Vents, Fenrir + Valkyrie.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Customs Inspection / Supply Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "border-customs-inspection-supply-room-a-1",
+       "name": "Vertical from Security",
+       "summary": "Vertical from Security, plant on the Passport wall.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Buck",
+        "Nomad",
+        "Iana"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-customs-inspection-supply-room-a-2",
+       "name": "Supply split",
+       "summary": "Supply split.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "border-customs-inspection-supply-room-d-1",
+       "name": "Trick the Passport walls",
+       "summary": "Trick the Passport walls, hold over open hatches.",
+       "lineup": [
+        "Bandit",
+        "Castle",
+        "Smoke",
+        "Valkyrie",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Bathroom / Tellers",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "border-bathroom-tellers-a-1",
+       "name": "Cut 2F",
+       "summary": "Cut 2F, then drop the Bathroom hatch.",
+       "lineup": [
+        "Fuze",
+        "Grim",
+        "Ying",
+        "Buck",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "border-bathroom-tellers-d-1",
+       "name": "Mira below",
+       "summary": "Mira below, four up playing nitros.",
+       "lineup": [
+        "Thorn",
+        "Mira",
+        "Bandit",
+        "Melusi",
+        "Valkyrie"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-bathroom-tellers-d-2",
+       "name": "Smoke shields",
+       "summary": "Smoke shields, Bathroom hatch vertical, Fountain bunker.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "border-bathroom-tellers-d-3",
+       "name": "Goyo holds Tellers",
+       "summary": "Goyo holds Tellers, the rest fight West.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    }
+   ]
+  },
+  "chalet": {
+   "name": "Chalet",
+   "sites": [
+    {
+     "site": "Master Bedroom / Office",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "chalet-master-bedroom-office-a-1",
+       "name": "Drone",
+       "summary": "Drone; balcony and windows; clear Library / Piano; hold Library Stairs.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "chalet-master-bedroom-office-d-1",
+       "name": "Double Library wall",
+       "summary": "Double Library wall with ivy holes and a Solar vertical.",
+       "lineup": [
+        "Kaid",
+        "Noor",
+        "Azami",
+        "Thorn",
+        "Denari"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-master-bedroom-office-d-2",
+       "name": "Echo anchors Master",
+       "summary": "Echo anchors Master.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-master-bedroom-office-d-3",
+       "name": "Smoke gas once Solar is lost",
+       "summary": "Smoke gas once Solar is lost.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Bar / Gaming Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "chalet-bar-gaming-room-a-1",
+       "name": "Win Library",
+       "summary": "Win Library, Blitz through the Gaming window.",
+       "lineup": [
+        "Blitz",
+        "Sens",
+        "Thatcher",
+        "Nomad",
+        "Glaz"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-bar-gaming-room-a-2",
+       "name": "Library + Office",
+       "summary": "Library + Office, then a Gaming plant.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-bar-gaming-room-a-3",
+       "name": "Hibana opens Gaming from outside while…",
+       "summary": "Hibana opens Gaming from outside while Sledge / Ash push Bar.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "chalet-bar-gaming-room-d-1",
+       "name": "Mezzanine above",
+       "summary": "Mezzanine above.",
+       "lineup": [
+        "Mute",
+        "Smoke",
+        "Goyo",
+        "Jäger",
+        "Alibi"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-bar-gaming-room-d-2",
+       "name": "Warden solo in Bar",
+       "summary": "Warden solo in Bar, four push Master.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-bar-gaming-room-d-3",
+       "name": "Mira anchor",
+       "summary": "Mira anchor with three in Master.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen / Dining Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "chalet-kitchen-dining-room-a-1",
+       "name": "Split Trophy + Library",
+       "summary": "Split Trophy + Library, plant on the Fireplace wall.",
+       "lineup": [
+        "Hibana",
+        "Kali",
+        "Buck",
+        "Ying",
+        "Gridlock"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-kitchen-dining-room-a-2",
+       "name": "Hibana opens Kitchen while Grim works…",
+       "summary": "Hibana opens Kitchen while Grim works from above.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "chalet-kitchen-dining-room-d-1",
+       "name": "Trick the Fireplace wall",
+       "summary": "Trick the Fireplace wall, vertical from Office.",
+       "lineup": [
+        "Bandit",
+        "Smoke",
+        "Aruni",
+        "Valkyrie",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-kitchen-dining-room-d-2",
+       "name": "Concede Kitchen",
+       "summary": "Concede Kitchen and retake from above.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-kitchen-dining-room-d-3",
+       "name": "Kaid bunker",
+       "summary": "Kaid bunker.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-kitchen-dining-room-d-4",
+       "name": "Denari + Mira / Wamai above",
+       "summary": "Denari + Mira / Wamai above.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-kitchen-dining-room-d-5",
+       "name": "Fight Trophy",
+       "summary": "Fight Trophy.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Wine Cellar / Snowmobile Garage",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "chalet-wine-cellar-snowmobile-garage-a-1",
+       "name": "Fuze + Osa Snowmobile take",
+       "summary": "Fuze + Osa Snowmobile take.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Fuze",
+        "Osa",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-wine-cellar-snowmobile-garage-a-2",
+       "name": "Hard breach Snowmobile",
+       "summary": "Hard breach Snowmobile with Blue pressure.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "chalet-wine-cellar-snowmobile-garage-d-1",
+       "name": "Trick the Snowmobile wall",
+       "summary": "Trick the Snowmobile wall, Mira in the Wine windows.",
+       "lineup": [
+        "Bandit",
+        "Mira",
+        "Smoke",
+        "Jäger",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "chalet-wine-cellar-snowmobile-garage-d-2",
+       "name": "Goyo shields every door",
+       "summary": "Goyo shields every door.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    }
+   ]
+  },
+  "clubhouse": {
+   "name": "Clubhouse",
+   "sites": [
+    {
+     "site": "Church / Arsenal Room",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "clubhouse-church-arsenal-room-a-1",
+       "name": "Memorial breach + Kitchen hatch + Blue",
+       "summary": "Memorial breach + Kitchen hatch + Blue.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Hibana",
+        "Nomad",
+        "Iana"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-church-arsenal-room-a-2",
+       "name": "Fake Bar",
+       "summary": "Fake Bar, then drop the hatches.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-church-arsenal-room-a-3",
+       "name": "Maverick / Sledge on the Kitchen floor",
+       "summary": "Maverick / Sledge on the Kitchen floor.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "clubhouse-church-arsenal-room-d-1",
+       "name": "Church wall lock and Kitchen hatch deny",
+       "summary": "Church wall lock and Kitchen hatch deny.",
+       "lineup": [
+        "Kaid",
+        "Mira",
+        "Smoke",
+        "Jäger",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-church-arsenal-room-d-2",
+       "name": "Denari solo",
+       "summary": "Denari solo with four roaming.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-church-arsenal-room-d-3",
+       "name": "Smoke on the tunnel",
+       "summary": "Smoke on the tunnel, Goyo, Mira on Arsenal.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-church-arsenal-room-d-4",
+       "name": "Late-plant anchor in Church",
+       "summary": "Late-plant anchor in Church, roamers hide in Bunker.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Cash Room / CCTV Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "clubhouse-cash-room-cctv-room-a-1",
+       "name": "Garage floor",
+       "summary": "Garage floor, then the main wall, tucked plant.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Montagne",
+        "Capitão",
+        "Zofia"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-a-2",
+       "name": "Thermite + Glaz",
+       "summary": "Thermite + Glaz.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-a-3",
+       "name": "Rafters + the Construction soft wall…",
+       "summary": "Rafters + the Construction soft wall into Cash.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "clubhouse-cash-room-cctv-room-d-1",
+       "name": "Trick the CCTV wall",
+       "summary": "Trick the CCTV wall, lock the Garage rafters.",
+       "lineup": [
+        "Bandit",
+        "Mira",
+        "Jäger",
+        "Lesion",
+        "Valkyrie"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-d-2",
+       "name": "Goyo on the Garage stairs",
+       "summary": "Goyo on the Garage stairs.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-d-3",
+       "name": "Denari on the Cash side",
+       "summary": "Denari on the Cash side, Castle on 1F.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-d-4",
+       "name": "Echo + Smoke / Azami",
+       "summary": "Echo + Smoke / Azami.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "clubhouse-cash-room-cctv-room-d-5",
+       "name": "Contest Rafters",
+       "summary": "Contest Rafters.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Bedroom / Gym",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "clubhouse-bedroom-gym-a-1",
+       "name": "Maverick on the Gym wall",
+       "summary": "Maverick on the Gym wall, Sledge / Ash on Construction.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "clubhouse-bedroom-gym-d-1",
+       "name": "Azami barriers",
+       "summary": "Azami barriers, Mute on the Construction wall, Pulse on Logistic.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Bar / Stage",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "clubhouse-bar-stage-a-1",
+       "name": "Kitchen + Strip at once",
+       "summary": "Kitchen + Strip at once, Sledge / Maverick vertical.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "clubhouse-bar-stage-d-1",
+       "name": "Smoke on Kitchen / Strip",
+       "summary": "Smoke on Kitchen / Strip, Mira on the Kitchen wall, Stage height.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    }
+   ]
+  },
+  "kafe dostoyevsky": {
+   "name": "Kafe Dostoyevsky",
+   "sites": [
+    {
+     "site": "Bar / Cocktail Lounge",
+     "floor": "3F",
+     "attack": [
+      {
+       "id": "kafe-dostoyevsky-bar-cocktail-lounge-a-1",
+       "name": "Cocktail window blackout",
+       "summary": "Cocktail window blackout.",
+       "lineup": [
+        "Ying",
+        "Sens",
+        "Gridlock",
+        "Amaru",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-bar-cocktail-lounge-a-2",
+       "name": "Dining East or Balcony",
+       "summary": "Dining East or Balcony, clear Red Stairs.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kafe-dostoyevsky-bar-cocktail-lounge-d-1",
+       "name": "Piano lockdown",
+       "summary": "Piano lockdown, Valkyrie C4.",
+       "lineup": [
+        "Azami",
+        "Mute",
+        "Smoke",
+        "Valkyrie",
+        "Thorn"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-bar-cocktail-lounge-d-2",
+       "name": "Clash in Freezer",
+       "summary": "Clash in Freezer.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-bar-cocktail-lounge-d-3",
+       "name": "Reinforce the shared wall",
+       "summary": "Reinforce the shared wall, Maestro on the balcony / skylight.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Fireplace Hall / Mining Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "kafe-dostoyevsky-fireplace-hall-mining-room-a-1",
+       "name": "Top-down vertical from the train side",
+       "summary": "Top-down vertical from the train side.",
+       "lineup": [
+        "Buck",
+        "Ace",
+        "Grim",
+        "Kali",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-fireplace-hall-mining-room-a-2",
+       "name": "White Stairs from Christmas Market",
+       "summary": "White Stairs from Christmas Market.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kafe-dostoyevsky-fireplace-hall-mining-room-d-1",
+       "name": "Three-floor hold on the Piano lid",
+       "summary": "Three-floor hold on the Piano lid.",
+       "lineup": [
+        "Azami",
+        "Caveira",
+        "Mute",
+        "Melusi",
+        "Valkyrie"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-fireplace-hall-mining-room-d-2",
+       "name": "Kaid holes",
+       "summary": "Kaid holes.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-fireplace-hall-mining-room-d-3",
+       "name": "Jäger on Staff Corridor / White Stairs",
+       "summary": "Jäger on Staff Corridor / White Stairs, Bandit on the Mining walls.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Reading Room / Fireplace Hall",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-a-1",
+       "name": "Take Cocktail",
+       "summary": "Take Cocktail, vertical on the Reading door, bookcase plant.",
+       "lineup": [
+        "Buck",
+        "Ying",
+        "Sens",
+        "Nomad",
+        "Iana"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-a-2",
+       "name": "Blitz terrace rush",
+       "summary": "Blitz terrace rush.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-a-3",
+       "name": "East Stairs two-way",
+       "summary": "East Stairs two-way.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-d-1",
+       "name": "Castle lid",
+       "summary": "Castle lid.",
+       "lineup": [
+        "Castle",
+        "Tachanka",
+        "Kaid",
+        "Melusi",
+        "Vigil"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-d-2",
+       "name": "Mira on the shared wall",
+       "summary": "Mira on the shared wall.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-reading-room-fireplace-hall-d-3",
+       "name": "Kaid from Train",
+       "summary": "Kaid from Train with three in Cocktail.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen Service / Kitchen Cooking",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-a-1",
+       "name": "Clear Train",
+       "summary": "Clear Train and flush, tucked plant.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Buck",
+        "Jackal",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-a-2",
+       "name": "Ram Bakery rush",
+       "summary": "Ram Bakery rush.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-a-3",
+       "name": "VIP rush",
+       "summary": "VIP rush.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-a-4",
+       "name": "Market + Docks",
+       "summary": "Market + Docks with a Kali lance.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-d-1",
+       "name": "Stop Bakery",
+       "summary": "Stop Bakery, then lock the vertical.",
+       "lineup": [
+        "Kaid",
+        "Smoke",
+        "Aruni",
+        "Tubarão",
+        "Goyo"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-d-2",
+       "name": "Smoke in Bakery",
+       "summary": "Smoke in Bakery, Aruni bottom Bar.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "kafe-dostoyevsky-kitchen-service-kitchen-cooking-d-3",
+       "name": "Kapkan on the hatch",
+       "summary": "Kapkan on the hatch.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    }
+   ]
+  },
+  "villa": {
+   "name": "Villa",
+   "sites": [
+    {
+     "site": "Aviator Room / Games Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "villa-aviator-room-games-room-a-1",
+       "name": "Fake Study",
+       "summary": "Fake Study, breach at 90, take Top Main.",
+       "lineup": [
+        "Hibana",
+        "Thatcher",
+        "Flores",
+        "Ash",
+        "Gridlock"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ],
+     "defense": [
+      {
+       "id": "villa-aviator-room-games-room-d-1",
+       "name": "Shield Top Main",
+       "summary": "Shield Top Main, deny Study.",
+       "lineup": [
+        "Smoke",
+        "Kaid",
+        "Maestro",
+        "Melusi",
+        "Oryx"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      },
+      {
+       "id": "villa-aviator-room-games-room-d-2",
+       "name": "Anchor Aviator",
+       "summary": "Anchor Aviator, roam 90 Hall / Red Stairs.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ]
+    },
+    {
+     "site": "Trophy Room / Statuary Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "villa-trophy-room-statuary-room-a-1",
+       "name": "Master + Bathroom",
+       "summary": "Master + Bathroom, rappel Astro, open the Statuary triple wall.",
+       "lineup": [
+        "Flores",
+        "Thatcher",
+        "Ace",
+        "Ying",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ],
+     "defense": [
+      {
+       "id": "villa-trophy-room-statuary-room-d-1",
+       "name": "Shut the triple wall",
+       "summary": "Shut the triple wall, closet shield, rotate through Astro.",
+       "lineup": [
+        "Kaid",
+        "Warden",
+        "Jäger",
+        "Melusi",
+        "Valkyrie"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen / Dining",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "villa-kitchen-dining-a-1",
+       "name": "Clear above",
+       "summary": "Clear above, breach Pantry.",
+       "lineup": [
+        "Buck",
+        "Ace",
+        "Thatcher",
+        "Blitz",
+        "Nomad"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ],
+     "defense": [
+      {
+       "id": "villa-kitchen-dining-d-1",
+       "name": "Kaid on Pantry",
+       "summary": "Kaid on Pantry, Mira on the China wall, two up. Red Hall flank.",
+       "lineup": [
+        "Mira",
+        "Kaid",
+        "Aruni",
+        "Pulse",
+        "Oryx"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ]
+    },
+    {
+     "site": "Art Storage / Old Office",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "villa-art-storage-old-office-a-1",
+       "name": "Barrel + Red Stairs + Art Hallway hatch",
+       "summary": "Barrel + Red Stairs + Art Hallway hatch.",
+       "lineup": [
+        "Hibana",
+        "Thatcher",
+        "Ace",
+        "Sledge",
+        "Flores"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      },
+      {
+       "id": "villa-art-storage-old-office-a-2",
+       "name": "Garage main",
+       "summary": "Garage main, Wine Cellar / Crypt, hatches.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      },
+      {
+       "id": "villa-art-storage-old-office-a-3",
+       "name": "Cut the Art–Office link before the plant",
+       "summary": "Cut the Art–Office link before the plant.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ],
+     "defense": [
+      {
+       "id": "villa-art-storage-old-office-d-1",
+       "name": "Garage first",
+       "summary": "Garage first, hatches shut, layered bunker.",
+       "lineup": [
+        "Vigil",
+        "Kaid",
+        "Mira",
+        "Fenrir",
+        "Smoke"
+       ],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      },
+      {
+       "id": "villa-art-storage-old-office-d-2",
+       "name": "Reinforce the Garage soft wall",
+       "summary": "Reinforce the Garage soft wall, Kapkan on the hatches, Noor lance.",
+       "lineup": [],
+       "confidence": "medium",
+       "reviewed": false,
+       "sources": "SS, TS, mp1st."
+      }
+     ]
+    }
+   ]
+  },
+  "fortress": {
+   "name": "Fortress",
+   "sites": [
+    {
+     "site": "Commander's Office / Bathroom",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "fortress-commander-s-office-bathroom-a-1",
+       "name": "Old Tower via Briefing",
+       "summary": "Old Tower via Briefing, Bathroom plant.",
+       "lineup": [
+        "Flores",
+        "Thermite",
+        "Thatcher",
+        "Nøkk",
+        "Osa"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "fortress-commander-s-office-bathroom-d-1",
+       "name": "Aruni gates",
+       "summary": "Aruni gates, Fenrir mines.",
+       "lineup": [
+        "Fenrir",
+        "Smoke",
+        "Bandit",
+        "Jäger",
+        "Aruni"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "fortress-commander-s-office-bathroom-d-2",
+       "name": "Extend the towers",
+       "summary": "Extend the towers and fold back.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Dormitory / Games Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "fortress-dormitory-games-room-a-1",
+       "name": "Pinch Old Tower",
+       "summary": "Pinch Old Tower, burn Dorms, plant deep in Games.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Zofia",
+        "Flores",
+        "Osa"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "fortress-dormitory-games-room-d-1",
+       "name": "Hold Vending",
+       "summary": "Hold Vending, Dorms breach shut, Briefing bunker.",
+       "lineup": [
+        "Kaid",
+        "Wamai",
+        "Azami",
+        "Aruni",
+        "Smoke"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Waiting Room / Cafeteria",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "fortress-waiting-room-cafeteria-a-1",
+       "name": "Fountain",
+       "summary": "Fountain, burn Oven, plant deep in Cafeteria.",
+       "lineup": [
+        "Hibana",
+        "Thatcher",
+        "Sledge",
+        "Lion",
+        "Nomad"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "fortress-waiting-room-cafeteria-d-1",
+       "name": "Kaid on the Dining walls",
+       "summary": "Kaid on the Dining walls, Wamai on the hatches.",
+       "lineup": [
+        "Fenrir",
+        "Smoke",
+        "Wamai",
+        "Castle",
+        "Kaid"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "fortress-waiting-room-cafeteria-d-2",
+       "name": "Fenrir anchor",
+       "summary": "Fenrir anchor.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "fortress-waiting-room-cafeteria-d-3",
+       "name": "Contest Infirmary",
+       "summary": "Contest Infirmary.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Hammam / Sitting Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "fortress-hammam-sitting-room-a-1",
+       "name": "Burn Showers",
+       "summary": "Burn Showers, open Sitting, smoked plant.",
+       "lineup": [
+        "Thermite",
+        "Capitão",
+        "Glaz",
+        "Ying",
+        "Nomad"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "fortress-hammam-sitting-room-d-1",
+       "name": "Sitting wall shut",
+       "summary": "Sitting wall shut, own Gun Room.",
+       "lineup": [
+        "Tubarão",
+        "Warden",
+        "Frost",
+        "Thorn",
+        "Caveira"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    }
+   ]
+  },
+  "lair": {
+   "name": "Lair",
+   "sites": [
+    {
+     "site": "Master Office / R6 Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "lair-master-office-r6-room-a-1",
+       "name": "Skip Operations",
+       "summary": "Skip Operations, take Server, burn the Server wall, Cork plant.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Osa",
+        "Capitão",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "lair-master-office-r6-room-d-1",
+       "name": "Bleed time in Operations",
+       "summary": "Bleed time in Operations, lock the mask walls.",
+       "lineup": [
+        "Azami",
+        "Smoke",
+        "Fenrir",
+        "Goyo",
+        "Bandit"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-master-office-r6-room-d-2",
+       "name": "Tachanka + Fenrir",
+       "summary": "Tachanka + Fenrir.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-master-office-r6-room-d-3",
+       "name": "Three Mira windows",
+       "summary": "Three Mira windows.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-master-office-r6-room-d-4",
+       "name": "Bandit on the walls",
+       "summary": "Bandit on the walls.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Bunks / Briefing",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "lair-bunks-briefing-a-1",
+       "name": "Operations + R6",
+       "summary": "Operations + R6, vertical into Bunks, drop the hatch.",
+       "lineup": [
+        "Ace",
+        "Zofia",
+        "Ying",
+        "Ram",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "lair-bunks-briefing-d-1",
+       "name": "Five up",
+       "summary": "Five up with three verticals; or four up, one down.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Armory / Weapon Maintenance",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "lair-armory-weapon-maintenance-a-1",
+       "name": "Vertical from Operations",
+       "summary": "Vertical from Operations, burn Range Exit.",
+       "lineup": [
+        "Thermite",
+        "Sens",
+        "Buck",
+        "Zofia",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "lair-armory-weapon-maintenance-d-1",
+       "name": "Hold Weapon Maintenance",
+       "summary": "Hold Weapon Maintenance, Armory Hall is the flank (AL only).",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    },
+    {
+     "site": "Lab / Lab Support",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "lair-lab-lab-support-a-1",
+       "name": "Top-down Filtration take",
+       "summary": "Top-down Filtration take.",
+       "lineup": [
+        "Hibana",
+        "Buck",
+        "Zofia",
+        "Lion",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-lab-lab-support-a-2",
+       "name": "Ram / Sledge / Blitz three-way",
+       "summary": "Ram / Sledge / Blitz three-way.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ],
+     "defense": [
+      {
+       "id": "lair-lab-lab-support-d-1",
+       "name": "Two up",
+       "summary": "Two up, three down (Armory power spot, Security vertical).",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-lab-lab-support-d-2",
+       "name": "Castle panels",
+       "summary": "Castle panels.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-lab-lab-support-d-3",
+       "name": "Aruni gates",
+       "summary": "Aruni gates.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      },
+      {
+       "id": "lair-lab-lab-support-d-4",
+       "name": "Echo in Lab",
+       "summary": "Echo in Lab, Warden in Missile.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS, AL."
+      }
+     ]
+    }
+   ]
+  },
+  "nighthaven labs": {
+   "name": "Nighthaven Labs",
+   "sites": [
+    {
+     "site": "Command Center / Servers",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "nighthaven-labs-command-center-servers-a-1",
+       "name": "Aqua + Connector squeeze",
+       "summary": "Aqua + Connector squeeze, crack IT.",
+       "lineup": [
+        "Gridlock",
+        "Maverick",
+        "Thermite",
+        "Zofia",
+        "Capitão"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "nighthaven-labs-command-center-servers-d-1",
+       "name": "Keep the IT breach shut",
+       "summary": "Keep the IT breach shut, layer Rafters / Aqua.",
+       "lineup": [
+        "Bandit",
+        "Azami",
+        "Warden",
+        "Mute",
+        "Mozzie"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      },
+      {
+       "id": "nighthaven-labs-command-center-servers-d-2",
+       "name": "Denari",
+       "summary": "Denari.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      },
+      {
+       "id": "nighthaven-labs-command-center-servers-d-3",
+       "name": "Echo + Smoke",
+       "summary": "Echo + Smoke.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen / Cafeteria",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "nighthaven-labs-kitchen-cafeteria-a-1",
+       "name": "Lobby stairs",
+       "summary": "Lobby stairs, vertical, burn the Lobby wall.",
+       "lineup": [
+        "Thermite",
+        "Kali",
+        "Sledge",
+        "Zofia",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "nighthaven-labs-kitchen-cafeteria-d-1",
+       "name": "Knee holes",
+       "summary": "Knee holes, shield on the Lobby stairs.",
+       "lineup": [
+        "Mute",
+        "Warden",
+        "Castle",
+        "Clash",
+        "Bandit"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      },
+      {
+       "id": "nighthaven-labs-kitchen-cafeteria-d-2",
+       "name": "Wamai on the Freezer hatch",
+       "summary": "Wamai on the Freezer hatch.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Control Room / Storage",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "nighthaven-labs-control-room-storage-a-1",
+       "name": "Servers",
+       "summary": "Servers, vertical into Storage, pillar plant.",
+       "lineup": [
+        "Thermite",
+        "Kali",
+        "Buck",
+        "Zofia",
+        "Gridlock"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "nighthaven-labs-control-room-storage-d-1",
+       "name": "Hold 2F for about 90 s",
+       "summary": "Hold 2F for about 90 s, then a crossfire.",
+       "lineup": [
+        "Warden",
+        "Melusi",
+        "Smoke",
+        "Azami",
+        "Kaid"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Tank / Assembly",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "nighthaven-labs-tank-assembly-a-1",
+       "name": "Vertical into Tank",
+       "summary": "Vertical into Tank, burn the doors, drop the hatch.",
+       "lineup": [
+        "Nomad",
+        "Buck",
+        "Capitão",
+        "Solid Snake",
+        "Grim"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "nighthaven-labs-tank-assembly-d-1",
+       "name": "Bunker the three walls",
+       "summary": "Bunker the three walls and three hatches.",
+       "lineup": [
+        "Kaid",
+        "Tubarão",
+        "Warden",
+        "Lesion",
+        "Castle"
+       ],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      },
+      {
+       "id": "nighthaven-labs-tank-assembly-d-2",
+       "name": "Echo + Mira",
+       "summary": "Echo + Mira.",
+       "lineup": [],
+       "confidence": "low-medium",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    }
+   ]
+  },
+  "oregon": {
+   "name": "Oregon",
+   "sites": [
+    {
+     "site": "Meeting Hall / Kitchen",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "oregon-meeting-hall-kitchen-a-1",
+       "name": "Big Tower via the Attic hatch",
+       "summary": "Big Tower via the Attic hatch, burn Stage, bench plant.",
+       "lineup": [
+        "Thermite",
+        "Kali",
+        "Ace",
+        "Thatcher",
+        "Gridlock"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "oregon-meeting-hall-kitchen-d-1",
+       "name": "Shut Stage + Split",
+       "summary": "Shut Stage + Split, two up on the hatch.",
+       "lineup": [
+        "Bandit",
+        "Kaid",
+        "Castle",
+        "Kapkan",
+        "Caveira"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "oregon-meeting-hall-kitchen-d-2",
+       "name": "Noor",
+       "summary": "Noor.",
+       "lineup": [],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen / Dining Hall",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "oregon-kitchen-dining-hall-a-1",
+       "name": "Garage into Meeting",
+       "summary": "Garage into Meeting, burn Meeting, Kitchen plant.",
+       "lineup": [
+        "Thermite",
+        "Kali",
+        "Ash",
+        "Buck",
+        "Gridlock"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "oregon-kitchen-dining-hall-a-2",
+       "name": "Small Tower",
+       "summary": "Small Tower with Buck / Sledge.",
+       "lineup": [],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "oregon-kitchen-dining-hall-d-1",
+       "name": "Fight Small Tower",
+       "summary": "Fight Small Tower, own Showers.",
+       "lineup": [
+        "Kaid",
+        "Clash",
+        "Castle",
+        "Fenrir",
+        "Pulse"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Kids' Dorms / Dorms Main Hall",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "oregon-kids-dorms-dorms-main-hall-a-1",
+       "name": "Burn Master",
+       "summary": "Burn Master, Maverick cuts Attic.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Maverick",
+        "Buck",
+        "Gridlock"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "oregon-kids-dorms-dorms-main-hall-a-2",
+       "name": "Nomad on White Stairs",
+       "summary": "Nomad on White Stairs.",
+       "lineup": [],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "oregon-kids-dorms-dorms-main-hall-d-1",
+       "name": "Attic camera",
+       "summary": "Attic camera, feet through the Big Window.",
+       "lineup": [
+        "Kaid",
+        "Azami",
+        "Thorn",
+        "Valkyrie",
+        "Vigil"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Laundry Room / Supply Room",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "oregon-laundry-room-supply-room-a-1",
+       "name": "Tower + bunker squeeze",
+       "summary": "Tower + bunker squeeze.",
+       "lineup": [
+        "Hibana",
+        "Flores",
+        "Twitch",
+        "Blitz",
+        "Nomad"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "oregon-laundry-room-supply-room-a-2",
+       "name": "Freezer / Bunker + hatches",
+       "summary": "Freezer / Bunker + hatches.",
+       "lineup": [],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "oregon-laundry-room-supply-room-d-1",
+       "name": "Mirror bunker on Pillar / Elbow",
+       "summary": "Mirror bunker on Pillar / Elbow.",
+       "lineup": [
+        "Mira",
+        "Jäger",
+        "Kaid",
+        "Smoke",
+        "Melusi"
+       ],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "oregon-laundry-room-supply-room-d-2",
+       "name": "Kaid / Bandit hatches",
+       "summary": "Kaid / Bandit hatches.",
+       "lineup": [],
+       "confidence": "medium-low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    }
+   ]
+  },
+  "consulate": {
+   "name": "Consulate",
+   "sites": [
+    {
+     "site": "Cafeteria / Garage",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "consulate-cafeteria-garage-a-1",
+       "name": "Thermite Garage wall",
+       "summary": "Thermite Garage wall, Sens on Cafeteria.",
+       "lineup": [
+        "Dokkaebi",
+        "Thatcher",
+        "Thermite",
+        "Sens",
+        "Flores"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-cafeteria-garage-a-2",
+       "name": "Garage window + a stairs lock",
+       "summary": "Garage window + a stairs lock.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "consulate-cafeteria-garage-d-1",
+       "name": "Pillar anchor",
+       "summary": "Pillar anchor, Piano-lid vertical.",
+       "lineup": [
+        "Kaid",
+        "Mira",
+        "Mute",
+        "Azami",
+        "Aruni"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-cafeteria-garage-d-2",
+       "name": "Denari + Aruni",
+       "summary": "Denari + Aruni.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-cafeteria-garage-d-3",
+       "name": "Kapkan on the Garage window",
+       "summary": "Kapkan on the Garage window, Mira on the Basement Hall wall.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Tellers / Servers",
+     "floor": "1F/B",
+     "attack": [
+      {
+       "id": "consulate-tellers-servers-a-1",
+       "name": "Basement squeeze",
+       "summary": "Basement squeeze, plant under the Visa hatch.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Zero",
+        "Buck",
+        "Nomad"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-tellers-servers-a-2",
+       "name": "Sledge / Ash floor",
+       "summary": "Sledge / Ash floor, Thermite Tellers.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "consulate-tellers-servers-d-1",
+       "name": "Spawn-peek",
+       "summary": "Spawn-peek, then nitros.",
+       "lineup": [
+        "Tubarão",
+        "Oryx",
+        "Valkyrie",
+        "Pulse",
+        "Kaid"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-tellers-servers-d-2",
+       "name": "Bunker in Servers",
+       "summary": "Bunker in Servers.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-tellers-servers-d-3",
+       "name": "Deny the Tellers–Lobby wall",
+       "summary": "Deny the Tellers–Lobby wall.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Piano Room / Exposition Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "consulate-piano-room-exposition-room-a-1",
+       "name": "Soft walls Press–Exposition",
+       "summary": "Soft walls Press–Exposition, Lion; clear basement + Lounge.",
+       "lineup": [
+        "Capitão",
+        "Hibana",
+        "Dokkaebi",
+        "Buck",
+        "Brava"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "consulate-piano-room-exposition-room-d-1",
+       "name": "Azami on the Piano door",
+       "summary": "Azami on the Piano door, Fenrir on the Visa / Press corridor.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    },
+    {
+     "site": "Meeting Room / Consul Office",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "consulate-meeting-room-consul-office-a-1",
+       "name": "Thatcher + Thermite on the Admin wall",
+       "summary": "Thatcher + Thermite on the Admin wall, Kali from Balcony.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      },
+      {
+       "id": "consulate-meeting-room-consul-office-a-2",
+       "name": "Vertical over Admin",
+       "summary": "Vertical over Admin.",
+       "lineup": [
+        "Buck",
+        "Iana",
+        "Ace",
+        "Kali",
+        "Gridlock"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ],
+     "defense": [
+      {
+       "id": "consulate-meeting-room-consul-office-d-1",
+       "name": "Reinforce the Admin–Meeting wall",
+       "summary": "Reinforce the Admin–Meeting wall, Mira in Consul, Smoke top Yellow, Mute.",
+       "lineup": [],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS, TS."
+      }
+     ]
+    }
+   ]
+  },
+  "kanal": {
+   "name": "Kanal",
+   "sites": [
+    {
+     "site": "Server Room / Radar Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "kanal-server-room-radar-room-a-1",
+       "name": "Burn the main wall",
+       "summary": "Burn the main wall, hop 90.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Ying",
+        "Zofia",
+        "Nomad"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kanal-server-room-radar-room-d-1",
+       "name": "Main wall lock",
+       "summary": "Main wall lock, Skybridge.",
+       "lineup": [
+        "Kaid",
+        "Mira",
+        "Wamai",
+        "Melusi",
+        "Smoke"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Security Room / Map Room",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "kanal-security-room-map-room-a-1",
+       "name": "Top floor",
+       "summary": "Top floor, drop the hatches.",
+       "lineup": [
+        "Ace",
+        "Thatcher",
+        "Buck",
+        "Iana",
+        "Gridlock"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kanal-security-room-map-room-d-1",
+       "name": "Top until 1",
+       "summary": "Top until 1:30, then Model.",
+       "lineup": [
+        "Maestro",
+        "Mute",
+        "Melusi",
+        "Pulse",
+        "Bandit"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Coast Guard Meeting Room / Lounge",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "kanal-coast-guard-meeting-room-lounge-a-1",
+       "name": "Radio from below",
+       "summary": "Radio from below, Chassis plant.",
+       "lineup": [
+        "Buck",
+        "Ace",
+        "Kali",
+        "Zero",
+        "Nomad"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kanal-coast-guard-meeting-room-lounge-d-1",
+       "name": "Printer feet holes",
+       "summary": "Printer feet holes.",
+       "lineup": [
+        "Aruni",
+        "Castle",
+        "Wamai",
+        "Frost",
+        "Caveira"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Kayaks / Supply Room",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "kanal-kayaks-supply-room-a-1",
+       "name": "Take 1F",
+       "summary": "Take 1F, burn the hatches, split Trench / Yellow.",
+       "lineup": [
+        "Hibana",
+        "Buck",
+        "Zofia",
+        "Nomad",
+        "Capitão"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "kanal-kayaks-supply-room-d-1",
+       "name": "Seal the pipes",
+       "summary": "Seal the pipes and hatches, Valkyrie.",
+       "lineup": [
+        "Mute",
+        "Jäger",
+        "Frost",
+        "Valkyrie",
+        "Caveira"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    }
+   ]
+  },
+  "outback": {
+   "name": "Outback",
+   "sites": [
+    {
+     "site": "Party Room / Office",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "outback-party-room-office-a-1",
+       "name": "Burn Supply",
+       "summary": "Burn Supply, flash Garage.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Ying",
+        "Buck",
+        "Nøkk"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "outback-party-room-office-d-1",
+       "name": "Garage ten-wall lock",
+       "summary": "Garage ten-wall lock.",
+       "lineup": [
+        "Mute",
+        "Valkyrie",
+        "Kaid",
+        "Frost",
+        "Vigil"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Laundry Room / Piano Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "outback-laundry-room-piano-room-a-1",
+       "name": "Burn Dorms",
+       "summary": "Burn Dorms, Gridlock on Picnic.",
+       "lineup": [
+        "Thermite",
+        "Kali",
+        "Gridlock",
+        "Ash",
+        "Blitz"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "outback-laundry-room-piano-room-d-1",
+       "name": "Trap the stairs",
+       "summary": "Trap the stairs.",
+       "lineup": [
+        "Tubarão",
+        "Thorn",
+        "Fenrir",
+        "Aruni",
+        "Vigil"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Green Bedroom / Red Bedroom",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "outback-green-bedroom-red-bedroom-a-1",
+       "name": "Upstairs",
+       "summary": "Upstairs, vertical, burn.",
+       "lineup": [
+        "Thermite",
+        "Buck",
+        "Sledge",
+        "Nomad",
+        "Iana"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "outback-green-bedroom-red-bedroom-d-1",
+       "name": "Castle turtle above",
+       "summary": "Castle turtle above.",
+       "lineup": [
+        "Castle",
+        "Pulse",
+        "Bandit",
+        "Smoke",
+        "Melusi"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Mechanic Shop / Kitchen",
+     "floor": "1F",
+     "attack": [],
+     "defense": [
+      {
+       "id": "outback-mechanic-shop-kitchen-d-1",
+       "name": "Office lid",
+       "summary": "Office lid, three below.",
+       "lineup": [
+        "Pulse",
+        "Noor",
+        "Kaid",
+        "Jäger",
+        "Goyo"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    }
+   ]
+  },
+  "coastline": {
+   "name": "Coastline",
+   "sites": [
+    {
+     "site": "Penthouse / Theater",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "coastline-penthouse-theater-a-1",
+       "name": "Burn VIP",
+       "summary": "Burn VIP, vertical, bed plant.",
+       "lineup": [
+        "Blackbeard",
+        "Thatcher",
+        "Thermite",
+        "Buck",
+        "Nomad"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "coastline-penthouse-theater-d-1",
+       "name": "Crossfire on the 90",
+       "summary": "Crossfire on the 90.",
+       "lineup": [
+        "Castle",
+        "Kaid",
+        "Melusi",
+        "Pulse",
+        "Mira"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Hookah Lounge / Billiards Room",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "coastline-hookah-lounge-billiards-room-a-1",
+       "name": "Aqua take",
+       "summary": "Aqua take, Osa window, Hookah fake.",
+       "lineup": [
+        "Lion",
+        "Nomad",
+        "Montagne",
+        "Ace",
+        "Osa"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "coastline-hookah-lounge-billiards-room-d-1",
+       "name": "Mute in VIP",
+       "summary": "Mute in VIP, Billiards barriers.",
+       "lineup": [
+        "Mute",
+        "Azami",
+        "Kaid",
+        "Valkyrie",
+        "Jäger"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Blue Bar / Sunrise Bar",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "coastline-blue-bar-sunrise-bar-a-1",
+       "name": "Win Hookah",
+       "summary": "Win Hookah, open the floor, Montagne plant.",
+       "lineup": [
+        "Sledge",
+        "Zero",
+        "Thermite",
+        "Thatcher",
+        "Montagne"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "coastline-blue-bar-sunrise-bar-d-1",
+       "name": "Smoke anchors Sunrise",
+       "summary": "Smoke anchors Sunrise, retake Blue.",
+       "lineup": [
+        "Smoke",
+        "Kaid",
+        "Castle",
+        "Azami",
+        "Valkyrie"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Kitchen / Service Entrance",
+     "floor": "1F",
+     "attack": [],
+     "defense": [
+      {
+       "id": "coastline-kitchen-service-entrance-d-1",
+       "name": "Own the floor above",
+       "summary": "Own the floor above, Goyo.",
+       "lineup": [
+        "Goyo",
+        "Aruni",
+        "Lesion",
+        "Kaid",
+        "Vigil"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    }
+   ]
+  },
+  "calypso casino": {
+   "name": "Calypso Casino",
+   "sites": [
+    {
+     "site": "Cigar Room / Pool",
+     "floor": "2F",
+     "attack": [
+      {
+       "id": "calypso-casino-cigar-room-pool-a-1",
+       "name": "Through Barista",
+       "summary": "Through Barista, Pool plant.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Rauora",
+        "Ace",
+        "Capitão"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "calypso-casino-cigar-room-pool-d-1",
+       "name": "Stall Barista / Aqua",
+       "summary": "Stall Barista / Aqua, fold to the Cigar desk.",
+       "lineup": [
+        "Kaid",
+        "Azami",
+        "Wamai",
+        "Smoke",
+        "Thorn"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Blackjack / Poker",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "calypso-casino-blackjack-poker-a-1",
+       "name": "Humidor from the top",
+       "summary": "Humidor from the top, burn Blackjack.",
+       "lineup": [
+        "Thermite",
+        "Thatcher",
+        "Ying",
+        "Ram",
+        "Nomad"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "calypso-casino-blackjack-poker-d-1",
+       "name": "Humidor vertical",
+       "summary": "Humidor vertical, Roulette extension.",
+       "lineup": [
+        "Clash",
+        "Smoke",
+        "Kaid",
+        "Mute",
+        "Melusi"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "Bar / Betting",
+     "floor": "1F",
+     "attack": [
+      {
+       "id": "calypso-casino-bar-betting-a-1",
+       "name": "Janitor wall from below",
+       "summary": "Janitor wall from below, open the Kitchen floor.",
+       "lineup": [
+        "Hibana",
+        "Kali",
+        "Ram",
+        "Capitão",
+        "Gridlock"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "calypso-casino-bar-betting-d-1",
+       "name": "Wine Stock",
+       "summary": "Wine Stock, Janitor stairs, Roulette crossfire.",
+       "lineup": [
+        "Kaid",
+        "Smoke",
+        "Azami",
+        "Castle",
+        "Valkyrie"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    },
+    {
+     "site": "CCTV / Vault Checkpoint",
+     "floor": "B",
+     "attack": [
+      {
+       "id": "calypso-casino-cctv-vault-checkpoint-a-1",
+       "name": "Open the floor over Cash",
+       "summary": "Open the floor over Cash, burn Manager's Office.",
+       "lineup": [
+        "Thermite",
+        "Rauora",
+        "Sledge",
+        "Nomad",
+        "Flores"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ],
+     "defense": [
+      {
+       "id": "calypso-casino-cctv-vault-checkpoint-d-1",
+       "name": "Kaid on the Vault wall",
+       "summary": "Kaid on the Vault wall, lock the Lockers stair.",
+       "lineup": [
+        "Kaid",
+        "Smoke",
+        "Castle",
+        "Echo",
+        "Vigil"
+       ],
+       "confidence": "low",
+       "reviewed": false,
+       "sources": "SS only."
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -27,6 +27,8 @@ describe("the Pick / Ban panel", () => {
     const maps = topMaps(reps);
     expect(maps.map((m) => m.name)).toEqual(["Lair", "Bank", "Kanal", "Chalet", "Oregon"]);
     expect(maps[1]).toEqual({ name: "Bank", n: 4, pct: 75 });
+    // only maps in the ranked pool
+    expect(topMaps([...reps, ...times(3, () => match("House", true))], ["Bank", "Oregon"]).map((m) => m.name)).toEqual(["Bank", "Oregon"]);
   });
 
   it("bans: the enemy operators you lose most rounds against; picks: your round win % with an operator", () => {
@@ -35,19 +37,19 @@ describe("the Pick / Ban panel", () => {
       ["attack", true, "Zofia", ["Mute"]],
       ["defense", i < 3, "Smoke", ["Ash", "Thermite", "thermite"]], // (one operator counts once a round)
     ]));
-    const v = pickBan(reps, "Bank", "attack");
+    const v = pickBan(reps, "Bank", "attack", null);
     expect(v.ban_defense.rows[0]).toEqual({ name: "Jager", n: 6, pct: 83 });
     expect(v.ban_defense.rows[1]).toMatchObject({ name: "Mute", n: 12, pct: 42 });
     expect(v.ban_attack.rows.map((r: any) => [r.name, r.pct])).toEqual([["Ash", 50], ["Thermite", 50]]);
     expect(v.pick.rows.map((r: any) => [r.name, r.pct])).toEqual([["Zofia", 100], ["Ash", 17]]);
     expect(v.pick.here).toBe(false); // fewer than 3 operators on Bank's own list: every map's
-    expect(pickBan(reps, "Bank", "defense").pick.rows).toEqual([{ name: "Smoke", n: 6, pct: 50 }]);
+    expect(pickBan(reps, "Bank", "defense", null).pick.rows).toEqual([{ name: "Smoke", n: 6, pct: 50 }]);
   });
 
   it("an operator needs 5 rounds; a match stored twice counts once", () => {
     const a = match("Kanal", true, times(4, () => ["attack", true, "Ash", []] as any));
     const b = { ...a, source: "gep", started: a.started.slice(0, 17) + "59" };
     expect(distinct([a, b])).toHaveLength(1);
-    expect(pickBan([a, b], null, "attack").pick.rows).toEqual([]);
+    expect(pickBan([a, b], null, "attack", null).pick.rows).toEqual([]);
   });
 });
