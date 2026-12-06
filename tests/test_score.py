@@ -13,7 +13,7 @@ def fight(**kw):
 
 def test_blind_push_without_utility_scores_low():
     r = score_fight(fight(), loadout("Thermite", "Stun Grenade"))
-    assert r["score"] == -2 - 1 - 1 - 1
+    assert r["score"] == -3 - 2 - 1 - 1
     assert "no info (last drone 40 s earlier)" in r["reasons"]
     assert "Stun Grenade available, not used" in r["reasons"]
 
@@ -51,7 +51,7 @@ def test_context_exceptions():
     assert "utility +2" in r["reasons"]
     assert "info +0: n/a: 12 s left" in score_fight(fight(clock=12))["reasons"]
     d = score_fight(fight(side="defense"))       # defense: info only from teammates' callouts, no utility
-    assert "info +0: no camera check or teammate callout" in d["reasons"] and "utility" not in d["reasons"] and d["score"] == -2
+    assert "info -1: no camera check in the 15 s before" in d["reasons"] and "utility" not in d["reasons"] and d["score"] == -3
     assert score_fight(fight(outcome="no contact"))["score"] is None
 
 
@@ -144,7 +144,7 @@ def test_unused_secondaries_on_defense():
 
 def test_engagement_is_the_heaviest_check():
     clean = score_fight(fight(outcome="won", kills=2, clean_kills=2, initiated="player", moved_in=False))
-    assert "engagement +6: 2 clean kill(s)" in clean["reasons"]
+    assert "engagement +4: 2 clean kill(s)" in clean["reasons"]
     dead = score_fight(fight(died_unanswered=True))
     assert "engagement -3: died without returning fire" in dead["reasons"]
     assert "engagement" not in score_fight(fight(died_unanswered=False))["reasons"]
@@ -163,9 +163,9 @@ def test_info_gadget_counts_like_a_spot():
     assert "info +1: some info: used Jegeo Payload" in r["reasons"]
     # not an info gadget: no credit
     r = score_fight(fight(unique_used_info_window=1), loadout("Thermite", "Stun Grenade"))
-    assert "info -2" in r["reasons"]
+    assert "info -3" in r["reasons"]
     # without a loadout we can't tell
-    assert "info -2" in score_fight(fight(unique_used_info_window=1))["reasons"]
+    assert "info -3" in score_fight(fight(unique_used_info_window=1))["reasons"]
 
 
 def _hold_rows(seconds, motion="still", clock0=170, **kw):

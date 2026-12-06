@@ -47,6 +47,8 @@ REVEAL_GAP = 2.0        # a roster reveal this close to an enemy death is the ki
 LION_PUSH_S = 8.0       # attack: a fight up to this long after a Lion scan was taken on it
 LION_LIVE = (-4.0, 2.0)  # defense: the enemy scan is live for a fight starting this close to it (s from the scan)
 WEIGHTS.setdefault("intel_after_gained", 1)
+WEIGHTS.setdefault("intel_after_none", -1)    # stricter scoring (2026-12-06)
+WEIGHTS.setdefault("warned_none", -1)
 
 Check = tuple[str, int, str]          # (check name, points, reason)
 
@@ -224,7 +226,7 @@ def warned_before(p: Play) -> Check:
         return "info", WEIGHTS["info_elsewhere"], f"a teammate called out {', '.join(called)} in the 15 s before"
     if cams:
         return "info", WEIGHTS["cams_elsewhere"], f"checked cameras ({', '.join(cams)}) in the 15 s before"
-    return "info", 0, "no camera check or teammate callout in the 15 s before"
+    return "info", WEIGHTS["warned_none"], "no camera check in the 15 s before"
 
 
 @rule("intel_before", sides=("attack",))
@@ -484,4 +486,4 @@ def intel_after(p: Play) -> Check | None:
     if (a.get("drone_s", 0) >= MIN_DRONE_S or a.get("spots") or a.get("drone_lost") or a.get("cleared")
             or info_gadgets):
         return "intel_after", WEIGHTS["intel_after_gained"], f"{summary} in the {a['window_s']:.0f} s after"
-    return "intel_after", 0, f"none in the {a['window_s']:.0f} s after"
+    return "intel_after", WEIGHTS["intel_after_none"], f"none in the {a['window_s']:.0f} s after"

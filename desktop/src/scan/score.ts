@@ -9,11 +9,13 @@ import { UTILITY_WINDOW } from "./fights";
 import { Loadout } from "./loadout";
 
 export const WEIGHTS: Record<string, number> = {
-  info_same_area: 2, info_elsewhere: 1, info_none: -2, utility_used: 2, utility_missed: -1, initiative_player: 1, initiative_enemy: -1,
-  outcome_won: 1, outcome_traded: 0, outcome_died: -1, utility_wasted: -1, engagement_clean_kill: 3, engagement_unanswered_death: -3,
+  info_same_area: 2, info_elsewhere: 1, info_none: -3, utility_used: 2, utility_missed: -2, initiative_player: 1, initiative_enemy: -1,
+  outcome_won: 0, outcome_traded: 0, outcome_died: -1, utility_wasted: -1, engagement_clean_kill: 2, engagement_unanswered_death: -3,
   roster_known: 1, roster_unknown: -1, site_found_own: 1, callout_part: 1, refrag_pushed: -2, refrag_repeek: -2, refrag_reset: 1,
   low_hp_with_numbers: -2, cams_same_area: 2, cams_elsewhere: 1, reload_topped_up: 1, reload_low_mag: -1,
   defense_identified: 1, defense_setup: 1, defense_unique: 1, defense_unused_end: -2, defense_unused_death: -4, stale_hold: -1, intel_after_gained: 1,
+  // stricter scoring (2026-12-06): skipped steps cost points, results count for less
+  intel_after_none: -1, warned_none: -1,
 };
 export const ROAM_EARLY = 120, EARLY_ROAM_CLOCK = 90, ACTION_CLOCK = 180, SETUP_BUFFER = 15, PAYOFF_WINDOW = 10.0, LOW_CLOCK = 20;
 export const HEALTH_TIERS: [number, number][] = [[75, 0], [50, -1], [25, -2], [0, -3]];

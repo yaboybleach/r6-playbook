@@ -46,12 +46,12 @@ from .fights import UTILITY_WINDOW
 from .operators import Loadout, load as load_ops
 
 WEIGHTS = {
-    "info_same_area": 2, "info_elsewhere": 1, "info_none": -2,
-    "utility_used": 2, "utility_missed": -1,
+    "info_same_area": 2, "info_elsewhere": 1, "info_none": -3,
+    "utility_used": 2, "utility_missed": -2,
     "initiative_player": 1, "initiative_enemy": -1,
-    "outcome_won": 1, "outcome_traded": 0, "outcome_died": -1,
+    "outcome_won": 0, "outcome_traded": 0, "outcome_died": -1,
     "utility_wasted": -1,
-    "engagement_clean_kill": 3, "engagement_unanswered_death": -3,
+    "engagement_clean_kill": 2, "engagement_unanswered_death": -3,
     "roster_known": 1, "roster_unknown": -1,
     "site_found_own": 1,
     "callout_part": 1,

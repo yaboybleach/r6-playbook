@@ -17,15 +17,15 @@ def fight(**kw):
 
 def test_a_play_is_scored_stage_by_stage():
     res = score_play(Play(fight=fight(), after={"window_s": 10, "drone_s": 4.0, "spots": 0, "summary": "droned 1F Bar (4 s)"}))
-    assert res["stages"] == {"intel_before": 2, "utility": 0, "fight": 2, "intel_after": 1}
+    assert res["stages"] == {"intel_before": 2, "utility": 0, "fight": 1, "intel_after": 1}   # won: +0 (stricter)
     assert [c[0] for c in res["checks"]] == ["intel_before", "utility", "fight", "fight", "fight", "intel_after"]
     assert "intel_after +1: droned 1F Bar (4 s) in the 10 s after" in res["reasons"]
-    assert res["score"] == 5
+    assert res["score"] == 4
 
 
-def test_intel_after_is_a_bonus_only_and_not_for_the_dead():
+def test_no_intel_after_costs_a_point_but_not_for_the_dead():
     none = score_play(Play(fight=fight(), after={"window_s": 10, "summary": ""}))
-    assert none["stages"]["intel_after"] == 0
+    assert none["stages"]["intel_after"] == -1                                 # alive, gathered nothing
     dead = score_play(Play(fight=fight(outcome="died", kills=0),
                            after={"window_s": 10, "drone_s": 5.0, "spots": 2, "summary": "x"}))
     assert "intel_after +0: n/a: died in the fight" in dead["reasons"]
@@ -195,5 +195,10 @@ def test_no_drone_isnt_judged_when_the_round_start_isnt_in_the_footage():
     assert c["info"] == (0, "n/a: the footage starts 6 s before the fight (droning before it can't be seen)")
     # clip 4: the whole 15 s before the fight is in the clip, and no drone in it
     c = checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=False, seen_before_s=17.0)
-    assert c["info"] == (-2, "entered 1F Kitchen with no info (no drone in the footage before it)")
-    assert checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=True)["info"][0] == -2
+    assert c["info"] == (-3, "entered 1F Kitchen with no info (no drone in the footage before it)")
+    assert checks_of(drone_rooms_before="", last_drone_ago_s=None, round_from_start=True)["info"][0] == -3
+
+
+def test_defense_fight_with_no_camera_check_costs_a_point():
+    res = score_play(Play(fight=fight(side="defense", drone_rooms_before=""), after={}))
+    assert "info -1: no camera check in the 15 s before" in res["reasons"]

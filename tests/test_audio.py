@@ -110,7 +110,7 @@ def test_a_teammates_callout_is_intel_before_on_both_sides():
     d = dict(side="defense", moved_in=False)
     r = score_play(Play(fight=fight(**d, team_callouts_before="twitch|Kitchen", team_callout_rooms_before="1F Kitchen")))
     assert check(r, "info")[0] == 2
-    assert check(score_play(Play(fight=fight(**d))), "info")[0] == 0          # no warning: no penalty
+    assert check(score_play(Play(fight=fight(**d))), "info")[0] == -1         # no warning: -1 (stricter, 2026-12-06)
 
 
 def test_chatter_is_not_a_callout():

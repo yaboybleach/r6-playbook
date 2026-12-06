@@ -38,7 +38,7 @@ function warnedBefore(p: Play): Check {
   if (f.room && cams.includes(f.room)) return ["info", WEIGHTS.cams_same_area, `watched ${f.room} on cameras in the 15 s before`];
   if (called.length) return ["info", WEIGHTS.info_elsewhere, `a teammate called out ${called.join(", ")} in the 15 s before`];
   if (cams.length) return ["info", WEIGHTS.cams_elsewhere, `checked cameras (${cams.join(", ")}) in the 15 s before`];
-  return ["info", 0, "no camera check or teammate callout in the 15 s before"];
+  return ["info", WEIGHTS.warned_none, "no camera check in the 15 s before"];
 }
 
 function intelBefore(p: Play): Check {
@@ -182,7 +182,7 @@ function intelAfter(p: Play): Check | null {
     summary = [summary, `used ${names.join(", ")}`].filter(Boolean).join(", ");
   }
   if ((a.drone_s || 0) >= MIN_DRONE_S || a.spots || a.drone_lost || a.cleared || infoGadgets.length) return ["intel_after", WEIGHTS.intel_after_gained, `${summary} in the ${f0(a.window_s)} s after`];
-  return ["intel_after", 0, `none in the ${f0(a.window_s)} s after`];
+  return ["intel_after", WEIGHTS.intel_after_none, `none in the ${f0(a.window_s)} s after`];
 }
 
 const BOTH = ["attack", "defense"];
