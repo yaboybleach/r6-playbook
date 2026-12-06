@@ -15,7 +15,12 @@ import { i420ToBgr } from "./yuv";
 
 export const SEEK_AHEAD_S = 4.0, EPS = 1e-6;
 /** The decoder: software by default (bit-exact like FFmpeg; GPU decoders aren't always). */
-export let HW = "prefer-software";
+/** The graphics card's video decoder when there is one (about 3x faster than software here, and the
+ * game's own GPU work doesn't use it; WebCodecs falls back to software by itself). H.264 decoding is
+ * exact either way; R6PB_DECODER=prefer-software forces software (the parity checks). */
+export let HW = (typeof process !== "undefined" && process.env.R6PB_DECODER) || "prefer-hardware";
+/** Time converting decoded frames to BGR (ms), for the scan log's time breakdown. */
+export const convertTime = { ms: 0, copy: 0 };
 export const setDecoder = (hw: string) => (HW = hw);
 interface Sample { offset: number; size: number; time: number; sync: boolean; duration: number }
 
@@ -73,28 +78,24 @@ export function readTrack(file: string): { samples: Sample[]; config: any; width
 export async function toBgr(frame: any, color = { matrix: 1, fullRange: false }): Promise<Img> {
   const rect = frame.visibleRect, w = rect.width, h = rect.height;
   const buf = new Uint8Array(frame.allocationSize({ rect }));
+  const tc = performance.now();
   const layout = await frame.copyTo(buf, { rect });
+  convertTime.copy += performance.now() - tc;
   const fmt = frame.format;
   const Y = buf.subarray(layout[0].offset);
   let U: Uint8Array, V: Uint8Array, cs: number;
+  let step = 1;
   if (fmt === "NV12") {
-    // interleaved U and V: split them into planes
-    const uv = buf.subarray(layout[1].offset), cw = w >> 1, ch = h >> 1;
-    U = new Uint8Array(cw * ch);
-    V = new Uint8Array(cw * ch);
-    for (let y = 0; y < ch; y++)
-      for (let x = 0; x < cw; x++) {
-        U[y * cw + x] = uv[y * layout[1].stride + 2 * x];
-        V[y * cw + x] = uv[y * layout[1].stride + 2 * x + 1];
-      }
-    cs = cw;
+    // interleaved U and V (a hardware decoder's frames): read in place, every other byte
+    const uv = buf.subarray(layout[1].offset);
+    [U, V, cs, step] = [uv, uv.subarray(1), layout[1].stride, 2];
   } else if (fmt === "I420" || fmt === "I420A") {
     U = buf.subarray(layout[1].offset);
     V = buf.subarray(layout[2].offset);
     cs = layout[1].stride;
   } else throw new Error(`frames in ${fmt} aren't supported`);
   // swscale: BT.709 when the stream says so, else its default BT.601
-  return img(w, h, 3, i420ToBgr(Y, U, V, w, h, layout[0].stride, cs, color.matrix === 1 ? "bt709" : "bt601", color.fullRange));
+  return img(w, h, 3, i420ToBgr(Y, U, V, w, h, layout[0].stride, cs, color.matrix === 1 ? "bt709" : "bt601", color.fullRange, step));
 }
 
 export class VideoFrames {
@@ -216,7 +217,9 @@ export class VideoFrames {
     if (!this.next && this.ended && t > this.cur.timestamp / 1e6 + 1.0) return null;
     if (!this.curImg) {
       this.lastFormat = `${this.cur.format} matrix ${this.color.matrix}`;
+      const t0 = performance.now();
       this.curImg = await toBgr(this.cur, this.color);
+      convertTime.ms += performance.now() - t0;
     }
     return this.curImg;
   }

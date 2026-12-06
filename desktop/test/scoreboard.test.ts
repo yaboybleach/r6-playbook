@@ -65,7 +65,8 @@ describe("the in-game scoreboard", () => {
     expect(v.rounds[0]).toMatchObject({ round: 1, won: true });
     expect(v.us.map((p: any) => p.name)).toEqual(["me", "mate#42", "ghost"]); // you first; the name as the game shows it, suffix and all
     expect(v.them.map((p: any) => p.name)).toEqual(["foe1"]); // a player who left isn't listed
-    expect(v.them[0]).toMatchObject({ kills: 2, score: 900, operator: null, impact: null, season: null }); // enemies: the game's numbers only
+    expect(v.them[0]).toMatchObject({ kills: 2, score: 900, operator: null, season: null, ok: 0, od: 0, srv_pct: 100 }); // enemies: no operator or season; this match's numbers from the kill feed
+    expect(v.us.find((p: any) => p.name === "mate#42")).toMatchObject({ ok: 1, od: 0 }); // the round's first kill
     expect(v.us.find((p: any) => p.name === "ghost").season).toBeNull(); // private mode: nothing looked up by their account
     expect(typeof v.us.find((p: any) => p.me).impact).toBe("number");
   });
@@ -89,6 +90,28 @@ describe("the in-game scoreboard", () => {
     expect(recent.label).toBe("last 90 days");
     expect(seasonLine(reps, recent.keep)?.matches).toBe(2);
     expect(seasonLine([], seasonFilter("Y11S4").keep)).toBeNull();
+  });
+});
+
+describe("the other team's numbers", () => {
+  it("come from the kill feed: opening kills and deaths, survival, KOST, clutches", async () => {
+    const { sideLines } = await import("../src/api/scoreboard");
+    const p = (player: string, team: string) => ({ player, team });
+    const roster = { a: p("me", "Blue"), b: p("mate", "Blue"), c: p("x", "Orange"), d: p("y", "Orange") };
+    const m = {
+      roster, end: null,
+      rounds: [{ n: 1, start: 0, end: 60, snap: roster }, { n: 2, start: 70, end: 130, snap: roster }],
+      feed: [
+        { epoch: 10, attacker: "x", victim: "mate" }, // round 1: x opens; y dies; x wins it alone
+        { epoch: 20, attacker: "me", victim: "y" },
+        { epoch: 30, attacker: "x", victim: "me" },
+        { epoch: 80, attacker: "me", victim: "x" }, // round 2: x is the opening death
+        { epoch: 81, attacker: "me", victim: "x" }, // (shown twice: counted once)
+      ],
+    };
+    const lines = sideLines(m, "Orange", (n) => n === 1);
+    expect(lines.get("x")).toMatchObject({ rounds: 2, kills: 2, deaths: 1, survived: 1, opening_kills: 1, opening_deaths: 1, clutches: 1, kost: 1, multi: 2 });
+    expect(lines.get("y")).toMatchObject({ rounds: 2, kills: 0, deaths: 1, survived: 1, opening_kills: 0, clutches: 0 });
   });
 });
 

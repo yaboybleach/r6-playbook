@@ -9,8 +9,9 @@
  *
  * Overwolf's Siege rules: names exactly as the game shows them (custom names and their suffix too);
  * a player in private mode gets nothing beyond what the game itself shows, and nothing is looked up
- * by their account; other players' season data only as win %, K/D and matches. Enemies show only
- * the game's own K/D/A and score.
+ * by their account; other players' season data only as win %, K/D and matches. Enemies get no
+ * season data and no operator: their K/D/A and score as the game shows them, and this match's
+ * impact, opening kills / deaths, KPR, survival and clutches, worked out from the game's kill feed.
  */
 import * as fs from "fs";
 import { mapName, matches, readLog, toRecord } from "../core/gepMatch";
@@ -119,11 +120,61 @@ export function damageReports(recs: any[], since: number, feed: { epoch: number;
 
 const int = (v: any) => (Number.isFinite(Number.parseInt(v, 10)) ? Number.parseInt(v, 10) : null);
 
-/** Your team's per-match columns from an impact line (the rounds played so far). */
+/** The other team's lines, from the game's kill feed (what every player sees in the match), counted
+ * as impact.matchLines counts your team's: rounds, kills, deaths, survival, KOST, multikills, opening
+ * kills and deaths, clutches. Trades and plants aren't known from the feed for anyone (as for your
+ * team from game events), so they count the same on both sides. {player name: line}. */
+export function sideLines(m: { rounds: any[]; roster: Record<string, any>; feed: { epoch: number; attacker: string; victim: string }[]; end: number | null },
+  side: string, wonBy: (n: number) => boolean | null): Map<string, any> {
+  const out = new Map<string, any>();
+  for (const r of m.rounds) {
+    const snap = Object.values<any>(Object.keys(r.snap || {}).length ? r.snap : m.roster).filter((p) => p && p.player);
+    const teamOf = new Map<string, string>(snap.map((p) => [p.player, p.team]));
+    const here = snap.filter((p) => p.team === side).map((p) => String(p.player));
+    if (!here.length) continue;
+    const end = r.end ?? m.end ?? r.start;
+    const seen = new Set<string>();
+    const feed = m.feed.filter((f) => r.start <= f.epoch && f.epoch <= end + 1).sort((a, b) => a.epoch - b.epoch)
+      .filter((f) => f.victim && !seen.has(f.victim) && Boolean(seen.add(f.victim)));
+    const alive = new Set(here), kills = new Map<string, number>(), died = new Set<string>();
+    let aliveOther = snap.filter((p) => p.team !== side).length || 5, clutcher: string | null = null;
+    for (const f of feed) {
+      const vt = teamOf.get(f.victim);
+      if (vt === side) {
+        died.add(f.victim);
+        alive.delete(f.victim);
+      } else if (vt !== undefined) {
+        aliveOther -= 1;
+        if (teamOf.get(f.attacker) === side) kills.set(f.attacker, (kills.get(f.attacker) || 0) + 1);
+      }
+      if (alive.size === 1 && aliveOther > 0 && clutcher === null) clutcher = [...alive][0];
+    }
+    const first = feed.find((f) => teamOf.has(f.victim)) ?? null;
+    const won = wonBy(r.n);
+    for (const name of here) {
+      const l = out.get(name) ?? { name, me: false, rounds: 0, kills: 0, deaths: 0, survived: 0, kost: 0, multi: 0, obj: 0, trade_kills: 0, untraded_deaths: 0, opening_kills: 0, opening_deaths: 0, clutches: 0 };
+      const n = kills.get(name) || 0, dead = died.has(name);
+      l.rounds += 1;
+      l.kills += n;
+      l.deaths += Number(dead);
+      l.survived += Number(!dead);
+      l.kost += Number(Boolean(n) || !dead);
+      l.multi += n * n - n;
+      l.untraded_deaths += Number(dead);
+      l.opening_kills += Number(Boolean(first) && first!.attacker === name && teamOf.get(first!.victim) !== side);
+      l.opening_deaths += Number(Boolean(first) && first!.victim === name);
+      l.clutches += Number(clutcher === name && won === true && !dead);
+      out.set(name, l);
+    }
+  }
+  return out;
+}
+
+/** Each team's per-match columns from an impact line (the rounds played so far). */
 function lineStats(l: any): any {
-  if (!l || !l.rounds) return { fk: null, fd: null, kpr: null, srv_pct: null, clutches: null };
+  if (!l || !l.rounds) return { ok: null, od: null, kpr: null, srv_pct: null, clutches: null };
   return {
-    fk: l.opening_kills ?? 0, fd: l.opening_deaths ?? 0, kpr: Math.round((100 * (l.kills ?? 0)) / l.rounds) / 100,
+    ok: l.opening_kills ?? 0, od: l.opening_deaths ?? 0, kpr: Math.round((100 * (l.kills ?? 0)) / l.rounds) / 100,
     srv_pct: Math.round((100 * (l.survived ?? 0)) / l.rounds), clutches: l.clutches ?? 0,
   };
 }
@@ -152,6 +203,18 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
   } catch {
     /* no rating this early */
   }
+  // the other team: the same numbers, from the kill feed (a round they won is one you lost)
+  const ourWin = new Map<number, boolean | null>((rep.rounds || []).map((r: any) => [r.round, r.won ?? null]));
+  const theirLines = ours ? sideLines(m, String(lobby.find((p) => p.team !== ours)?.team ?? (String(ours).toLowerCase() === "blue" ? "Orange" : "Blue")), (n) => {
+    const w = ourWin.get(n);
+    return w == null ? null : !w;
+  }) : new Map<string, any>();
+  let base: any = null;
+  try {
+    base = impactCtx(store, reps).base;
+  } catch {
+    /* no baseline */
+  }
 
   // season stats: yours, and teammates who share theirs in the team folder (by account, never for
   // a player in private mode)
@@ -167,6 +230,15 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
     }
   }
 
+  const theirImpact = (name: string) => {
+    const l = theirLines.get(name);
+    if (!l || !base) return null;
+    try {
+      return impact.rate(l, base).rating;
+    } catch {
+      return null;
+    }
+  };
   const row = (p: any) => {
     const mine = Boolean(p.is_local), us = p.team === ours, anon = Boolean(p.is_anonymous);
     return {
@@ -174,9 +246,9 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
       me: mine, team: us ? "us" : "them",
       operator: us && p.operator && p.operator !== "NONE" ? p.operator : null,
       kills: int(p.kills), deaths: int(p.deaths), assists: int(p.assists), score: int(p.score),
-      impact: us ? impactByName.get(mine ? "@me" : p.player) ?? null : null,
-      // your team only: what the rounds played say (first kills / deaths, per round, survival, clutches)
-      ...(us ? lineStats(lineByName.get(mine ? "@me" : p.player)) : {}),
+      impact: us ? impactByName.get(mine ? "@me" : p.player) ?? null : theirImpact(p.player),
+      // what the rounds played say (opening kills / deaths, per round, survival, clutches)
+      ...lineStats(us ? lineByName.get(mine ? "@me" : p.player) : theirLines.get(p.player)),
       season: us && !anon && p.player_id ? seasonByPid.get(mine && meRep ? meRep.profile_id : p.player_id) ?? null : null,
     };
   };
@@ -187,7 +259,7 @@ export function scoreboardView(c: Ctx, logFile: string | null): any {
   const us = rows.filter((r) => r.team === "us");
   // kills per round over every round played (the score), with the game's own kill count
   const played = (int(score?.blue) ?? 0) + (int(score?.orange) ?? 0);
-  if (played) for (const r of us) if (r.kills != null) r.kpr = Math.round((100 * r.kills) / played) / 100;
+  if (played) for (const r of rows) if (r.kills != null) r.kpr = Math.round((100 * r.kills) / played) / 100;
   const withSeason = us.filter((r) => r.season);
   const teamSeason = withSeason.length
     ? {

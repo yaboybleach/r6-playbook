@@ -1,27 +1,27 @@
 /**
- * The in-game playbook: a small Overwolf overlay with your plays for the map of the match being
- * loaded (the page's ?view=overlay, from the app's own server).
+ * The in-game playbook: a small Overwolf overlay with the Pick / Ban panel (your best maps, the
+ * operators you lose to most, your best operators: core/pickban.ts) and, in a match, your plays for
+ * its map beside it (the page's ?view=overlay, from the app's own server).
  *
- * When it shows (Overwolf's overlay rules: only at natural pauses, never over the game's own UI,
- * never during active play, easy to dismiss):
- *   shown   a match is found and loading, and during the bans and each operator pick
- *           (game_info/phase: loading, teammates, announce, variation_setup, operator_select,
- *           pending_round_setup);
- *   hidden  when a round starts (preparation, action), at round results, in the lobby, at
- *           match_end and when Siege closes.
+ * It shows only while the player holds the scoreboard's key (` or ~ by default; scoreboard.ts sends
+ * the key here when it isn't a round), and is gone when it's let go: nothing opens it but the player
+ * (Overwolf's overlay rules).
+ *   before a round   (game_info/phase: loading, teammates, announce, variation_setup,
+ *                    operator_select, pending_round_setup) Pick / Ban and your plays for the map;
+ *   no match         (the lobby and menus) Pick / Ban only, over every map;
+ *   in a round       (preparation, action, round_results) the key shows the scoreboard instead.
  * It starts at the right edge of the game, and the player drags it by its header to wherever it
- * covers nothing they need (the position is kept, <data>/overlay.json). The window is only as tall as
- * the panel, so the game gets every click outside it. A hotkey (Ctrl+Shift+O) hides it for the rest
- * of the match, or brings it back. Settings: "overlay" (on by default).
+ * covers nothing they need (the position is kept, <data>/overlay.json). The window is only as big as
+ * the panel, so the game gets every click outside it. Settings: "overlay" (on by default; off, the
+ * key only shows the scoreboard).
  */
 import * as fs from "fs";
 import type { GameEventLog } from "./gep";
 
 export const SIEGE = 10826;
-const SHOW = new Set(["loading", "teammates", "announce", "variation_setup", "operator_select", "pending_round_setup"]);
-const W = 380, H = 520, MIN_H = 120, MARGIN = 24;
-const KEY = { name: "r6pb-playbook", keyCode: "KeyO", modifiers: { ctrl: true, shift: true } };
-export const KEY_LABEL = "Ctrl+Shift+O";
+const PRE_ROUND = new Set(["loading", "teammates", "announce", "variation_setup", "operator_select", "pending_round_setup"]);
+const IN_ROUND = new Set(["preparation", "action", "round_results"]);
+const W = 380, MAX_W = 1000, H = 520, MIN_H = 120, MARGIN = 24; // W: the narrowest; with both panels, wider
 
 type Log = (line: string) => void;
 
@@ -32,7 +32,8 @@ export class PlaybookOverlay {
   private phase = "";
   private map = "";
   private side = "attack";
-  private dismissed = false; // the player hid it with the hotkey: until the next match
+  private held = false; // the key is down
+  private on = true; // Settings: "overlay"
   private url = "";
   private pos: { x: number; y: number } | null = null; // where the player dragged it
 
@@ -40,6 +41,7 @@ export class PlaybookOverlay {
     private events: GameEventLog,
     private pageUrl: () => string, // the app's page
     private enabled: () => Promise<boolean>, // Settings: "overlay"
+    private keyLabel: () => string, // the scoreboard's key, as Settings shows it
     private log: Log,
     private posFile = "", // <data>/overlay.json
   ) {
@@ -50,8 +52,8 @@ export class PlaybookOverlay {
       /* first time: the right edge */
     }
     events.on("phase", (p: string) => {
-      if (p === "loading" && !SHOW.has(this.phase)) this.dismissed = false; // a new match: shown again
       this.phase = p;
+      if (p === "lobby" || p === "") this.map = ""; // out of the match: every map
       void this.update();
     });
     events.on("map", (m: string) => {
@@ -64,6 +66,7 @@ export class PlaybookOverlay {
     });
     events.on("match-end", () => {
       this.phase = "match_end";
+      this.map = "";
       void this.update();
     });
     events.on("exit", () => {
@@ -97,40 +100,53 @@ export class PlaybookOverlay {
       this.injected = false;
       this.close();
     });
-    try {
-      api.hotkeys.register(KEY, (_k: any, state: string) => {
-        if (state !== "pressed") return;
-        this.dismissed = !this.dismissed;
-        this.log(`overlay: ${this.dismissed ? "hidden" : "shown"} by the hotkey`);
-        void this.update();
-      });
-    } catch (e) {
-      this.log(`overlay: hotkey ${KEY_LABEL} not registered: ${(e as Error).message}`);
-    }
+    void this.refresh();
     this.log("overlay: listening for Siege");
   }
 
+  /** The key goes here (not to the scoreboard) when it isn't a round and the setting is on. */
+  wants(): boolean {
+    return this.injected && this.on && !IN_ROUND.has(this.phase);
+  }
+
+  /** The key is down (true) or let go (false). */
+  hold(down: boolean): void {
+    this.held = down;
+    void this.update();
+  }
+
+  /** A match is being set up or between rounds: the plays for its map show too. */
+  private inMatch(): boolean {
+    return PRE_ROUND.has(this.phase);
+  }
+
+  /** Settings: "overlay" (asked when the settings change, and at the start). */
+  async refresh(): Promise<void> {
+    this.on = await this.enabled();
+  }
+
   private wanted(): boolean {
-    return this.injected && SHOW.has(this.phase) && !this.dismissed;
+    return this.injected && this.held && this.on && !IN_ROUND.has(this.phase);
   }
 
   private async update(): Promise<void> {
     if (!this.api) return;
-    if (!this.wanted() || !(await this.enabled())) {
+    if (!this.wanted()) {
       if (this.win?.window?.isVisible?.()) {
         this.keepPosition();
         this.win.window.hide();
       }
       return;
     }
+    const plays = this.inMatch();
     const url =
-      `${this.pageUrl()}?view=overlay&map=${encodeURIComponent(this.map)}` +
-      `&side=${encodeURIComponent(this.side)}&key=${encodeURIComponent(KEY_LABEL)}`;
+      `${this.pageUrl()}?view=overlay&map=${encodeURIComponent(plays ? this.map : "")}&plays=${plays ? 1 : 0}` +
+      `&side=${encodeURIComponent(this.side)}&key=${encodeURIComponent(this.keyLabel())}`;
     try {
       if (!this.win || this.win.window.isDestroyed()) {
         this.win = await this.api.createWindow({
           name: "r6pb-playbook",
-          width: W,
+          width: MAX_W, // room for the panel to lay itself out; fit() then makes it the panel's size
           height: H,
           show: false,
           transparent: true,
@@ -148,9 +164,11 @@ export class PlaybookOverlay {
       }
       if (url !== this.url) {
         this.url = url;
+        this.win.window.setSize(MAX_W, H); // room to lay out again (the map or side changed)
         await this.win.window.loadURL(url);
         await this.fit();
       }
+      if (!this.wanted()) return void this.win.window.hide(); // let go while it loaded
       this.place();
       this.win.window.showInactive();
     } catch (e) {
@@ -158,14 +176,15 @@ export class PlaybookOverlay {
     }
   }
 
-  /** The window as tall as the panel, once its plays are in (nothing transparent over the game). */
+  /** The window the panel's size, once its plays (and the Pick / Ban panel) are in: nothing
+   * transparent over the game. */
   private async fit(): Promise<void> {
     try {
-      const h = await this.win.window.webContents.executeJavaScript(
-        `new Promise(r=>{let n=0;const t=setInterval(()=>{const l=document.getElementById("ov-list");` +
-          `if((l&&l.children.length)||++n>40){clearInterval(t);r(Math.ceil(document.getElementById("ov").getBoundingClientRect().height))}},100)})`,
+      const [w, h] = await this.win.window.webContents.executeJavaScript(
+        `new Promise(r=>{let n=0;const t=setInterval(()=>{const l=document.getElementById("ov-list"),p=document.getElementById("pb");` +
+          `if((l&&(l.children.length||document.body.classList.contains("ov-noplays"))&&p&&(p.children.length||n>10))||++n>40){clearInterval(t);const b=document.getElementById("ov").getBoundingClientRect();r([Math.ceil(b.width),Math.ceil(b.height)])}},100)})`,
       );
-      if (Number.isFinite(h)) this.win.window.setSize(W, Math.max(MIN_H, Math.min(H, h + 2)));
+      if (Number.isFinite(w) && Number.isFinite(h)) this.win.window.setSize(Math.max(W, Math.min(MAX_W, w + 2)), Math.max(MIN_H, Math.min(H, h + 2)));
     } catch {
       /* keep the size it has */
     }
@@ -175,10 +194,10 @@ export class PlaybookOverlay {
   private place(): void {
     const size = this.api?.getActiveGameInfo?.()?.gameWindowInfo?.size;
     if (!size || !this.win) return;
-    const [, h] = this.win.window.getSize();
-    const x = this.pos ? this.pos.x : size.width - W - MARGIN;
+    const [w, h] = this.win.window.getSize();
+    const x = this.pos ? this.pos.x : size.width - w - MARGIN;
     const y = this.pos ? this.pos.y : Math.round((size.height - h) / 2);
-    this.win.window.setPosition(Math.max(0, Math.min(size.width - W, x)), Math.max(0, Math.min(size.height - h, y)));
+    this.win.window.setPosition(Math.max(0, Math.min(size.width - w, x)), Math.max(0, Math.min(size.height - h, y)));
   }
 
   private keepPosition(): void {

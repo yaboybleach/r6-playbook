@@ -24,9 +24,10 @@ function coeffs(matrix: string, fullRange: boolean) {
   return { yC: r16(cy * 8192), vrC: r16(crv * 8192), ubC: r16(cbu * 8192), ugC: r16(-cgu * 8192), vgC: r16(-cgv * 8192), yOff: r16(oy * 8) };
 }
 
-/** BGR bytes (w * h * 3) from I420 planes with the given row strides. matrix: "bt709" or anything
+/** BGR bytes (w * h * 3) from I420 planes with the given row strides (cStep 2: NV12's interleaved
+ * U and V, passed as the UV plane and the same plane one byte on). matrix: "bt709" or anything
  * else (BT.601); fullRange: the video's range. */
-export function i420ToBgr(Y: Uint8Array, U: Uint8Array, V: Uint8Array, w: number, h: number, yStride = w, cStride = w >> 1, matrix = "bt709", fullRange = false): Uint8Array {
+export function i420ToBgr(Y: Uint8Array, U: Uint8Array, V: Uint8Array, w: number, h: number, yStride = w, cStride = w >> 1, matrix = "bt709", fullRange = false, cStep = 1): Uint8Array {
   const k = coeffs(matrix, fullRange);
   const out = new Uint8Array(w * h * 3);
   const ub = new Int32Array(256), ug = new Int32Array(256), vg = new Int32Array(256), vr = new Int32Array(256), yy = new Int32Array(256);
@@ -42,7 +43,7 @@ export function i420ToBgr(Y: Uint8Array, U: Uint8Array, V: Uint8Array, w: number
     const yRow = y * yStride, cRow = (y >> 1) * cStride;
     let o = y * w * 3;
     for (let x = 0; x < w; x++) {
-      const l = yy[Y[yRow + x]], u = U[cRow + (x >> 1)], v = V[cRow + (x >> 1)];
+      const c = cRow + (x >> 1) * cStep, l = yy[Y[yRow + x]], u = U[c], v = V[c];
       const b = l + ub[u], g = l + ug[u] + vg[v], r = l + vr[v];
       out[o++] = b < 0 ? 0 : b > 255 ? 255 : b;
       out[o++] = g < 0 ? 0 : g > 255 ? 255 : g;

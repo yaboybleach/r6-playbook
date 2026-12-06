@@ -374,6 +374,16 @@ body.scoreboard-mode #sb{display:block;position:absolute;left:0;top:0;overflow:h
 #sb .sb-grip{display:none;position:absolute;right:2px;bottom:2px;width:14px;height:14px;cursor:nwse-resize;border-right:2px solid rgba(255,181,71,.7);border-bottom:2px solid rgba(255,181,71,.7);border-bottom-right-radius:6px}
 body.sb-interactive #sb{border-color:rgba(255,181,71,.55)}body.sb-interactive #sb .sb-h{cursor:move}body.sb-interactive #sb .sb-x,body.sb-interactive #sb .sb-grip{display:inline-block}body.sb-interactive #sb .sb-x:hover{color:var(--ink)}
 #ov .ov-f{margin-top:8px;color:var(--dim);font-size:11px}
+/* the Pick / Ban panel beside the plays: maps, then operator bans and picks (desktop/src/core/pickban.ts) */
+body.overlay-mode #ov{display:inline-block;vertical-align:top}#ov .ov-f{width:0;min-width:100%}   /* as wide as the columns (the window fits it) */
+body.ov-noplays #ov .ov-plays{display:none}
+#ov .ov-cols{display:flex;gap:18px;align-items:flex-start}#ov .ov-plays{width:348px;flex:none}
+#ov #pb{display:none;gap:18px}#ov #pb.on{display:flex}#ov .pb-c{width:190px}
+#ov .pb-t{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--mut);margin:2px 0 4px;display:flex;gap:6px;align-items:baseline}
+#ov .pb-t small{text-transform:none;letter-spacing:0;color:var(--dim);font-size:10px}#ov .pb-c .pb-t:not(:first-child){margin-top:10px}
+#ov .pb-r{display:grid;grid-template-columns:1fr auto auto;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.06);align-items:baseline}
+#ov .pb-r b{font-weight:600}#ov .pb-r .pc{font-weight:700;font-variant-numeric:tabular-nums}#ov .pb-r .nn{color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+#ov .pb-r .pc.win{color:#6fd08c}#ov .pb-r .pc.loss{color:#ff7a6b}#ov .pb-e{color:var(--dim);font-size:12px;padding:3px 0}
 body.caller-mode .caller{display:flex;flex-direction:column;gap:10px;padding:12px;min-height:100vh;box-sizing:border-box}
 .cl-grid{display:grid;grid-template-columns:1fr;gap:8px;flex:1;align-content:start}
 .cl-btn{display:grid;grid-template-columns:40px 1fr;grid-template-rows:auto auto;text-align:left;background:var(--card);border:1px solid var(--line2);border-radius:12px;padding:10px 12px;color:var(--ink);cursor:pointer;font:inherit}
@@ -439,7 +449,7 @@ body.editing nav button .tab-x{display:inline}
 #tour .tip p{margin:0 0 12px;color:var(--mut);font-size:13.5px;line-height:1.5}
 #tour .tip .row{display:flex;align-items:center;gap:8px}#tour .tip .row .n{margin-right:auto;color:var(--dim);font-size:12px}
 </style></head><body>
-<div id="ov"><div class="ov-h"><b id="ov-map"></b><span class="ov-side" id="ov-side"></span></div><div id="ov-list"></div><div class="ov-f" id="ov-foot"></div></div>
+<div id="ov"><div class="ov-h"><b id="ov-map"></b><span class="ov-side" id="ov-side"></span></div><div class="ov-cols"><div id="pb"></div><div class="ov-plays"><div class="pb-t">Your plays</div><div id="ov-list"></div></div></div><div class="ov-f" id="ov-foot"></div></div>
 <div id="sb"><div class="sb-h"><b id="sb-map"></b><span class="sb-meta" id="sb-meta"></span><span class="sb-score" id="sb-score"></span><button class="sb-x" id="sb-x" title="Close (or middle-click)">×</button></div><div class="sb-tabs" id="sb-tabs"><button data-t="board">Scoreboard</button><button data-t="damage">Damage</button><button data-t="timeline">Timeline</button></div><div class="sb-rounds" id="sb-rounds"></div><div id="sb-body"></div><div class="sb-f" id="sb-foot"></div><div class="sb-grip" id="sb-grip" title="Drag to resize: wider, taller or both (the wheel scales it)"></div></div>
 <header><div class="brand"><i></i>R6 Playbook</div><nav>
 <button data-tab="home" class="on">Home</button><button data-tab="matches">Matches</button><button data-tab="playbook">Playbook</button><button data-tab="team">Team</button><button data-tab="messages">Messages<span class="nav-n hidden" id="nav-msg-n"></span></button><button data-tab="tips">Tips</button>
@@ -771,8 +781,8 @@ body.editing nav button .tab-x{display:inline}
 <div class="card" style="max-width:640px;margin-bottom:16px"><h2>App tour</h2>
  <div class="btns"><button class="b" id="s-tour" onclick="startTour()">Take the tour</button></div></div>
 <div class="card hidden" id="s-overlay-card" style="max-width:640px;margin-bottom:16px"><h2>In-game playbook</h2>
- <div class="check"><input type="checkbox" id="s-overlay"><span>Show your plays for the map when a match is found, and during bans and operator picks (Ctrl+Shift+O hides it)</span></div>
- <label style="margin-top:12px">Scoreboard: hold this key in game to see the score, every player&#39;s K/D/A, your team&#39;s impact this match and season stats</label><select id="s-scoreboard_key"><option value="Backquote">` or ~</option><option value="Tab">Tab (with Siege&#39;s scoreboard)</option><option value="Backslash">\</option><option value="F1">F1</option><option value="F2">F2</option><option value="F3">F3</option><option value="F4">F4</option><option value="F5">F5</option><option value="F6">F6</option><option value="F7">F7</option><option value="F8">F8</option><option value="F9">F9</option><option value="F10">F10</option><option value="F11">F11</option><option value="F12">F12</option><option value="off">Off</option></select>
+ <div class="check"><input type="checkbox" id="s-overlay"><span>Pick / Ban and your plays: hold the scoreboard key outside a round (in a round it shows the scoreboard)</span></div>
+ <label style="margin-top:12px">Hold this key in game: in a round, the scoreboard; before a round and outside a match, Pick / Ban (and your plays in a match)</label><select id="s-scoreboard_key"><option value="Backquote">` or ~</option><option value="Tab">Tab (with Siege&#39;s scoreboard)</option><option value="Backslash">\</option><option value="F1">F1</option><option value="F2">F2</option><option value="F3">F3</option><option value="F4">F4</option><option value="F5">F5</option><option value="F6">F6</option><option value="F7">F7</option><option value="F8">F8</option><option value="F9">F9</option><option value="F10">F10</option><option value="F11">F11</option><option value="F12">F12</option><option value="off">Off</option></select>
  <div class="btns"><button class="b primary" id="save-overlay">Save</button><span class="sub" id="saved-overlay"></span></div></div>
 <div class="card hidden" id="s-privacy-card" style="max-width:640px;margin-bottom:16px"><h2>Privacy</h2>
  <div class="sub">Your recordings, matches and stats stay on this PC. Ads come from Overwolf: Manage changes what you agreed to.</div>
@@ -2084,14 +2094,27 @@ if(CALLER){document.body.classList.add("caller-mode");document.title="R6 Playboo
  caller();setInterval(caller,2000);document.addEventListener("visibilitychange",caller)}
 // ---- the in-game playbook (?view=overlay&map=<Siege's map>&side=attack|defense&key=<hotkey>) ----
 const OVERLAY=new URLSearchParams(location.search).get("view")=="overlay";
-async function overlayView(){const q=new URLSearchParams(location.search);
+// the Pick / Ban panel: your best maps, the operators you lose to most, your best operators here
+function pbRows(rows,cls,unit){return rows.length?rows.map(r=>`<div class="pb-r"><b>${E(r.name)}</b><span class="pc ${cls}">${r.pct}%</span><span class="nn">${r.n} ${unit}</span></div>`).join(""):'<div class="pb-e">Not enough yet</div>'}
+async function pickBanView(map,side){
+ let v;try{v=await (await fetch(`/api/pickban?map=${encodeURIComponent(map)}&side=${encodeURIComponent(side)}`,{cache:"no-store"})).json()}catch(e){return}
+ const el=$("pb");if(!v||!v.matches){el.className="";el.innerHTML="";return}
+ const where=x=>v.map?(x.here?`<small>${E(v.map)}</small>`:"<small>all maps</small>"):"";
+ el.className="on";
+ el.innerHTML=`<div class="pb-c"><div class="pb-t">Maps <small>win %</small></div>${pbRows(v.maps,"win","m")}`+
+  `<div class="pb-t">Pick · ${v.side=="defense"?"defence":"attack"} ${where(v.pick)}</div>${pbRows(v.pick.rows,"win","rd")}</div>`+
+  `<div class="pb-c"><div class="pb-t">Ban attackers ${where(v.ban_attack)}</div>${pbRows(v.ban_attack.rows,"loss","rd")}`+
+  `<div class="pb-t">Ban defenders ${where(v.ban_defense)}</div>${pbRows(v.ban_defense.rows,"loss","rd")}</div>`}
+async function overlayView(){const q=new URLSearchParams(location.search);pickBanView(q.get("map")||"",q.get("side")||"attack");
+ if(q.get("plays")=="0"){document.body.classList.add("ov-noplays");$("ov-map").textContent="Pick / Ban";$("ov-side").textContent="";$("ov-side").className="";
+  $("ov-foot").textContent=`Maps: your match win %. Bans: how often you lose rounds against that operator. Picks: your round win % with them. From your own matches · drag the top to move · let go of ${q.get("key")||"the key"} to close`;return}
  let v;try{v=await (await fetch(`/api/overlay?map=${encodeURIComponent(q.get("map")||"")}&side=${encodeURIComponent(q.get("side")||"attack")}`,{cache:"no-store"})).json()}catch(e){return}
  $("ov-map").textContent=v.map||"Your playbook";$("ov-side").textContent=v.side;$("ov-side").className="ov-side "+v.side;
  const tag=p=>p.verdict=="recommended"?" · works here":p.verdict=="avoid"?" · struggles here":p.n?` · ${p.n} round${p.n==1?"":"s"} here`:"";
  $("ov-list").innerHTML=v.plays.length?v.plays.map(p=>`<div class="ov-p"><div class="ov-k">${p.slot||"·"}</div>
   <div class="ov-n">${E(p.name)}<small>${E((p.site||p.kind||"")+tag(p))}</small></div><div class="ov-s">${E(p.summary)}</div></div>`).join("")
   :'<div class="ov-s">Star plays in the Playbook to see them here.</div>';
- $("ov-foot").textContent=`Drag the top to move · numpad calls a play · ${q.get("key")||"Ctrl+Shift+O"} hides this`}
+ $("ov-foot").textContent=`Maps: your match win %. Bans: how often you lose rounds against that operator. Picks: your round win % with them. From your own matches · drag the top to move · numpad calls a play · let go of ${q.get("key")||"the key"} to close`}
 if(OVERLAY){document.body.classList.add("overlay-mode");
  Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});   /* only the panel covers the game */document.title="R6 Playbook: in-game playbook";overlayView();setInterval(overlayView,15000)}
 // ---- the in-game scoreboard (?view=scoreboard): shown while its key is held (desktop/src/scoreboard.ts) ----
@@ -2102,14 +2125,16 @@ function opTitle(o){return String(o).charAt(0)+String(o).slice(1).toLowerCase()}
 const sbN=v=>v==null?"–":v;
 function sbImp(x){return x==null?"–":`<span class="${x>=1.1?"imp-hi":x<0.9?"imp-lo":""}">${x.toFixed(2)}</span>`}
 function sbDiff(k,d){if(k==null||d==null)return"";const x=k-d;return `<span class="sb-pm ${x>0?"up":x<0?"down":""}">${x>0?"+":""}${x}</span>`}
+// opening kills and deaths, kills per round, rounds survived, clutches, impact: both teams
+function sbLine(p){return `<td>${p.ok==null?"–":p.ok+"-"+p.od}</td><td>${p.kpr==null?"–":p.kpr.toFixed(2)}</td><td>${p.srv_pct==null?"–":p.srv_pct+"%"}</td><td>${sbN(p.clutches)}</td><td>${sbImp(p.impact)}</td>`}
 function sbBoard(v){
  const us=v.us.map(p=>`<tr class="${p.me?"me":""}"><td>${E(p.name)}</td><td>${E(p.operator?opTitle(p.operator):"–")}</td><td>${sbN(p.kills)}-${sbN(p.deaths)} ${sbDiff(p.kills,p.deaths)}</td><td>${sbN(p.assists)}</td>`+
-  `<td>${p.fk==null?"–":p.fk+"-"+p.fd}</td><td>${p.kpr==null?"–":p.kpr.toFixed(2)}</td><td>${p.srv_pct==null?"–":p.srv_pct+"%"}</td><td>${sbN(p.clutches)}</td><td>${sbImp(p.impact)}</td>`+
+  sbLine(p)+
   `<td>${p.season?`${p.season.matches} · ${p.season.win_pct}% · ${p.season.kd==null?"–":p.season.kd.toFixed(2)}`:"–"}</td><td>${sbN(p.score)}</td></tr>`).join("");
  const ts=v.team_season?`<div class="sb-team">Your team this season (${E(v.season)}, ${v.team_season.players} of ${v.us.length} players): K/D <b>${v.team_season.kd==null?"–":v.team_season.kd.toFixed(2)}</b> · win rate <b>${v.team_season.win_pct}%</b></div>`:"";
- const them=v.them.map(p=>`<tr><td>${E(p.name)}</td><td>${sbN(p.kills)}-${sbN(p.deaths)} ${sbDiff(p.kills,p.deaths)}</td><td>${sbN(p.assists)}</td><td>${sbN(p.score)}</td></tr>`).join("");
- return `<div class="sb-t us">Your team</div><table><tr><th>Player</th><th>Op</th><th>K-D</th><th>A</th><th>FK-FD</th><th>KPR</th><th>SRV</th><th>1vX</th><th>Impact</th><th>Season</th><th>Score</th></tr>${us}</table>${ts}`+
-  `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K-D</th><th>A</th><th>Score</th></tr>${them}</table>`}
+ const them=v.them.map(p=>`<tr><td>${E(p.name)}</td><td>${sbN(p.kills)}-${sbN(p.deaths)} ${sbDiff(p.kills,p.deaths)}</td><td>${sbN(p.assists)}</td>${sbLine(p)}<td>${sbN(p.score)}</td></tr>`).join("");
+ return `<div class="sb-t us">Your team</div><table><tr><th>Player</th><th>Op</th><th>K-D</th><th>A</th><th>OK-OD</th><th>KPR</th><th>SRV</th><th>1vX</th><th>Impact</th><th>Season</th><th>Score</th></tr>${us}</table>${ts}`+
+  `<div class="sb-t them">Opponents</div><table><tr><th>Player</th><th>K-D</th><th>A</th><th>OK-OD</th><th>KPR</th><th>SRV</th><th>1vX</th><th>Impact</th><th>Score</th></tr>${them}</table>`}
 function sbHits(x){return `<span class="sb-hits">${["head","body","limbs"].map(k=>`<i class="${k} ${x[k].hits?"on":""}" title="${k}: ${x[k].hits} hit${x[k].hits==1?"":"s"}, ${x[k].damage} damage">${k[0].toUpperCase()} ${x[k].hits}</i>`).join("")}</span>`}
 function sbDamage(v){
  if(!v.damage.length)return `<div class="sb-empty">The damage report fills in after each round.</div>`;
@@ -2134,7 +2159,7 @@ async function sbRender(){let v;try{v=await (await fetch("/api/scoreboard",{cach
  $("sb-rounds").innerHTML=v.rounds.map(r=>`<div class="sb-r ${r.won===true?"won":r.won===false?"lost":""}" title="${E(r.side||"")}">${r.round}</div>`).join("");
  $("sb-body").innerHTML=SB_TAB=="damage"?sbDamage(v):SB_TAB=="timeline"?sbTimeline(v):sbBoard(v);
  document.querySelectorAll("#sb-body [data-dr]").forEach(b=>b.onclick=()=>{if(b.dataset.dr){SB_DR=Number(b.dataset.dr);sbRefresh()}});
- $("sb-foot").textContent=(SB_TAB=="board"?`Impact: this match so far (1.00 = your lobbies' average). FK-FD: first kills and deaths. SRV: rounds survived. Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}). `:SB_TAB=="damage"?"Head / body / limb hits, from Siege's own damage report. ":"Your rounds, newest first: kills (gold: headshot), deaths, damage dealt / taken. ")+(SB_INTERACTIVE?"Drag the top to move it, the corner (or the wheel) to resize it · middle-click or × to close.":"Middle-click it to move, resize or click it.")}
+ $("sb-foot").textContent=(SB_TAB=="board"?`Impact: this match so far (1.00 = your lobbies' average). OK-OD: opening kills and deaths (the round's first kill). Opponents' numbers come from the kill feed. SRV: rounds survived. Season: matches · win % · K/D from matches the app recorded (${v.season||"this season"}). `:SB_TAB=="damage"?"Head / body / limb hits, from Siege's own damage report. ":"Your rounds, newest first: kills (gold: headshot), deaths, damage dealt / taken. ")+(SB_INTERACTIVE?"Drag the top to move it, the corner (or the wheel) to resize it · middle-click or × to close.":"Middle-click it to move, resize or click it.")}
 // the panel is sized by its content; the app makes the window that size times the player's scale
 let SB_NAT=null,SB_SIZE=null,sbFitT=null;
 // its natural size: as wide and tall as its content at 10 pt

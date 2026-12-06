@@ -1,6 +1,9 @@
 /** The Team tab, messages, snapshots, the team folder view, layouts export and the overlay's view
  * (r6playbook/app/server.py routes), answered from api/teamService.ts. */
 import { UserError } from "../../core/errors";
+import { mapName } from "../../core/gepMatch";
+import { pickBan } from "../../core/pickban";
+import { stored } from "../../core/replays";
 import * as coach from "../coach";
 import { ApiServer, HttpError } from "../server";
 import * as ts from "../teamService";
@@ -15,6 +18,11 @@ export function teamRoutes(api: ApiServer, c: coach.Ctx, log: (l: string) => voi
   api.on("GET", "/api/teamfolder", () => ts.teamfolderView(c));
   api.on("GET", "/api/layouts", (req) => ts.layoutsView(c, req.query.get("folder")));
   api.on("GET", "/api/overlay", (req) => ts.overlayView(c, req.query.get("map"), req.query.get("side")));
+  // the in-game playbook's Pick / Ban panel (core/pickban.ts): the Overwolf app only
+  api.on("GET", "/api/pickban", (req) => {
+    const raw = req.query.get("map");
+    return pickBan(stored(c.replayStore), raw ? mapName(raw) || raw : null, req.query.get("side") === "defense" ? "defense" : "attack");
+  });
   const b = (req: any) => req.body || {};
   api.on("POST", "/api/team/save", (req) => ts.teamSave(c, b(req).team || {}));
   api.on("POST", "/api/team/week/send", (req) => ts.teamWeekSend(c, b(req).start));

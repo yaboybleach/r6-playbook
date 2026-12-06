@@ -22,9 +22,9 @@ import { homeRoutes } from "./api/routes/home";
 import { teamRoutes } from "./api/routes/team";
 import { writeSnapshot } from "./api/teamService";
 import { matchDetailRoutes } from "./api/routes/matchDetail";
-import { matchRoutes } from "./api/routes/matches";
+import { matchFile, matchRoutes } from "./api/routes/matches";
 import { staticRoutes } from "./api/routes/static";
-import { ApiServer } from "./api/server";
+import { ApiServer, HttpError, send } from "./api/server";
 import { clean as cleanHotkeys } from "./core/hotkeys";
 import { GameEventLog } from "./gep";
 import { PlaybookOverlay } from "./overlay";
@@ -33,7 +33,7 @@ import { setVideos } from "./api/settings";
 import { Shortcuts } from "./shortcuts";
 import * as sounds from "./sounds";
 import { scanInParts } from "./scanJob";
-import { Scoreboard } from "./scoreboard";
+import { cleanScoreboardKey, SCOREBOARD_KEYS, Scoreboard } from "./scoreboard";
 import { scoreboardView } from "./api/scoreboard";
 import { siegeRunning, watchSiege } from "./siegeProcess";
 import { runJob } from "./workers";
@@ -84,11 +84,14 @@ async function recorderSettings(): Promise<RecorderSettings> {
   return { folder: svc.folder, fps: Number(s.fps) || 60, mic: s.mic || null, monitor: s.monitor ? Number(s.monitor) : null };
 }
 
-// The in-game playbook (overlay): match found, bans and picks only (Settings: "overlay")
-const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false, (l) => log(l), path.join(DATA, "overlay.json"));
+// The in-game playbook (overlay): Pick / Ban and the plays, while the scoreboard's key is held outside
+// rounds (Settings: "overlay")
+const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => svc?.settings.overlay !== false,
+  () => SCOREBOARD_KEYS[cleanScoreboardKey(svc?.settings.scoreboard_key)] || "` or ~", (l) => log(l), path.join(DATA, "overlay.json"));
 
 // The in-game scoreboard: shown while the player holds its key (Settings: "scoreboard_key")
 const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l), path.join(DATA, "scoreboard.json"));
+scoreboard.routeTo(overlay); // outside rounds, the key shows the in-game playbook
 
 /** A recording Overwolf's recorder saved: the app takes it (remux, match record, scan). */
 async function recordingSaved(video: string): Promise<boolean> {
@@ -343,6 +346,26 @@ function start(): void {
       coachRoutes(api, apiCtx, (l) => log(l));
       teamRoutes(api, apiCtx, (l) => log(l));
       appRoutes(api, svc, appShell);
+      // the Home card's still from the recording (/thumb/<match id>/<seconds>), cached in recorded/thumbs
+      api.on("GET", "/thumb/*", async (req, res) => {
+        const [id, t] = req.path.split("/").slice(2).map(Number);
+        if (!Number.isInteger(id) || !Number.isFinite(t)) throw new HttpError(400, "bad time");
+        const video = matchFile(apiCtx.db, id, "video");
+        if (!video) throw new HttpError(404, "no picture");
+        const at = Math.max(0, Math.round(t * 10) / 10);
+        const out = path.join(dataPath("recorded"), "thumbs", `${path.parse(video).name}_${at.toFixed(1)}.jpg`);
+        if (!fs.existsSync(out)) {
+          let p = thumbs.get(out);
+          if (!p) {
+            p = runJob({ kind: "thumb", video, start: at, out, dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: "" }, () => {}, `thumb-${thumbs.size}`)
+              .done.catch((e) => (log(`thumbnail: ${String(e?.message || e).split(/\r?\n/)[0]}`), false))
+              .finally(() => thumbs.delete(out));
+            thumbs.set(out, p);
+          }
+          if (!(await p) || !fs.existsSync(out)) throw new HttpError(404, "no picture");
+        }
+        send(res, 200, fs.readFileSync(out), "image/jpeg");
+      });
       api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
       // a middle click on the scoreboard (or its close button): take the mouse, or give it back
       api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));
@@ -397,6 +420,7 @@ function start(): void {
 // ---- matches from game events (core/gepMatch, ported from r6playbook/gep_match.py) ---------------
 
 /** The data the app's own API reads and writes (all in %LOCALAPPDATA%\R6 Playbook). */
+const thumbs = new Map<string, Promise<any>>(); // stills being made (one job per picture)
 const apiCtx = {
   db: dataPath("history.db"), replayStore: dataPath("replays"), scrimStore: dataPath("scrims.json"), settings: dataPath("app_settings.json"),
   profile: dataPath("profile.json"), playbookDir: dataPath(),
@@ -421,6 +445,7 @@ const hooks: Hooks = {
   rebindHotkeys: () => {
     shortcuts?.bind(cleanHotkeys(svc.settings.hotkeys));
     scoreboard.bind();
+    void overlay.refresh();
   },
   changed: () => {},
   notify: (title, text) => {

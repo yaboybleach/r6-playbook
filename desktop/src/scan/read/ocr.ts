@@ -46,8 +46,20 @@ const same = (a: Img, b: Img) => a.data.length === b.data.length && a.data.every
 
 /** Tesseract on a prepared (dark text on light) image; "" with no OCR. Identical images read
  * moments ago get that read again (as the Python scanner's cache does). */
+/** Time spent in Tesseract (ms) and calls that ran it, for the scan log's time breakdown. */
+export const ocrTime = { ms: 0, calls: 0 };
+
 export async function ocr(a: Img, psm = 7, whitelist: string | null = null): Promise<string> {
   if (!api) return "";
+  const t0 = performance.now();
+  try {
+    return await ocrRun(a, psm, whitelist);
+  } finally {
+    ocrTime.ms += performance.now() - t0;
+  }
+}
+
+async function ocrRun(a: Img, psm: number, whitelist: string | null): Promise<string> {
   const k = key(a, psm, whitelist);
   for (let i = recent.length - 1; i >= 0; i--) if (recent[i][0] === k && same(recent[i][1], a)) return recent[i][2];
   if (curPsm !== String(psm) || curWl !== (whitelist || "")) {

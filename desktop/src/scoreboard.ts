@@ -1,6 +1,7 @@
 /**
  * The in-game scoreboard: shown only while the player holds its key (` or ~ by default; Settings:
- * "scoreboard_key"), like Siege's own scoreboard, and gone when it's let go. Nothing opens it but
+ * "scoreboard_key") in a round, like Siege's own scoreboard, and gone when it's let go. Outside rounds
+ * the same key shows the in-game playbook instead (overlay.ts: Pick / Ban, and the plays). Nothing opens it but
  * the player, so it never stays over the game on its own (Overwolf's overlay rules).
  *
  * It's an Overwolf overlay window with the page's ?view=scoreboard (data: api/scoreboard.ts),
@@ -33,6 +34,13 @@ export const cleanScoreboardKey = (v: any) => (typeof v === "string" && v in SCO
 
 type Log = (line: string) => void;
 
+/** Where the key goes when it isn't for the scoreboard: the in-game playbook (overlay.ts), outside
+ * rounds. */
+export interface KeyRoute {
+  wants(): boolean;
+  hold(down: boolean): void;
+}
+
 export class Scoreboard {
   private api: any = null;
   private win: any = null;
@@ -41,6 +49,8 @@ export class Scoreboard {
   private interactive = false;
   private exclusive = false;
   private bound = "";
+  private route: KeyRoute | null = null;
+  private routed = false; // the key that's down went to the route
   private pos: { x: number; y: number } | null = null;
   private size: [number, number] = [W0, H0]; // the window's size
   private chosen: [number, number] | null = null; // the size the player dragged it to (kept)
@@ -63,6 +73,11 @@ export class Scoreboard {
       this.injected = false;
       this.close();
     });
+  }
+
+  /** The key outside rounds goes to the in-game playbook. */
+  routeTo(r: KeyRoute): void {
+    this.route = r;
   }
 
   attach(api: any): void {
@@ -98,8 +113,17 @@ export class Scoreboard {
     }
     try {
       const on = (_k: any, state: string) => {
-        if (state !== "pressed") return void this.release();
+        if (state !== "pressed") {
+          if (!this.routed) return void this.release();
+          this.routed = false;
+          return void this.route!.hold(false);
+        }
         if (this.interactive) return void this.setInteractive(false); // the key again ends it
+        if (this.route?.wants()) {
+          // not a round: the in-game playbook (Pick / Ban, and the plays in a match)
+          this.routed = true;
+          return void this.route.hold(true);
+        }
         void this.show();
       };
       this.api.hotkeys.register({ name: NAMES[0], keyCode: key, passthrough: true }, on);

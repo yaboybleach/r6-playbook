@@ -18,7 +18,7 @@ import { HudModel } from "./read/hud";
 import { Layout, availableLayouts, loadLayout } from "./read/layout";
 import { MOTION_GAP, estimate } from "./read/motion";
 import * as o from "./read/ocr";
-import { VideoFrames } from "./video";
+import { convertTime, VideoFrames } from "./video";
 
 type Log = (l: string) => void;
 
@@ -97,6 +97,7 @@ export class FrameReader {
   private lineup = new o.LineupReader();
   private objective = new o.ObjectiveReader();
   ocrCalls = 0;
+  hudMs = 0; // time in the HUD model (the scan log's time breakdown)
   constructor(public layout: Layout, public useOcr = true, public hud: HudModel | null = null) {}
 
   private roi(f: Img, name: string) {
@@ -187,7 +188,11 @@ export class FrameReader {
       r.lineup = await this.lineup.read(f);
       r.objective = r.lineup ? await this.objective.read(f) : "";
     }
-    if (this.hud) Object.assign(r, await this.hud.read(f));
+    if (this.hud) {
+      const t0 = performance.now();
+      Object.assign(r, await this.hud.read(f));
+      this.hudMs += performance.now() - t0;
+    }
     Object.assign(r, d.readIcons(f, lay));
     r.team = r.clock_s != null ? d.readTeam(f, lay) : "";
     r.enemy_ops = this.enemyOpsOf(f, r);
@@ -391,20 +396,39 @@ export async function readPart(video: string, layoutName: string, start: number,
     const prog = new Progress(opts.progress, "reading", times.length);
     const rows: any[] = [];
     const t0 = Date.now();
-    for (const t of times) {
+    const ms = { decode: 0, read: 0, motion: 0 }, ocr0 = o.ocrTime.ms, conv0 = convertTime.ms, copy0 = convertTime.copy;
+    // the frames come in order (one at() at a time), each fetched while the one before is being read:
+    // decoding and the copy from the graphics card run alongside the HUD model and OCR
+    const motionAt = (t: number) => (t + MOTION_GAP < src.duration ? src.at(t + MOTION_GAP) : Promise.resolve(null));
+    let next: Promise<Img | null> | null = times.length ? src.at(times[0]) : null;
+    for (let i = 0; i < times.length; i++) {
+      const t = times[i];
       if (opts.stop?.()) throw new Error("stopped");
-      const f0 = await src.at(t);
+      let t1 = performance.now();
+      const f0 = await next!;
       if (!f0) break;
       const f = { ...f0, data: f0.data.slice() };
+      ms.decode += performance.now() - t1;
+      const laterP = motionAt(t);
+      t1 = performance.now();
       const row: any = { video_s: r2(t), ...(await reader.read(f)) };
-      const later = t + MOTION_GAP < src.duration ? await src.at(t + MOTION_GAP) : null;
+      ms.read += performance.now() - t1;
+      t1 = performance.now();
+      const later = await laterP;
+      ms.decode += performance.now() - t1;
+      next = i + 1 < times.length ? src.at(times[i + 1]) : null; // (later's pixels are its own: at() makes a new image each time)
+      t1 = performance.now();
       row._motion = later ? estimate(f, later, layout).state : "unclear";
+      ms.motion += performance.now() - t1;
       rows.push(row);
       prog.step();
     }
+    await next?.catch(() => null); // (a fetch started for a frame that wasn't needed)
     prog.done = prog.total;
     prog.flush();
     opts.log?.(`${rows.length} frames from ${start}-${end} s in ${((Date.now() - t0) / 1000).toFixed(1)}s (${reader.ocrCalls} OCR calls)`);
+    const ocrMs = o.ocrTime.ms - ocr0, s_ = (x: number) => (x / 1000).toFixed(1) + "s";
+    opts.log?.(`  time: waiting for frames ${s_(ms.decode)} (to BGR ${s_(convertTime.ms - conv0)}, of it copying ${s_(convertTime.copy - copy0)}, ${src.lastFormat}), reading ${s_(ms.read)} (OCR ${s_(ocrMs)}, HUD model ${hud ? `${s_(reader.hudMs)} on ${hud.device}` : "off"}, the rest ${s_(ms.read - ocrMs - reader.hudMs)}), motion ${s_(ms.motion)}`);
     return rows;
   } finally {
     src.close();
