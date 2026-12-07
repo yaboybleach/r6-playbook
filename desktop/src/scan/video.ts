@@ -13,7 +13,7 @@ import { Img, img } from "./read/cv";
 import { avcColor } from "./sps";
 import { i420ToBgr } from "./yuv";
 
-export const SEEK_AHEAD_S = 4.0, EPS = 1e-6;
+export const SEEK_AHEAD_S = 4.0, EPS = 1e-6, FLUSH_WAIT_MS = 10000;
 /** The decoder: software by default (bit-exact like FFmpeg; GPU decoders aren't always). */
 /** The graphics card's video decoder when there is one (about 3x faster than software here, and the
  * game's own GPU work doesn't use it; WebCodecs falls back to software by itself). H.264 decoding is
@@ -176,7 +176,12 @@ export class VideoFrames {
       }
       if (!this.flushed) {
         this.flushed = true;
-        await this.decoder.flush();
+        // at the end of the file the decoder hands back its last frames; its flush can also never
+        // settle (seen 2026-12-06 with the hardware decoder while Siege ran: a scan hung 4 frames from
+        // the end), so after FLUSH_WAIT_MS whatever came out is the end
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([this.decoder.flush().catch(() => {}), new Promise<void>((res) => (timer = setTimeout(res, FLUSH_WAIT_MS)))]);
+        clearTimeout(timer);
         continue;
       }
       return null;

@@ -12,6 +12,8 @@ import { scanParts } from "./scan/scanner";
 import type { WorkerJob } from "./worker";
 import { Running, runJob } from "./workers";
 
+const STALL_MS = 5 * 60 * 1000;
+
 export interface ScanPaths { dataDir: string; model: string; tessdata: string }
 
 function writeProgress(file: string, stage: string): void {
@@ -44,11 +46,34 @@ export function scanInParts(video: string, out: string, progress: string, jobs: 
     log(`reading in ${parts.length} part${parts.length > 1 ? "s" : ""} at once`);
     writeProgress(progress, "reading");
     let chunks: any[][];
+    // a part whose progress hasn't moved for STALL_MS is stuck (a decoder that never answers): the
+    // scan fails instead of holding the queue forever
+    let stalled = "";
+    const seen = new Map<number, [string, number]>();
+    const watch = setInterval(() => {
+      parts.forEach((_, i) => {
+        let now = "";
+        try {
+          now = fs.readFileSync(`${progress}.p${i}`, "utf8");
+        } catch {
+          /* not written yet */
+        }
+        const was = seen.get(i);
+        if (!was || was[0] !== now) seen.set(i, [now, Date.now()]);
+        else if (!stalled && Date.now() - was[1] > STALL_MS) {
+          stalled = `part ${i + 1} stopped moving (${now.trim() || "no progress"}) for ${STALL_MS / 60000} minutes`;
+          log(stalled);
+          stopAll();
+        }
+      });
+    }, 15000);
     try {
       chunks = await Promise.all(parts.map(([a, b], i) => start({ kind: "read", video, layout: lay.layout, start: a, end: b, progress: `${progress}.p${i}` }, parts.length > 1 ? `part ${i + 1}: ` : "", `scan-part-${i + 1}`)));
     } catch (e) {
       stopAll(); // one part failed: the others stop too
-      throw e;
+      throw stalled ? new Error(stalled) : e;
+    } finally {
+      clearInterval(watch);
     }
     for (let i = 0; i < parts.length; i++) fs.rmSync(`${progress}.p${i}`, { force: true });
     const rows = chunks.flat().sort((a, b) => a.video_s - b.video_s);
