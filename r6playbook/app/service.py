@@ -2591,14 +2591,18 @@ def _clock_txt(c, prep=False) -> str:
 def _scan_rows(prefix: str, mode: str) -> dict:
     """What the scan read, per round: fights, scored moments, your kill pop-ups and deaths, and
     your callouts (as the callouts setting shows them)."""
+    from ..tips import stage_tag
     rounds: dict = {}
+    fights = {str(f.get("fight") or ""): f for f in _csv(prefix + "_fights.csv")}
     for p in _csv(prefix + "_plays.csv"):
         k = p.get("kills") or "0"
+        tag = stage_tag(fights.get(str(p.get("fight") or ""), {}))
         rounds.setdefault(str(p["round"]), []).append({
             "src": "scan", "kind": "play", "t": _num(p.get("fight_start_s") or p.get("start_s")),
             "clock": _clock_txt(p.get("clock")), "pts": _num(p.get("score")),
             "what": f"Fight · {p.get('outcome') or '?'} · {p.get('room') or 'room ?'}"
-                    + (f" · {k} kill{'s' if k != '1' else ''}" if k not in ("", "0") else ""),
+                    + (f" · {k} kill{'s' if k != '1' else ''}" if k not in ("", "0") else "")
+                    + (f" · {tag}" if tag else ""),
             "detail": p.get("reasons") or ""})
     for it in _csv(prefix + "_items.csv"):
         call = it.get("item") == "callout"

@@ -55,6 +55,13 @@ class Layout:
         x0, y0, x1, y1 = self.box(name, w, h)
         return x0 / w, y0 / h, x1 / w, y1 / h
 
+    def status_slots(self, w: int, h: int) -> list[tuple[tuple[int, int, int, int], tuple[int, int, int, int]]]:
+        """Status-effect slots left to right: (the slot's box with its ring, the inner box with the glyph)."""
+        s = self.base["status_slots"]
+        y, r, g = s["y"], s["ring"], s["glyph"]
+        return [(self._place(s["anchor"], [c - r, y - r, c + r, y + r], w, h),
+                 self._place(s["anchor"], [c - g, y - g, c + g, y + g], w, h)) for c in s["centers"]]
+
     def slots(self, side: str, w: int, h: int) -> list[tuple[int, int, int, int]]:
         """Pixel rectangles of the five roster slots, left to right. side: 'enemy' or 'own'."""
         r = self.base["roster"]

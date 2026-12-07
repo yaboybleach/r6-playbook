@@ -22,7 +22,7 @@ CHECK_NAMES = {
     "reload": "Reload discipline", "prep intel": "Prep intel (attack)",
     "intel": "Attackers identified", "setup": "Setup (prep)", "unique": "Unique gadget",
     "unused": "Unused gadgets", "wasted": "Wasted utility", "stale hold": "Holding too long",
-    "operator": "Operator gadget", "lion": "Lion scans",
+    "operator": "Operator gadget", "lion": "Lion scans", "detected": "Enemy detection (response)",
 }
 CHECK_RE = re.compile(r"(\w+) ([+-]\d+): ")
 

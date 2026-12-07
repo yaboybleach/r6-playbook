@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { setDataDir } from "../../src/core/gameData";
 import { loadCv } from "../../src/scan/read/cv";
 import { loadFrame } from "./frame";
+import * as st from "../../src/scan/read/status";
 import * as d from "../../src/scan/read/detectors";
 import { loadLayout } from "../../src/scan/read/layout";
 
@@ -29,7 +30,7 @@ describe.runIf(process.env.R6PB_PARITY === "1" && fs.existsSync(path.join(DIR, "
         health: d.readHealth(f, lay), weapon_rows: Object.fromEntries([...rows].map(([k, v]) => [String(k), v])), ammo_1: d.readAmmo(f, lay, 1), ammo_2: d.readAmmo(f, lay, 2),
         enemies: d.readRoster(f, lay, "enemy"), team_roster: d.readRoster(f, lay, "own"), drone_view: d.isDroneView(f, lay), drone_lost_score: d.droneLostScore(f, lay),
         lion: d.lionScanScore(f, lay), planted: d.isPlanted(f, lay), lineup: d.isLineup(f), versus_present: d.versusPresent(f), ...d.readIcons(f, lay),
-        team: d.readTeam(f, lay), enemy_ops: d.readTeam(f, lay, "enemy"),
+        team: d.readTeam(f, lay), enemy_ops: d.readTeam(f, lay, "enemy"), status: st.readStatus(f, lay), alert_present: st.alertPresent(st.alertMask(f, lay)),
       };
       for (const [k, want] of Object.entries<any>(fr.res)) {
         const got = ts[k];

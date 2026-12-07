@@ -42,6 +42,57 @@ const uniqueUnused = (r: any) => (f(r.unique_left, 0) || 0) > 0;
 const uniqueNotJustUsed = (r: any) => !(f(r.unique_used_info_window, 0) || 0);
 const openingFight = (r: any) => f(r.team_alive) === 5 && f(r.enemies_alive) === 5;
 
+/** Stages of the action phase (the user's, 2026-12-07; tips.STAGES): by the round clock at the fight's
+ * start. After the plant the clock is the defuser's, so a fight then is in the Plant stage. */
+export const STAGES: [string, string, string, number | null][] = [
+  ["opening", "Opening", "the first 30 s", 150],
+  ["early", "Early", "2:30–2:00", 120],
+  ["mid", "Mid", "2:00–1:00", 60],
+  ["late", "Late", "1:00–0:30", 30],
+  ["plant", "Plant", "the last 30 s", null],
+];
+const STAGE_ADVICE: Record<string, string> = {
+  "opening|attack":
+    "The Opening is for quick picks that give your team the numbers. Take those duels with a teammate ready to trade, and drone first so the pick is on your terms.",
+  "opening|defense":
+    "The Opening is for quick picks that give your team the numbers. Take early duels only from a spot you've prepared, with an escape, so a lost one doesn't hand them the advantage.",
+  "early|attack":
+    "Early is for finding out how they plan to win: where the anchors and roamers are. Learn that before you commit, and if you lost someone in the Opening, win the numbers back with picks you're sure of.",
+  "early|defense":
+    "Early is for reading their win condition: where they're droning and breaching. If you lost a player in the Opening, pick fights that win the numbers back instead of trading evenly.",
+  "mid|attack":
+    "Mid is for building pressure and angles for the late push, not for forcing the round: take space with utility and keep the team alive.",
+  "mid|defense":
+    "Mid is for building pressure and angles to set up your hold: deny their space with utility instead of taking risky duels.",
+  "late|attack":
+    "Late is when the pressure turns into an opening for the plant: fight for the plant spot, not for kills away from it.",
+  "late|defense":
+    "Late is when the pressure turns into plays: kill the defuser carrier and deny the pickup.",
+  "plant|attack":
+    "In the Plant stage, if your team opened angles for the plant, take it: play the plant, not the duel.",
+  "plant|defense":
+    "In the Plant stage, if you denied the carrier, hold the case and play for time: they have to come to you. If they still have the defuser, keep them out of site until the timer forces a rushed plant, then take the initiative and kill them.",
+};
+/** The fight's stage ("opening" ... "plant"), or null without a clock. */
+export function stage(r: any): string | null {
+  if (r.after_plant_s != null && r.after_plant_s !== "") return "plant";
+  const c = f(r.clock);
+  if (c === null) return null;
+  return STAGES.find(([, , , lo]) => lo === null || c >= lo)![0];
+}
+/** Your team's players alive minus theirs when the fight started. */
+export function margin(r: any): number | null {
+  const team = f(r.team_alive), enemies = f(r.enemies_alive);
+  return team === null || enemies === null ? null : team - enemies;
+}
+/** The fight's stage and the numbers for the match timeline: "Late, 4v2" ("" when unknown). */
+export function stageTag(r: any): string {
+  const sid = stage(r), name = STAGES.find(([s]) => s === sid)?.[1] ?? null;
+  const team = f(r.team_alive), enemies = f(r.enemies_alive);
+  const nums = team !== null && enemies !== null ? `${Math.trunc(team)}v${Math.trunc(enemies)}` : null;
+  return [name, nums].filter(Boolean).join(", ");
+}
+
 interface Kind { id: string; title: string; subset: (r: any) => boolean; situation: (r: any) => boolean; bad: (r: any) => boolean; evidence: string; advice: string; good_label: string }
 
 export const KINDS: Kind[] = [
@@ -82,6 +133,47 @@ const ROLE_FOCUS: Record<string, Record<string, number>> = {
   roaming_on_defense: { anchor: 1.6, support: 1.4, trapper: 1.4, anti_gadget: 1.4, roamer: 0.5 }, breach_unused: { hard_breach: 1.6, soft_breach: 1.4 },
   intel_unused: { intel: 1.6 }, opening_off_entry: { support: 1.5, hard_breach: 1.5, intel: 1.3 },
 };
+// one kind per stage and side: your fights in that stage vs your other fights on that side
+for (const [sid, name, when] of STAGES)
+  for (const side of ["attack", "defense"]) {
+    KINDS.push({
+      id: `stage_${sid}_${side}`, title: `${name} stage on ${side}`, subset: (r) => contact(r) && r.side === side && stage(r) !== null, situation: (r) => stage(r) === sid, bad: died,
+      evidence: `On ${side} in the ${name} stage (${when}) you died in {a_bad} of {a_n} fights ({ra}). In your other ${side} fights: {b_bad} of {b_n} ({rb}).`,
+      advice: STAGE_ADVICE[`${sid}|${side}`], good_label: `${side} fights in other stages that you won`,
+    });
+    KIND_SIDE[`stage_${sid}_${side}`] = side;
+  }
+
+/** Man advantage (the user's rules): two or more players up or down. [id, title, side, up/down, situation, evidence, advice, good label] */
+export const ADVANTAGE: string[][] = [
+  ["defense_up_two", "Starting fights when up two on defense", "defense", "up", "started",
+    "Up two or more on defense, you died in {a_bad} of {a_n} fights you started ({ra}). Fights they started: {b_bad} of {b_n} ({rb}).",
+    "Up two on defense, play safer and make the attackers move: hold your angles and let them come to you.",
+    "fights they started that you won"],
+  ["defense_down_two", "Waiting when down two on defense", "defense", "down", "waited",
+    "Down two or more on defense, you died in {a_bad} of {a_n} fights you let them start ({ra}). Fights you started: {b_bad} of {b_n} ({rb}).",
+    "Down two on defense, waiting lets them take the site on their terms: take the initiative, isolate one attacker at a time and close the gap.",
+    "fights you started that you won"],
+  ["attack_up_two", "Fighting without utility when up two on attack", "attack", "up", "no_utility",
+    "Up two or more on attack, you died in {a_bad} of {a_n} fights with no utility first ({ra}). With utility: {b_bad} of {b_n} ({rb}).",
+    "Up two on attack, flood the site with utility and go for a fast plant with as much control as you can.",
+    "fights with utility first that you won"],
+  ["attack_down_two", "Starting fights when down two on attack", "attack", "down", "started",
+    "Down two or more on attack, you died in {a_bad} of {a_n} fights you started ({ra}). Fights they started: {b_bad} of {b_n} ({rb}).",
+    "Down two on attack, use the time: set traps, let the defenders come to you, and pick off the ones who leave site to hunt you.",
+    "fights they started that you won"],
+];
+const ACTS: Record<string, (r: any) => boolean> = { started, waited: (r) => !started(r), no_utility: (r) => !usedUtility(r) };
+for (const [id, title, side, way, act, evidence, advice, good] of ADVANTAGE) {
+  KINDS.push({
+    id, title, subset: (r) => {
+      const m = margin(r);
+      return contact(r) && r.side === side && m !== null && (way === "up" ? m >= 2 : m <= -2);
+    }, situation: ACTS[act], bad: died, evidence, advice, good_label: good,
+  });
+  KIND_SIDE[id] = side;
+}
+
 const OFF_ROLE_FOCUS = 1.2;
 const ROLE_ADVICE: Record<string, string> = {
   "push_without_info|fragger": "As the entry, ask for a drone or a callout on the room before you go: your trade can't save a push into a crossfire nobody saw.",

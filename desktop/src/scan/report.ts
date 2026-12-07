@@ -9,13 +9,13 @@ import { Break, REGULATION, breakAt, breaks } from "../core/rounds";
 import { Loadout } from "./loadout";
 import { CHECK_OF, RULES, STAGES, STAGE_NAMES } from "./plays";
 
-export const REPORT_V = 9; // 9: stricter play scoring
+export const REPORT_V = 10; // 9: stricter play scoring; 10: enemy detection items
 export const CHECK_NAMES: Record<string, string> = {
   info: "Info before entering", utility: "Utility before fights", engagement: "Engagement", initiative: "Shot first", outcome: "Fight result",
   intel_after: "Intel after fights", health: "Pushing while hurt", "site found": "Site found by your drone", callout: "Callouts", refrag: "After a kill",
   numbers: "Low-HP entry with the numbers", reload: "Reload discipline", "prep intel": "Prep intel (attack)", intel: "Attackers identified",
   setup: "Setup (prep)", unique: "Unique gadget", unused: "Unused gadgets", wasted: "Wasted utility", "stale hold": "Holding too long",
-  operator: "Operator gadget", lion: "Lion scans",
+  operator: "Operator gadget", lion: "Lion scans", detected: "Enemy detection (response)",
 };
 const CHECK_RE = /^(\w+) ([+-]\d+): /;
 

@@ -89,3 +89,42 @@ def test_history_knows_a_scan_by_its_file_name(tmp_path):
     assert history.stale(con, str(c / name))
     history.ingest(con, str(c / name))
     assert history.match_count(con) == 1 and len(history.fights(con)) == 2
+
+
+def test_stages_by_the_round_clock():
+    """The user's stages (docs/plan_stages.md): Opening 3:00-2:30, Early 2:30-2:00, Mid 2:00-1:00,
+    Late 1:00-0:30, Plant the last 30 s or anything after the plant."""
+    assert [tips.stage({"clock": c}) for c in (180, 150, 149, 120, 119, 60, 59, 30, 29, 0)] == \
+        ["opening", "opening", "early", "early", "mid", "mid", "late", "late", "plant", "plant"]
+    assert tips.stage({"clock": "40", "after_plant_s": "5.0"}) == "plant"
+    assert tips.stage({}) is None
+
+
+def test_a_stage_you_lose_fights_in_becomes_a_tip():
+    late = [fight(side="defense", clock="45", outcome="died", start_s=str(10 * i)) for i in range(10)]
+    rest = [fight(side="defense", clock="140")] * 20 + [fight(side="defense", clock="140", outcome="died")] * 2
+    t = next(t for t in tips.find_tips(late + rest) if t.id == "stage_late_defense")
+    assert t.status == "tip" and t.title == "Late stage on defense"
+    assert "Late stage (1:00–0:30) you died in 10 of 10" in t.evidence
+    assert "kill the defuser carrier" in t.advice
+
+
+def test_man_advantage_tips():
+    """Up two on defense: starting fights is the mistake; down two on attack: so is starting them."""
+    up = ([fight(side="defense", team_alive="5", enemies_alive="3", outcome="died", start_s=str(i)) for i in range(8)]
+          + [fight(side="defense", team_alive="5", enemies_alive="3", initiated="enemy")] * 10)
+    t = next(t for t in tips.find_tips(up) if t.id == "defense_up_two")
+    assert t.status == "tip" and "make the attackers move" in t.advice
+    down = ([fight(team_alive="2", enemies_alive="4", outcome="died", start_s=str(i)) for i in range(8)]
+            + [fight(team_alive="2", enemies_alive="4", initiated="enemy")] * 10)
+    t = next(t for t in tips.find_tips(down) if t.id == "attack_down_two")
+    assert t.status == "tip" and "set traps" in t.advice
+    even = [fight(side="defense", outcome="died")] * 10 + [fight(side="defense", initiated="enemy")] * 10
+    assert not [t for t in tips.find_tips(even) if t.id.endswith("_two")]
+
+
+def test_stage_tag_reads_stage_and_numbers():
+    assert tips.stage_tag({"clock": "45", "team_alive": "4", "enemies_alive": "2"}) == "Late, 4v2"
+    assert tips.stage_tag({"clock": "170", "after_plant_s": "12", "team_alive": "3", "enemies_alive": "3"}) == "Plant, 3v3"
+    assert tips.stage_tag({"clock": "170"}) == "Opening"
+    assert tips.stage_tag({}) == ""

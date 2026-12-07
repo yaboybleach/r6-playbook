@@ -18,6 +18,7 @@ import { HudModel } from "./read/hud";
 import { Layout, availableLayouts, loadLayout } from "./read/layout";
 import { MOTION_GAP, estimate } from "./read/motion";
 import * as o from "./read/ocr";
+import * as st from "./read/status";
 import { convertTime, VideoFrames } from "./video";
 
 type Log = (l: string) => void;
@@ -91,6 +92,8 @@ export class FrameReader {
   private labelText = "";
   private versusMask: Uint8Array | null = null;
   private versusText = "";
+  private alertMask: Uint8Array | null = null;
+  private alertText = "";
   private enemyKey: any = undefined;
   private enemyOps = "";
   private frames = 0;
@@ -145,6 +148,24 @@ export class FrameReader {
     return this.versusText;
   }
 
+  /** The red alert line above the crosshair: OCR'd only while red text is there and its pixels changed. */
+  private async alert(f: Img): Promise<string> {
+    const m = st.alertMask(f, this.layout);
+    if (!st.alertPresent(m)) {
+      this.alertMask = null;
+      return "";
+    }
+    const bits = m.data as Uint8Array, prev = this.alertMask;
+    if (prev && prev.length === bits.length) {
+      const [i, u] = iou(bits, prev);
+      if (u && i / u >= 0.85) return this.alertText;
+    }
+    this.alertMask = bits;
+    this.ocrCalls++;
+    this.alertText = await st.readAlert(m);
+    return this.alertText;
+  }
+
   private async death(f: Img): Promise<string> {
     if (share(whiteMask(this.roi(f, "death"))) < 0.03) return "";
     this.ocrCalls++;
@@ -172,6 +193,7 @@ export class FrameReader {
     const r: Record<string, any> = {
       enemies: d.readRoster(f, lay, "enemy"), team_roster: d.readRoster(f, lay, "own"), drone_view: Number(d.isDroneView(f, lay)),
       drone_lost: Number(d.isDroneLost(f, lay)), lion_scan: Number(d.isLionScan(f, lay)), planted: Number(d.isPlanted(f, lay)),
+      status: st.readStatus(f, lay),
     };
     const rows = d.weaponRows(f, lay);
     Object.assign(r, {
@@ -183,6 +205,10 @@ export class FrameReader {
       r.versus = r.clock_s != null ? await this.versus(f) : "";
       r.callout_raw = await this.callout(f);
       r.death = await this.death(f);
+      // who killed the player: the operator named on the death card
+      r.death_op = r.death ? await st.readDeathOp(f, lay) : "";
+      if (r.death) this.ocrCalls++;
+      r.alert = r.clock_s != null ? await this.alert(f) : "";
       if (!this.hud) r.popups = (await this.popups(f)).join("|");
       r.map_name = r.clock_s == null ? (await o.readMapName(f, lay)) || "" : "";
       r.lineup = await this.lineup.read(f);

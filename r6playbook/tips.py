@@ -110,6 +110,59 @@ def opening_fight(r) -> bool:
     return _f(r.get("team_alive")) == 5 and _f(r.get("enemies_alive")) == 5
 
 
+# Stages of the action phase (the user's, 2026-12-07; docs/plan_stages.md): by the round clock at
+# the fight's start. After the plant the clock is the defuser's, so a fight then is in the Plant stage.
+STAGES = [("opening", "Opening", "the first 30 s", 150), ("early", "Early", "2:30–2:00", 120),
+          ("mid", "Mid", "2:00–1:00", 60), ("late", "Late", "1:00–0:30", 30), ("plant", "Plant", "the last 30 s", None)]
+STAGE_ADVICE = {
+    ("opening", "attack"):
+        "The Opening is for quick picks that give your team the numbers. Take those duels with a teammate ready to trade, and drone first so the pick is on your terms.",
+    ("opening", "defense"):
+        "The Opening is for quick picks that give your team the numbers. Take early duels only from a spot you've prepared, with an escape, so a lost one doesn't hand them the advantage.",
+    ("early", "attack"):
+        "Early is for finding out how they plan to win: where the anchors and roamers are. Learn that before you commit, and if you lost someone in the Opening, win the numbers back with picks you're sure of.",
+    ("early", "defense"):
+        "Early is for reading their win condition: where they're droning and breaching. If you lost a player in the Opening, pick fights that win the numbers back instead of trading evenly.",
+    ("mid", "attack"):
+        "Mid is for building pressure and angles for the late push, not for forcing the round: take space with utility and keep the team alive.",
+    ("mid", "defense"):
+        "Mid is for building pressure and angles to set up your hold: deny their space with utility instead of taking risky duels.",
+    ("late", "attack"):
+        "Late is when the pressure turns into an opening for the plant: fight for the plant spot, not for kills away from it.",
+    ("late", "defense"):
+        "Late is when the pressure turns into plays: kill the defuser carrier and deny the pickup.",
+    ("plant", "attack"):
+        "In the Plant stage, if your team opened angles for the plant, take it: play the plant, not the duel.",
+    ("plant", "defense"):
+        "In the Plant stage, if you denied the carrier, hold the case and play for time: they have to come to you. If they still have the defuser, keep them out of site until the timer forces a rushed plant, then take the initiative and kill them.",
+}
+
+
+def stage(r) -> str | None:
+    """The fight's stage ('opening' ... 'plant'), or None without a clock."""
+    if r.get("after_plant_s") not in (None, ""):
+        return "plant"
+    c = _f(r.get("clock"))
+    if c is None:
+        return None
+    return next(sid for sid, _, _, lo in STAGES if lo is None or c >= lo)
+
+
+def margin(r) -> float | None:
+    """Your team's players alive minus theirs when the fight started."""
+    team, enemies = _f(r.get("team_alive")), _f(r.get("enemies_alive"))
+    return None if team is None or enemies is None else team - enemies
+
+
+def stage_tag(r) -> str:
+    """The fight's stage and the numbers for the match timeline: 'Late, 4v2' ('' when unknown)."""
+    sid = stage(r)
+    name = next((n for s, n, _, _ in STAGES if s == sid), None)
+    team, enemies = _f(r.get("team_alive")), _f(r.get("enemies_alive"))
+    nums = f"{int(team)}v{int(enemies)}" if team is not None and enemies is not None else None
+    return ", ".join(x for x in (name, nums) if x)
+
+
 @dataclass
 class Kind:
     """One kind of tip: in `subset`, fights where `situation` holds vs the rest, measured by `bad`."""
@@ -206,6 +259,44 @@ ROLE_FOCUS = {
     "intel_unused": {"intel": 1.6},
     "opening_off_entry": {"support": 1.5, "hard_breach": 1.5, "intel": 1.3},
 }
+# one kind per stage and side: your fights in that stage vs your other fights on that side
+for _sid, _name, _when, _ in STAGES:
+    for _side in ("attack", "defense"):
+        KINDS.append(Kind(f"stage_{_sid}_{_side}", f"{_name} stage on {_side}",
+                          (lambda side: lambda r: contact(r) and r.get("side") == side and stage(r) is not None)(_side),
+                          (lambda sid: lambda r: stage(r) == sid)(_sid), died,
+                          f"On {_side} in the {_name} stage ({_when}) you died in {{a_bad}} of {{a_n}} fights ({{ra}}). "
+                          f"In your other {_side} fights: {{b_bad}} of {{b_n}} ({{rb}}).",
+                          STAGE_ADVICE[(_sid, _side)], f"{_side} fights in other stages that you won"))
+        KIND_SIDE[f"stage_{_sid}_{_side}"] = _side
+
+# man advantage (the user's rules): two or more players up or down
+ADVANTAGE = [   # id, title, side, up/down, the situation, evidence, advice, what the good examples show
+    ("defense_up_two", "Starting fights when up two on defense", "defense", "up", "started",
+     "Up two or more on defense, you died in {a_bad} of {a_n} fights you started ({ra}). Fights they started: {b_bad} of {b_n} ({rb}).",
+     "Up two on defense, play safer and make the attackers move: hold your angles and let them come to you.",
+     "fights they started that you won"),
+    ("defense_down_two", "Waiting when down two on defense", "defense", "down", "waited",
+     "Down two or more on defense, you died in {a_bad} of {a_n} fights you let them start ({ra}). Fights you started: {b_bad} of {b_n} ({rb}).",
+     "Down two on defense, waiting lets them take the site on their terms: take the initiative, isolate one attacker at a time and close the gap.",
+     "fights you started that you won"),
+    ("attack_up_two", "Fighting without utility when up two on attack", "attack", "up", "no_utility",
+     "Up two or more on attack, you died in {a_bad} of {a_n} fights with no utility first ({ra}). With utility: {b_bad} of {b_n} ({rb}).",
+     "Up two on attack, flood the site with utility and go for a fast plant with as much control as you can.",
+     "fights with utility first that you won"),
+    ("attack_down_two", "Starting fights when down two on attack", "attack", "down", "started",
+     "Down two or more on attack, you died in {a_bad} of {a_n} fights you started ({ra}). Fights they started: {b_bad} of {b_n} ({rb}).",
+     "Down two on attack, use the time: set traps, let the defenders come to you, and pick off the ones who leave site to hunt you.",
+     "fights they started that you won"),
+]
+_ACTS = {"started": started, "waited": lambda r: not started(r), "no_utility": lambda r: not used_utility(r)}
+for _id, _title, _side, _way, _act, _ev, _adv, _good in ADVANTAGE:
+    KINDS.append(Kind(_id, _title,
+                      (lambda side, way: lambda r: contact(r) and r.get("side") == side and margin(r) is not None
+                       and (margin(r) >= 2 if way == "up" else margin(r) <= -2))(_side, _way),
+                      _ACTS[_act], died, _ev, _adv, _good))
+    KIND_SIDE[_id] = _side
+
 OFF_ROLE_FOCUS = 1.2
 ROLE_ADVICE = {
     ("push_without_info", "fragger"): "As the entry, ask for a drone or a callout on the room before you go: "

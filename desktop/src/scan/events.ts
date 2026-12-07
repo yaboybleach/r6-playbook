@@ -3,6 +3,7 @@ import { pyFixed, pyRound } from "../core/py";
 import { segment } from "../core/rounds";
 import { framesFromRows, kills } from "./killfeed";
 
+export const STATUS_GAP = 1.5, ALERT_GAP = 3.0, ALERT_EVENTS = ["lion_pinged", "spotted_by_scan", "revealed_to_deimos"];
 export const MAX_CLOCK = 180, SCAN_GAP = 3.0, POPUP_GAP = 2.0, KF_WITNESS_S = 2.0, BANNER_SURE = 4, HEALTH_CONFIRM_S = 2.0, MAX_FIRE_RATE = 15, RELOAD_S = 5.0, EST_GAP = 15;
 
 /** Keep a value only once it repeats n samples in a row; otherwise carry the last good one. */
@@ -268,6 +269,8 @@ export function build(rows: any[], side: string | null = null, roundSides: Map<a
     });
 
   let prevDrone = 0, prevDeath = "", killStack = 0, prevPlanted: any = null, rnd: any = undefined, droneRoom = "", lastScan = -1e9;
+  let killerDue = false;
+  events.push(...statusEvents(rows));
   const prev: Record<string, any> = { unique: null, secondary: null, drones: null, callout: null };
   const lastPop = new Map<string, number>(), plantedRounds = new Set<any>();
   for (const r of rows) {
@@ -281,7 +284,9 @@ export function build(rows: any[], side: string | null = null, roundSides: Map<a
       ev(r, r.drone_view ? "drone_on" : "drone_off", r.callout || "");
       prevDrone = r.drone_view;
     }
-    if (r.lion_scan) {
+    // on defense a scan with the status column reads the enemy's Lion from the status slots
+    // (statusEvents), so the old icon under the header is only kept for older scans
+    if (r.lion_scan && !(r.side === "defense" && r.status != null)) {
       if (r.video_s - lastScan > SCAN_GAP) ev(r, "lion_scan", r.side === "attack" ? "teammate" : r.side === "defense" ? "enemy" : "");
       lastScan = r.video_s;
     }
@@ -291,7 +296,14 @@ export function build(rows: any[], side: string | null = null, roundSides: Map<a
     }
     prevPlanted = r.planted ? r : null;
     if (r.drone_lost && r.side === "attack") ev(r, "drone_lost", droneRoom);
-    if (r.death && !prevDeath) ev(r, "death", "killed by " + r.death);
+    if (r.death && !prevDeath) {
+      ev(r, "death", "killed by " + r.death);
+      killerDue = true;
+    }
+    if (r.death_op && r.death && killerDue) {
+      ev(r, "killer", r.death_op); // the killer's operator, from the death card
+      killerDue = false;
+    }
     prevDeath = r.death || "";
     for (const k of ["unique", "secondary", "drones"]) {
       const v = r[k + "_stable"];
@@ -339,4 +351,51 @@ export function build(rows: any[], side: string | null = null, roundSides: Map<a
   }
   events.sort((a, b) => a.video_s - b.video_s);
   return [rows, events];
+}
+
+
+/** Status-slot icons and alert-line messages (read/status.ts) as events: "debuff" / "buff" when an
+ * icon appears (detail: its name), "debuff_end" / "buff_end" once it's gone for STATUS_GAP s, and one
+ * event per alert message. Unrecognised icons ("?") are left out. (events.status_events) */
+export function statusEvents(rows: any[]): any[] {
+  const out: any[] = [];
+  const live = new Map<string, [any, any]>(); // "kind/name" -> [first row, last row seen]
+  const lastAlert = new Map<string, number>();
+  const ev = (r: any, name: string, detail = "") => out.push({ video_s: r.video_s, clock_s: clockOf(r), round: r.round ?? null, phase: r.phase ?? null, event: name, detail });
+  const close = (key: string) => {
+    const [, last] = live.get(key)!;
+    live.delete(key);
+    const [kind, name] = key.split("/");
+    ev(last, kind + "_end", name);
+  };
+  const sorted = (keys: Iterable<string>) => [...keys].sort();
+  let rnd: any = undefined;
+  for (const r of rows) {
+    if ((r.round ?? null) !== rnd) {
+      for (const k of sorted(live.keys())) close(k);
+      rnd = r.round ?? null;
+    }
+    const t = r.video_s, seen = new Set<string>();
+    // only while the player's own HUD is up: after a death the spectator screen's tiles sit there
+    for (const part of String(r.health != null ? r.status || "" : "").split("|")) {
+      const i = part.indexOf(":"), name = i < 0 ? part : part.slice(0, i), colour = i < 0 ? "" : part.slice(i + 1);
+      if (name && name !== "?" && colour) seen.add(`${colour[0] === "r" ? "debuff" : "buff"}/${name}`);
+    }
+    for (const k of sorted(seen)) {
+      if (live.has(k)) live.get(k)![1] = r;
+      else {
+        live.set(k, [r, r]);
+        const [kind, name] = k.split("/");
+        ev(r, kind, name);
+      }
+    }
+    for (const k of sorted([...live.keys()].filter((k) => !seen.has(k) && t - live.get(k)![1].video_s > STATUS_GAP))) close(k);
+    const a = r.alert || "";
+    if (ALERT_EVENTS.includes(a)) {
+      if (t - (lastAlert.get(a) ?? -1e9) > ALERT_GAP) ev(r, a);
+      lastAlert.set(a, t);
+    }
+  }
+  for (const k of sorted(live.keys())) close(k);
+  return out;
 }

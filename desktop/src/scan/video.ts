@@ -193,8 +193,10 @@ export class VideoFrames {
     this.reset();
     this.ensureDecoder();
     // the last keyframe that starts at or before t (decode from there)
-    let k = 0;
-    for (let i = 0; i < this.samples.length; i++) if (this.samples[i].sync && this.samples[i].time <= t + EPS) k = i;
+    // (a recording cut mid-group starts with frames that need an earlier keyframe: the decoder
+    // refuses them, so before the first keyframe start at the first keyframe)
+    let k = Math.max(0, this.samples.findIndex((s) => s.sync));
+    for (let i = k; i < this.samples.length; i++) if (this.samples[i].sync && this.samples[i].time <= t + EPS) k = i;
     this.feedIdx = k;
     this.flushed = false;
     this.ended = false;

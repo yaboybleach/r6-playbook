@@ -488,3 +488,235 @@ def round_totals(fights: list[dict], rounds: list[tuple], extras: list[dict] | N
         out.append({"round": rnd, "side": side, "fights": sum(f["round"] == rnd for f in fights),
                     "scored": len(scored), "total": sum(scored) if scored else None})
     return out
+
+
+# ---- detected by an enemy ability (docs/plan_detection_scoring.md) ------------------------------
+# The status slots and alert line (r6playbook.status, events.status_events) show when an enemy's
+# ability found the player; these rules score what the player did about it.
+WEIGHTS.update({"lion_moved_unforced": -2, "snake_killed": 2, "snake_still_died": -2,
+                "dokkaebi_survived": 1, "dokkaebi_followup_win": 1, "dokkaebi_blew_low": -1,
+                "dokkaebi_died_unhealed": -2, "mute_jammer_death": -1, "spotted_still_died": -1,
+                "grim_killed_on_site": 1, "grim_marked_off_site": -1, "grim_fight_off_site": -2,
+                "jackal_still_died": -2, "jackal_moved_died": -1})
+LION_PING_PAD = (0.5, 1.0)   # s before / after Lion's icon a "PINGED" alert still belongs to it
+LION_FORCED_S = 0.5          # damage up to this long after the ping still forced the move
+SNAKE_WINDOW = 10.0          # s after Snake's radar to react
+DOKK_BLOW = (-1.0, 2.0)      # damage this close to the end of Dokkaebi's call: the phone blew
+DOKK_MIN_HP = 60             # the explosion does 40 plus a burn: below this it isn't worth it
+DOKK_SURVIVE = 3.0           # alive this long after the explosion = survived it
+DOKK_FOLLOWUP = 30.0         # a fight won or the round won this soon after: +1 more
+SPOT_ACT, SPOT_DIED = 5.0, 15.0   # spotted by scan: shoot and move within 5 s; died within 15 s
+JAMMED = ("deimos", "dokkaebi", "snake")   # detections Mute's jammers cancel
+STATUS_OP = {"snake": "solid-snake", "kona": "thunderbird"}   # status icon name -> operator key
+JACKAL_AFTER = 5.0           # a death this soon after Jackal's tracking ended still came from it (the last ping)
+GRIM_ROOM_S = 5.0            # the room read up to this long before the bees landed
+GRIM_AFTER = 1.0             # a fight or kill this soon after the mark ended still happened while marked
+STATUS_NAME = {"lion": "Lion", "snake": "Snake", "dokkaebi": "Dokkaebi", "deimos": "Deimos"}
+
+
+def _moved(rows: list[dict], a: float, b: float) -> bool:
+    """Two 'moving' motion readings in a row between a and b (one can be a misread)."""
+    prev = False
+    for r in rows:
+        if a <= r["video_s"] <= b and r.get("motion"):
+            m = r["motion"] == "moving"
+            if m and prev:
+                return True
+            prev = m
+    return False
+
+
+def _enemies_died(rows: list[dict], a: float, b: float) -> list[str]:
+    """Operators whose enemy roster slot turned dead (D) between a and b ('' when unknown)."""
+    before, out = None, []
+    for r in rows:
+        st = r.get("enemies") or ""
+        if len(st) != 5:
+            continue
+        if r["video_s"] < a:
+            before = st
+            continue
+        if r["video_s"] > b:
+            break
+        if before is not None:
+            ops = (r.get("enemy_ops") or "").split(",")
+            for i in range(5):
+                if before[i] != "D" and st[i] == "D" and i not in [x[0] for x in out]:
+                    out.append((i, ops[i] if i < len(ops) else ""))
+        before = st
+    return [op for _, op in out]
+
+
+def _revealed(rows: list[dict], op: str, before: float) -> bool:
+    return any(op in (r.get("enemy_ops") or "").split(",") for r in rows if r["video_s"] < before)
+
+
+def _room_at(rows: list[dict], t: float) -> str:
+    """The room the player was in at t (the last one read in the GRIM_ROOM_S before it)."""
+    room = ""
+    for r in rows:
+        if t - GRIM_ROOM_S <= r["video_s"] <= t + 0.5 and r.get("room_stable"):
+            room = r["room_stable"]
+    return room
+
+
+def score_detections(rows: list[dict], events: list[dict], fights: list[dict], sides: dict[int, str],
+                     lineups: dict | None = None, won: dict | None = None, sites: dict | None = None) -> list[dict]:
+    """One item ('detected') per time an enemy ability found the player, scored on the response:
+    Lion (moving into his live scan unforced), Snake (punish the radar cue), Dokkaebi (the phone:
+    hang up, or let it blow at enough health), Mute's jammers (dying to a jammable operator whose
+    ability hit you, with Mute on your team), spotted by a drone or camera (shoot it and move).
+    Deimos's mark is shown, not scored yet. lineups: round -> own team's operators; won: round ->
+    the round's result (the match record); sites: round -> the bomb site's rooms (defense).
+    Jackal's Eyenox: staying still while tracked and dying costs 2, moving and still dying 1.
+    Grim's bees: on site, being marked is fine and killing Grim while marked earns a point; off site,
+    being marked outside a fight costs a point and starting a fight while marked costs two."""
+    out = []
+    lineups, won, sites = lineups or {}, won or {}, sites or {}
+    by_round: dict = {}
+    for e in events:
+        by_round.setdefault(e.get("round"), []).append(e)
+    rows_by: dict = {}
+    for r in rows:
+        rows_by.setdefault(r.get("round"), []).append(r)
+
+    def item(rnd, e, name, pts, text):
+        out.append({"round": rnd, "video_s": e["video_s"], "clock": e.get("clock_s"), "item": "detected",
+                    "gadget": name, "score": pts, "reasons": text})
+
+    for rnd, ev in sorted(by_round.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)):
+        if not rnd:
+            continue
+        rr = rows_by.get(rnd, [])
+        end_t = rr[-1]["video_s"] if rr else None
+        death = next((e for e in ev if e["event"] == "death"), None)
+        death_t = death["video_s"] if death else None
+        damage = [e for e in ev if e["event"] == "damage"]
+        team = {o for o in (lineups.get(rnd) or []) if o}
+        segs = []
+        for e in ev:
+            if e["event"] == "debuff":
+                end = next((x for x in ev if x["event"] == "debuff_end" and x["detail"] == e["detail"]
+                            and x["video_s"] >= e["video_s"]), None)
+                segs.append((e, end["video_s"] if end else e["video_s"]))
+        for e, end in segs:
+            name, s = e["detail"], e["video_s"]
+            if name == "lion":
+                ping = next((x for x in ev if x["event"] == "lion_pinged"
+                             and s - LION_PING_PAD[0] <= x["video_s"] <= end + LION_PING_PAD[1]), None)
+                if ping is None:
+                    item(rnd, e, "lion", 0, "held still through Lion's scan")
+                elif any(s - 1.0 <= d["video_s"] <= ping["video_s"] + LION_FORCED_S for d in damage):
+                    item(rnd, ping, "lion", 0, "forced to move by damage during Lion's scan")
+                else:
+                    item(rnd, ping, "lion", WEIGHTS["lion_moved_unforced"],
+                         "moved during Lion's scan without being forced: you were detected")
+            elif name == "snake":
+                w1 = s + SNAKE_WINDOW
+                kills = [x for x in ev if x["event"] == "popup" and x["detail"] == "Kill" and s <= x["video_s"] <= w1]
+                reacted = _moved(rr, s, w1) or any(x["event"] == "shots" and s <= x["video_s"] <= w1 for x in ev)
+                victims = _enemies_died(rr, s, w1 + 1.0) if kills else []
+                if kills and "solid-snake" in victims:
+                    item(rnd, e, "snake", WEIGHTS["snake_killed"], "played off Snake's radar cue and killed him")
+                elif kills:
+                    item(rnd, e, "snake", 0, "kill after Snake's radar cue, but not on Snake" if all(victims)
+                         and victims else "kill after Snake's radar cue; the victim couldn't be confirmed")
+                elif death_t is not None and s <= death_t <= w1 and not reacted:
+                    item(rnd, e, "snake", WEIGHTS["snake_still_died"], "stood still after Snake's radar cue and died")
+                elif death_t is not None and s <= death_t <= w1:
+                    item(rnd, e, "snake", 0, "reacted to Snake's radar cue, but died")
+                else:
+                    item(rnd, e, "snake", 0, "survived Snake's radar cue")
+            elif name == "dokkaebi":
+                blow = next((d for d in damage if end + DOKK_BLOW[0] <= d["video_s"] <= end + DOKK_BLOW[1]), None)
+                if blow is None:
+                    item(rnd, e, "dokkaebi", 0, "hung up Dokkaebi's call")
+                    continue
+                hp = [r["health_stable"] for r in rr if s - 3.0 <= r["video_s"] <= s and r.get("health_stable") is not None]
+                hp_before = max(hp) if hp else None
+                bt = blow["video_s"]
+                healers = [x for x in ("doc", "thunderbird") if x in team]
+                ctx = f" ({' and '.join(h.title() for h in healers)} on your team)" if healers else ""
+                at = f" at {hp_before} HP" if hp_before is not None else ""
+                after = [r["health_stable"] for r in rr if r["video_s"] > bt and r.get("health_stable") is not None
+                         and (death_t is None or r["video_s"] < death_t)]
+                healed = any(b > a for a, b in zip(after, after[1:]))
+                if death_t is not None and death_t >= bt and not healed:
+                    item(rnd, blow, "dokkaebi", WEIGHTS["dokkaebi_died_unhealed"],
+                         f"let Dokkaebi's phone blow{at} and died without regaining HP{ctx}")
+                elif hp_before is not None and hp_before < DOKK_MIN_HP:
+                    item(rnd, blow, "dokkaebi", WEIGHTS["dokkaebi_blew_low"],
+                         f"let Dokkaebi's phone blow{at}: below {DOKK_MIN_HP} HP it isn't worth the risk")
+                elif death_t is not None and death_t - bt <= DOKK_SURVIVE:
+                    item(rnd, blow, "dokkaebi", 0, f"let Dokkaebi's phone blow{at}, but didn't survive it")
+                else:
+                    pts, why = WEIGHTS["dokkaebi_survived"], f"let Dokkaebi's phone blow{at} and survived: no more calls{ctx}"
+                    fw = any(f["round"] == rnd and f.get("outcome") == "won" and bt <= f["start_s"] <= bt + DOKK_FOLLOWUP
+                             for f in fights)
+                    rw = won.get(rnd) and end_t is not None and end_t - bt <= DOKK_FOLLOWUP
+                    if fw or rw:
+                        pts += WEIGHTS["dokkaebi_followup_win"]
+                        why += "; then won " + ("a fight" if fw else "the round") + f" within {DOKK_FOLLOWUP:.0f} s"
+                    item(rnd, blow, "dokkaebi", pts, why)
+            elif name == "deimos":
+                item(rnd, e, "deimos", 0, "marked by Deimos (not scored yet)")
+            elif name == "grim":
+                w1 = end + GRIM_AFTER
+                room, site = _room_at(rr, s), [x.lower() for x in sites.get(rnd) or () if x]
+                # fights going on while marked: already under way, or started during it
+                started = [f for f in fights if f["round"] == rnd and f["start_s"] <= w1
+                           and (f.get("end_s") if f.get("end_s") is not None else f["start_s"]) >= s]
+                if not room or not site:
+                    item(rnd, e, "grim", 0, "marked by Grim's bees (where you were vs the site wasn't read)")
+                elif room.lower() in site:
+                    kills = [x for x in ev if x["event"] == "popup" and x["detail"] == "Kill" and s <= x["video_s"] <= w1]
+                    if kills and "grim" in _enemies_died(rr, s, w1 + 1.0):
+                        item(rnd, e, "grim", WEIGHTS["grim_killed_on_site"],
+                             f"killed Grim while marked by his bees, holding the site ({room})")
+                    else:
+                        item(rnd, e, "grim", 0, f"marked by Grim's bees on site ({room}): no cost while anchoring")
+                elif any(f.get("initiated") == "player" and f["start_s"] >= s for f in started):
+                    item(rnd, e, "grim", WEIGHTS["grim_fight_off_site"],
+                         f"started a fight while marked by Grim's bees, off site ({room}): your position was given away")
+                elif started:
+                    item(rnd, e, "grim", 0, f"marked by Grim's bees off site ({room}), and they came to you")
+                else:
+                    item(rnd, e, "grim", WEIGHTS["grim_marked_off_site"],
+                         f"marked by Grim's bees off site ({room}) outside a fight: stay out of the bees when roaming")
+            elif name == "jackal":
+                # like Lion's scan: his pings show where you are, so keep moving while tracked
+                mv = _moved(rr, s, end)
+                died = death_t is not None and s <= death_t <= end + JACKAL_AFTER
+                if died and not mv:
+                    item(rnd, e, "jackal", WEIGHTS["jackal_still_died"], "stayed still while Jackal tracked you, and died")
+                elif died:
+                    item(rnd, e, "jackal", WEIGHTS["jackal_moved_died"], "moved while Jackal tracked you, but died")
+                elif mv:
+                    item(rnd, e, "jackal", 0, "moved while Jackal tracked you, and survived")
+                else:
+                    item(rnd, e, "jackal", 0, "tracked by Jackal, and survived")
+        # Mute's jammers cancel these detections: dying to one of them after their ability hit you,
+        # with Mute on your team and that operator already seen on the enemy roster
+        killer = next((x for x in ev if x["event"] == "killer" and death_t is not None
+                       and death_t <= x["video_s"] <= death_t + 5.0), None)
+        if killer and sides.get(rnd) == "defense" and "mute" in team:
+            name = next((n for n in JAMMED if STATUS_OP.get(n, n) == killer["detail"]), None)
+            if name and any(e["detail"] == name and e["video_s"] <= death_t for e, _ in segs) \
+                    and _revealed(rr, killer["detail"], death_t):
+                item(rnd, death, name, WEIGHTS["mute_jammer_death"],
+                     f"died to {STATUS_NAME[name]} after their ability found you, with Mute on your team: "
+                     f"play around the jammers")
+        for a in (x for x in ev if x["event"] == "spotted_by_scan"):
+            t = a["video_s"]
+            shot = any(x["event"] == "shots" and t <= x["video_s"] <= t + SPOT_ACT for x in ev)
+            moved = _moved(rr, t, t + SPOT_ACT)
+            died = death_t is not None and t <= death_t <= t + SPOT_DIED
+            if shot and moved:
+                item(rnd, a, "scan", 0, "spotted by scan: shot the drone and moved")
+            elif died:
+                miss = "didn't shoot the drone or move" if not (shot or moved) else \
+                    "shot the drone but stayed put" if shot else "moved but left the drone alive"
+                item(rnd, a, "scan", WEIGHTS["spotted_still_died"], f"spotted by scan, {miss}, and died")
+            else:
+                item(rnd, a, "scan", 0, "spotted by scan")
+    return out

@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 MAX_CLOCK = 180  # action phase is 3:00; prep is 0:45. Larger reads are OCR garbage.
-SCAN_GAP = 3.0   # a Lion scan icon gone this long means the next one is a new scan
+SCAN_GAP = 3.0
+STATUS_GAP = 1.5   # a status icon missing this long (a flicker, a full-screen effect) ends it
+ALERT_GAP = 3.0    # the alert line flickers; the same message this soon after is the same alert
+ALERT_EVENTS = ("lion_pinged", "spotted_by_scan", "revealed_to_deimos")   # a Lion scan icon gone this long means the next one is a new scan
 POPUP_GAP = 2.0  # a pop-up must be gone this long before the same text counts as a new one
 
 from .rounds import segment  # noqa: E402
@@ -341,6 +344,8 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
     planted_rounds: set = set()
     prev_planted = None
     rnd, drone_room, last_scan = None, "", -1e9
+    killer_due = False
+    events.extend(status_events(rows))
     for r in rows:
         if r["drone_view"] and r.get("callout"):
             drone_room = r["callout"]          # where the drone is (last read)
@@ -354,7 +359,9 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
             prev_drone = r["drone_view"]
         # Lion scan icon under the header: one event per scan (the icon dims on some frames
         # as the pulse ring passes over it). Attack: a teammate's scan; defense: the enemy's.
-        if r.get("lion_scan"):
+        # on defense a scan with the status column reads the enemy's Lion from the status slots
+        # (status_events), so the old icon under the header is only kept for older scans
+        if r.get("lion_scan") and not (r.get("side") == "defense" and r.get("status") is not None):
             if r["video_s"] - last_scan > SCAN_GAP:
                 ev(r, "lion_scan", "teammate" if r.get("side") == "attack" else
                    "enemy" if r.get("side") == "defense" else "")
@@ -371,6 +378,10 @@ def build(rows, side: str | None = None, round_sides: dict | None = None) -> tup
             ev(r, "drone_lost", drone_room)
         if r.get("death") and not prev_death:
             ev(r, "death", "killed by " + r["death"])
+            killer_due = True
+        if r.get("death_op") and r.get("death") and killer_due:
+            ev(r, "killer", r["death_op"])     # the killer's operator, from the death card
+            killer_due = False
         prev_death = r.get("death") or ""
         for k in ("unique", "secondary", "drones"):
             v = r[k + "_stable"]
@@ -467,4 +478,53 @@ def killfeed_events(rows: list[dict]) -> list[dict]:
                                 "phase": r.get("phase"), "event": name, "detail": "kill feed"})
         if nxt is None or all(nxt.count(k) >= kf.count(k) for k in "AE"):
             seen.append((r["video_s"], kf))
+    return out
+
+
+def status_events(rows: list[dict]) -> list[dict]:
+    """Status-slot icons and alert-line messages (r6playbook.status) as events:
+    'debuff' / 'buff' when an icon appears (detail: its name), 'debuff_end' / 'buff_end' when it's
+    gone for STATUS_GAP s, and one event per alert message (lion_pinged, spotted_by_scan,
+    revealed_to_deimos). Unrecognised icons ('?') are left out."""
+    out = []
+    live: dict = {}          # (kind, name) -> [first row, last row seen]
+    last_alert: dict = {}
+
+    def ev(r, name, detail=""):
+        out.append({"video_s": r["video_s"], "clock_s": _clock(r), "round": r.get("round"),
+                    "phase": r.get("phase"), "event": name, "detail": detail})
+
+    def close(key):
+        first, last = live.pop(key)
+        ev(last, key[0] + "_end", key[1])
+
+    rnd = None
+    for r in rows:
+        if r.get("round") != rnd:
+            for key in sorted(live):
+                close(key)
+            rnd = r.get("round")
+        t = r["video_s"]
+        seen = set()
+        # only while the player's own HUD is up: after a death the spectator screen's operator tiles
+        # sit where the slots are
+        for part in ((r.get("status") or "") if r.get("health") is not None else "").split("|"):
+            name, _, colour = part.partition(":")
+            if name and name != "?" and colour:
+                seen.add(("debuff" if colour[0] == "r" else "buff", name))
+        for key in sorted(seen):
+            if key in live:
+                live[key][1] = r
+            else:
+                live[key] = [r, r]
+                ev(r, key[0], key[1])
+        for key in sorted(k for k in live if k not in seen and t - live[k][1]["video_s"] > STATUS_GAP):
+            close(key)
+        a = r.get("alert") or ""
+        if a in ALERT_EVENTS:
+            if t - last_alert.get(a, -1e9) > ALERT_GAP:
+                ev(r, a)
+            last_alert[a] = t
+    for key in sorted(live):
+        close(key)
     return out

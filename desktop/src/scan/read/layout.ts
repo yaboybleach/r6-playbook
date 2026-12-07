@@ -36,6 +36,11 @@ export class Layout {
     const e = this.base.elements[name];
     return this.place(e.anchor, e.box, w, h);
   }
+  /** Status-effect slots left to right: [the slot's box with its ring, the inner box with the glyph]. */
+  statusSlots(w: number, h: number): [Box, Box][] {
+    const s = this.base.status_slots, y = s.y, r = s.ring, g = s.glyph;
+    return (s.centers as number[]).map((c) => [this.place(s.anchor, [c - r, y - r, c + r, y + r], w, h), this.place(s.anchor, [c - g, y - g, c + g, y + g], w, h)]);
+  }
   /** The five roster slots, left to right. side: enemy or own. */
   slots(side: string, w: number, h: number): Box[] {
     const r = this.base.roster, sign = side === "enemy" ? 1 : -1;

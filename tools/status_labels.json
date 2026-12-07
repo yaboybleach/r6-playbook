@@ -1,0 +1,185 @@
+{
+  "_comment": "Status-slot examples the glyph templates are cut from (tools/build_status_templates.py): video in replays/, time s, slot (0 = leftmost), name.",
+  "examples": [
+    [
+      "2026-12-06_22-07 Calypso Casino.mp4",
+      518,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-06_22-07 Calypso Casino.mp4",
+      522,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      1066,
+      1,
+      "deimos"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      1067,
+      1,
+      "deimos"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      1066,
+      0,
+      "rook"
+    ],
+    [
+      "2026-12-03_02-42 Stadium Alpha.mp4",
+      835,
+      0,
+      "rook"
+    ],
+    [
+      "2026-12-03_02-42 Stadium Alpha.mp4",
+      835,
+      1,
+      "kona"
+    ],
+    [
+      "2026-12-03_01-00 Kanal.mp4",
+      540,
+      0,
+      "mute"
+    ],
+    [
+      "2026-12-03_01-00 Kanal.mp4",
+      327,
+      0,
+      "lion"
+    ],
+    [
+      "2026-12-03_01-00 Kanal.mp4",
+      328,
+      0,
+      "lion"
+    ],
+    [
+      "2026-12-03_01-00 Kanal.mp4",
+      326.5,
+      0,
+      "lion"
+    ],
+    [
+      "2026-12-01_19-50 Skyscraper.mp4",
+      574,
+      0,
+      "snake"
+    ],
+    [
+      "2026-12-01_19-50 Skyscraper.mp4",
+      575,
+      0,
+      "snake"
+    ],
+    [
+      "2026-12-03_03-12 Kanal.mp4",
+      362,
+      0,
+      "dokkaebi"
+    ],
+    [
+      "2026-12-03_03-12 Kanal.mp4",
+      627,
+      0,
+      "dokkaebi"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      242.5,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      250.5,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      267.5,
+      1,
+      "finka"
+    ],
+    [
+      "2026-12-05_22-25 Bank.mp4",
+      275,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-06_22-07 Calypso Casino.mp4",
+      231,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-06_22-07 Calypso Casino.mp4",
+      238,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-06_22-07 Calypso Casino.mp4",
+      251,
+      0,
+      "finka"
+    ],
+    [
+      "2026-12-06_21-00 Calypso Casino.mp4",
+      211,
+      2,
+      "grim"
+    ],
+    [
+      "2026-12-06_21-00 Calypso Casino.mp4",
+      213,
+      2,
+      "grim"
+    ],
+    [
+      "2026-12-06_21-00 Calypso Casino.mp4",
+      216.5,
+      2,
+      "grim"
+    ],
+    [
+      "2026-12-01_19-50 Skyscraper.mp4",
+      519,
+      0,
+      "doc"
+    ],
+    [
+      "2026-12-01_19-50 Skyscraper.mp4",
+      546,
+      0,
+      "doc"
+    ],
+    [
+      "2026-12-01_19-50 Skyscraper.mp4",
+      549,
+      0,
+      "doc"
+    ],
+    [
+      "2026-12-05_22-52 Chalet.mp4",
+      735,
+      0,
+      "jackal"
+    ],
+    [
+      "2026-12-05_22-52 Chalet.mp4",
+      735.5,
+      0,
+      "jackal"
+    ]
+  ]
+}

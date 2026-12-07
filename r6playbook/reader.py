@@ -7,6 +7,7 @@ import cv2
 import numpy as np
 
 from . import detectors as d
+from . import status
 from .digits import load_templates
 from .layout import Layout, crop
 from .lineup import LineupReader, ObjectiveReader, read_icons
@@ -99,6 +100,23 @@ class FrameReader:
         self.ocr_calls += 1
         return d.read_death(frame, self.layout)
 
+    def alert(self, frame) -> str:
+        """The red alert line above the crosshair (status.read_alert): OCR'd only while red text is
+        there and its pixels changed."""
+        m = status.alert_mask(frame, self.layout)
+        if not status.alert_present(m):
+            self._alert_mask = None
+            return ""
+        prev = getattr(self, "_alert_mask", None)
+        if prev is not None and prev.shape == m.shape:
+            union = (m | prev).sum()
+            if union and (m & prev).sum() / union >= 0.85:
+                return self._alert_text
+        self._alert_mask = m
+        self.ocr_calls += 1
+        self._alert_text = status.read_alert(m)
+        return self._alert_text
+
     def popups(self, frame) -> list[str]:
         if _white(self._roi(frame, "popups"), 220).mean() < 0.003:
             return []
@@ -117,7 +135,8 @@ class FrameReader:
              "drone_view": int(d.is_drone_view(frame, lay)),
              "drone_lost": int(d.is_drone_lost(frame, lay)),
              "lion_scan": int(d.is_lion_scan(frame, lay)),
-             "planted": int(d.is_planted(frame, lay))}
+             "planted": int(d.is_planted(frame, lay)),
+             "status": status.read_status(frame, lay)}
         if self.use_ocr or load_templates("clock"):  # with templates these need no OCR
             r.update(clock_s=d.read_clock(frame, lay),
                      unique=d.read_counter(frame, lay, "unique"),
@@ -129,6 +148,11 @@ class FrameReader:
             r["round_label"] = self.round_label(frame) if r.get("clock_s") is not None else ""
             r["versus"] = self.versus(frame) if r.get("clock_s") is not None else ""
             r.update(callout_raw=self.callout(frame), death=self.death(frame))
+            # who killed the player: the operator named on the death card
+            r["death_op"] = status.read_death_op(frame, lay) if r["death"] else ""
+            if r["death"]:
+                self.ocr_calls += 1
+            r["alert"] = self.alert(frame) if r.get("clock_s") is not None else ""
             if self.hud_model is None:
                 r["popups"] = "|".join(self.popups(frame))
             # operator select has no round clock; it names the map

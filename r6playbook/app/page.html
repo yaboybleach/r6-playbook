@@ -2085,6 +2085,9 @@ async function filmRoom(){FR=await (await fetch("/api/team/film",{cache:"no-stor
  document.querySelectorAll("[data-fr-mark]").forEach(b=>b.onclick=async()=>{const r=await post("/api/team/film/mark",{id:b.dataset.frMark,state:b.dataset.state});if(r.error)toast(r.error);filmRoom()});
  document.querySelectorAll("[data-fr-del]").forEach(b=>b.onclick=async()=>{if(!confirm("Remove this moment from the film room?"))return;const r=await post("/api/team/film/delete",{id:b.dataset.frDel});if(r.error)toast(r.error);filmRoom()})}
 document.querySelectorAll("#fr-show button").forEach(b=>b.onclick=()=>{frShow=b.dataset.fs;document.querySelectorAll("#fr-show button").forEach(x=>x.classList.toggle("on",x===b));filmRoom()});
+// the match video keeps the last volume (and mute) the player chose, across restarts (the page's origin is fixed: localhost:8766)
+(()=>{const v=$("d-video");try{const s=JSON.parse(localStorage.getItem("videoVol")||"null");if(s&&isFinite(s.volume)){v.volume=Math.min(1,Math.max(0,s.volume));v.muted=!!s.muted}}catch{}
+ v.addEventListener("volumechange",()=>{try{localStorage.setItem("videoVol",JSON.stringify({volume:v.volume,muted:v.muted}))}catch{}})})();
 $("d-film").onclick=()=>{const v=$("d-video");if(!current||!v.src)return;frMoment={match:current.id,t:Math.max(0,v.currentTime)};v.pause();
  $("fr-m-sub").textContent=`${current.map}, at ${hms(frMoment.t)} in the recording. Your teammates watch it from their own recording of this match.`;
  $("fr-m-name").value="";$("fr-m-note").value="";$("fr-m-err").textContent="";$("fr-modal").classList.remove("hidden");$("fr-m-name").focus()};

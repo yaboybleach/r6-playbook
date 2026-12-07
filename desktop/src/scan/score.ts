@@ -312,3 +312,169 @@ export function roundTotals(fights: any[], rounds: [any, any][], extras: any[] =
     return { round: rnd, side, fights: fights.filter((f) => f.round === rnd).length, scored: scored.length, total: scored.length ? scored.reduce((a, b) => a + b, 0) : null };
   });
 }
+
+// ---- detected by an enemy ability (docs/plan_detection_scoring.md; score.score_detections) -------
+Object.assign(WEIGHTS, {
+  lion_moved_unforced: -2, snake_killed: 2, snake_still_died: -2, dokkaebi_survived: 1, dokkaebi_followup_win: 1,
+  dokkaebi_blew_low: -1, dokkaebi_died_unhealed: -2, mute_jammer_death: -1, spotted_still_died: -1,
+  grim_killed_on_site: 1, grim_marked_off_site: -1, grim_fight_off_site: -2, jackal_still_died: -2, jackal_moved_died: -1,
+});
+export const JACKAL_AFTER = 5.0;
+export const GRIM_ROOM_S = 5.0, GRIM_AFTER = 1.0;
+export const LION_PING_PAD = [0.5, 1.0], LION_FORCED_S = 0.5, SNAKE_WINDOW = 10.0, DOKK_BLOW = [-1.0, 2.0], DOKK_MIN_HP = 60, DOKK_SURVIVE = 3.0, DOKK_FOLLOWUP = 30.0;
+export const SPOT_ACT = 5.0, SPOT_DIED = 15.0, JAMMED = ["deimos", "dokkaebi", "snake"];
+export const STATUS_OP: Record<string, string> = { snake: "solid-snake", kona: "thunderbird" };
+const STATUS_NAME: Record<string, string> = { lion: "Lion", snake: "Snake", dokkaebi: "Dokkaebi", deimos: "Deimos" };
+const statusOp = (n: string) => STATUS_OP[n] ?? n;
+
+/** Two "moving" motion readings in a row between a and b. */
+function moved(rows: any[], a: number, b: number): boolean {
+  let prev = false;
+  for (const r of rows)
+    if (a <= r.video_s && r.video_s <= b && r.motion) {
+      const m = r.motion === "moving";
+      if (m && prev) return true;
+      prev = m;
+    }
+  return false;
+}
+
+/** Operators whose enemy roster slot turned dead between a and b ("" when unknown). */
+function enemiesDied(rows: any[], a: number, b: number): string[] {
+  let before: string | null = null;
+  const out: [number, string][] = [];
+  for (const r of rows) {
+    const st = String(r.enemies || "");
+    if (st.length !== 5) continue;
+    if (r.video_s < a) {
+      before = st;
+      continue;
+    }
+    if (r.video_s > b) break;
+    if (before !== null) {
+      const ops = String(r.enemy_ops || "").split(",");
+      for (let i = 0; i < 5; i++) if (before[i] !== "D" && st[i] === "D" && !out.some((x) => x[0] === i)) out.push([i, i < ops.length ? ops[i] : ""]);
+    }
+    before = st;
+  }
+  return out.map((x) => x[1]);
+}
+
+const revealed = (rows: any[], op: string, before: number) => rows.some((r) => r.video_s < before && String(r.enemy_ops || "").split(",").includes(op));
+
+/** The room the player was in at t (the last one read in the GRIM_ROOM_S before it). */
+function roomAt(rows: any[], t: number): string {
+  let room = "";
+  for (const r of rows) if (t - GRIM_ROOM_S <= r.video_s && r.video_s <= t + 0.5 && r.room_stable) room = r.room_stable;
+  return room;
+}
+
+/** One "detected" item per time an enemy ability found the player, scored on the response. */
+export function scoreDetections(rows: any[], events: any[], fights: any[], sides: Map<any, any>, lineups?: Map<any, any[]>, won?: Map<any, any>, sites?: Map<any, any[]>): any[] {
+  const out: any[] = [];
+  const byRound = new Map<any, any[]>(), rowsBy = new Map<any, any[]>();
+  for (const e of events) (byRound.get(e.round ?? null) || byRound.set(e.round ?? null, []).get(e.round ?? null)!).push(e);
+  for (const r of rows) (rowsBy.get(r.round ?? null) || rowsBy.set(r.round ?? null, []).get(r.round ?? null)!).push(r);
+  const item = (rnd: any, e: any, name: string, pts: number, text: string) =>
+    out.push({ round: rnd, video_s: e.video_s, clock: e.clock_s ?? null, item: "detected", gadget: name, score: pts, reasons: text });
+  const title = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  for (const [rnd, ev] of [...byRound].sort((a, b) => (a[0] === null ? 1 : 0) - (b[0] === null ? 1 : 0) || (a[0] || 0) - (b[0] || 0))) {
+    if (!rnd) continue;
+    const rr = rowsBy.get(rnd) || [];
+    const endT = rr.length ? rr[rr.length - 1].video_s : null;
+    const death = ev.find((e) => e.event === "death") || null, deathT = death ? death.video_s : null;
+    const damage = ev.filter((e) => e.event === "damage");
+    const team = new Set((lineups?.get(rnd) || []).filter(Boolean));
+    const segs: [any, number][] = [];
+    for (const e of ev)
+      if (e.event === "debuff") {
+        const end = ev.find((x) => x.event === "debuff_end" && x.detail === e.detail && x.video_s >= e.video_s);
+        segs.push([e, end ? end.video_s : e.video_s]);
+      }
+    for (const [e, end] of segs) {
+      const name = e.detail, s = e.video_s;
+      if (name === "lion") {
+        const ping = ev.find((x) => x.event === "lion_pinged" && s - LION_PING_PAD[0] <= x.video_s && x.video_s <= end + LION_PING_PAD[1]);
+        if (!ping) item(rnd, e, "lion", 0, "held still through Lion's scan");
+        else if (damage.some((d) => s - 1.0 <= d.video_s && d.video_s <= ping.video_s + LION_FORCED_S)) item(rnd, ping, "lion", 0, "forced to move by damage during Lion's scan");
+        else item(rnd, ping, "lion", WEIGHTS.lion_moved_unforced, "moved during Lion's scan without being forced: you were detected");
+      } else if (name === "snake") {
+        const w1 = s + SNAKE_WINDOW;
+        const kills = ev.filter((x) => x.event === "popup" && x.detail === "Kill" && s <= x.video_s && x.video_s <= w1);
+        const reacted = moved(rr, s, w1) || ev.some((x) => x.event === "shots" && s <= x.video_s && x.video_s <= w1);
+        const victims = kills.length ? enemiesDied(rr, s, w1 + 1.0) : [];
+        if (kills.length && victims.includes("solid-snake")) item(rnd, e, "snake", WEIGHTS.snake_killed, "played off Snake's radar cue and killed him");
+        else if (kills.length) item(rnd, e, "snake", 0, victims.length && victims.every(Boolean) ? "kill after Snake's radar cue, but not on Snake" : "kill after Snake's radar cue; the victim couldn't be confirmed");
+        else if (deathT !== null && s <= deathT && deathT <= w1 && !reacted) item(rnd, e, "snake", WEIGHTS.snake_still_died, "stood still after Snake's radar cue and died");
+        else if (deathT !== null && s <= deathT && deathT <= w1) item(rnd, e, "snake", 0, "reacted to Snake's radar cue, but died");
+        else item(rnd, e, "snake", 0, "survived Snake's radar cue");
+      } else if (name === "dokkaebi") {
+        const blow = damage.find((d) => end + DOKK_BLOW[0] <= d.video_s && d.video_s <= end + DOKK_BLOW[1]);
+        if (!blow) {
+          item(rnd, e, "dokkaebi", 0, "hung up Dokkaebi's call");
+          continue;
+        }
+        const hp = rr.filter((r) => s - 3.0 <= r.video_s && r.video_s <= s && r.health_stable != null).map((r) => r.health_stable);
+        const hpBefore = hp.length ? Math.max(...hp) : null, bt = blow.video_s;
+        const healers = ["doc", "thunderbird"].filter((x) => team.has(x));
+        const ctx = healers.length ? ` (${healers.map(title).join(" and ")} on your team)` : "";
+        const at = hpBefore !== null ? ` at ${hpBefore} HP` : "";
+        const after = rr.filter((r) => r.video_s > bt && r.health_stable != null && (deathT === null || r.video_s < deathT)).map((r) => r.health_stable);
+        const healed = after.some((b, i) => i > 0 && b > after[i - 1]);
+        if (deathT !== null && deathT >= bt && !healed) item(rnd, blow, "dokkaebi", WEIGHTS.dokkaebi_died_unhealed, `let Dokkaebi's phone blow${at} and died without regaining HP${ctx}`);
+        else if (hpBefore !== null && hpBefore < DOKK_MIN_HP) item(rnd, blow, "dokkaebi", WEIGHTS.dokkaebi_blew_low, `let Dokkaebi's phone blow${at}: below ${DOKK_MIN_HP} HP it isn't worth the risk`);
+        else if (deathT !== null && deathT - bt <= DOKK_SURVIVE) item(rnd, blow, "dokkaebi", 0, `let Dokkaebi's phone blow${at}, but didn't survive it`);
+        else {
+          let pts = WEIGHTS.dokkaebi_survived, why = `let Dokkaebi's phone blow${at} and survived: no more calls${ctx}`;
+          const fw = fights.some((f) => f.round === rnd && f.outcome === "won" && bt <= f.start_s && f.start_s <= bt + DOKK_FOLLOWUP);
+          const rw = Boolean(won?.get(rnd)) && endT !== null && endT - bt <= DOKK_FOLLOWUP;
+          if (fw || rw) {
+            pts += WEIGHTS.dokkaebi_followup_win;
+            why += "; then won " + (fw ? "a fight" : "the round") + ` within ${DOKK_FOLLOWUP.toFixed(0)} s`;
+          }
+          item(rnd, blow, "dokkaebi", pts, why);
+        }
+      } else if (name === "deimos") item(rnd, e, "deimos", 0, "marked by Deimos (not scored yet)");
+      else if (name === "grim") {
+        const w1 = end + GRIM_AFTER, room = roomAt(rr, s), site = (sites?.get(rnd) || []).filter(Boolean).map((x: string) => x.toLowerCase());
+        // fights going on while marked: already under way, or started during it
+        const started = fights.filter((f) => f.round === rnd && f.start_s <= w1 && (f.end_s != null ? f.end_s : f.start_s) >= s);
+        if (!room || !site.length) item(rnd, e, "grim", 0, "marked by Grim's bees (where you were vs the site wasn't read)");
+        else if (site.includes(room.toLowerCase())) {
+          const kills = ev.filter((x) => x.event === "popup" && x.detail === "Kill" && s <= x.video_s && x.video_s <= w1);
+          if (kills.length && enemiesDied(rr, s, w1 + 1.0).includes("grim")) item(rnd, e, "grim", WEIGHTS.grim_killed_on_site, `killed Grim while marked by his bees, holding the site (${room})`);
+          else item(rnd, e, "grim", 0, `marked by Grim's bees on site (${room}): no cost while anchoring`);
+        } else if (started.some((f) => f.initiated === "player" && f.start_s >= s)) item(rnd, e, "grim", WEIGHTS.grim_fight_off_site, `started a fight while marked by Grim's bees, off site (${room}): your position was given away`);
+        else if (started.length) item(rnd, e, "grim", 0, `marked by Grim's bees off site (${room}), and they came to you`);
+        else item(rnd, e, "grim", WEIGHTS.grim_marked_off_site, `marked by Grim's bees off site (${room}) outside a fight: stay out of the bees when roaming`);
+      }
+      else if (name === "jackal") {
+        // like Lion's scan: his pings show where you are, so keep moving while tracked
+        const mv = moved(rr, s, end), died = deathT !== null && s <= deathT && deathT <= end + JACKAL_AFTER;
+        if (died && !mv) item(rnd, e, "jackal", WEIGHTS.jackal_still_died, "stayed still while Jackal tracked you, and died");
+        else if (died) item(rnd, e, "jackal", WEIGHTS.jackal_moved_died, "moved while Jackal tracked you, but died");
+        else if (mv) item(rnd, e, "jackal", 0, "moved while Jackal tracked you, and survived");
+        else item(rnd, e, "jackal", 0, "tracked by Jackal, and survived");
+      }
+    }
+    // Mute's jammers cancel these detections: dying to one of them after their ability hit you
+    const killer = ev.find((x) => x.event === "killer" && deathT !== null && deathT <= x.video_s && x.video_s <= deathT + 5.0);
+    if (killer && sides.get(rnd) === "defense" && team.has("mute")) {
+      const name = JAMMED.find((n) => statusOp(n) === killer.detail);
+      if (name && segs.some(([e]) => e.detail === name && e.video_s <= deathT) && revealed(rr, killer.detail, deathT))
+        item(rnd, death, name, WEIGHTS.mute_jammer_death, `died to ${STATUS_NAME[name]} after their ability found you, with Mute on your team: play around the jammers`);
+    }
+    for (const a of ev.filter((x) => x.event === "spotted_by_scan")) {
+      const t = a.video_s;
+      const shot = ev.some((x) => x.event === "shots" && t <= x.video_s && x.video_s <= t + SPOT_ACT);
+      const mv = moved(rr, t, t + SPOT_ACT);
+      const died = deathT !== null && t <= deathT && deathT <= t + SPOT_DIED;
+      if (shot && mv) item(rnd, a, "scan", 0, "spotted by scan: shot the drone and moved");
+      else if (died) {
+        const miss = !(shot || mv) ? "didn't shoot the drone or move" : shot ? "shot the drone but stayed put" : "moved but left the drone alive";
+        item(rnd, a, "scan", WEIGHTS.spotted_still_died, `spotted by scan, ${miss}, and died`);
+      } else item(rnd, a, "scan", 0, "spotted by scan");
+    }
+  }
+  return out;
+}

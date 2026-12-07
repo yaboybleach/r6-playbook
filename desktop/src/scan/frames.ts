@@ -3,7 +3,7 @@ import { readCsv } from "../core/csv";
 import { pyFloat, pyInt } from "../core/py";
 
 export const RAW_INT = ["drone_view", "drone_lost", "lion_scan", "planted", "clock_s", "unique", "row_upper", "row_lower", "health", "ammo_1", "ammo_2"];
-export const RAW_STR = ["enemies", "team_roster", "versus", "enemy_ops", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label", "killfeed", "kf_boxes", "icon_upper", "icon_lower", "team"];
+export const RAW_STR = ["enemies", "team_roster", "versus", "enemy_ops", "callout_raw", "death", "popups", "map_name", "motion", "lineup", "objective", "round_label", "killfeed", "kf_boxes", "icon_upper", "icon_lower", "team", "status", "alert", "death_op"];
 
 /** The raw readings (derived columns are worked out again); a string column the CSV doesn't have
  * (scanned before it existed) is null. */

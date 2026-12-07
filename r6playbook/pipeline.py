@@ -10,7 +10,7 @@ from .fights import find_fights
 from .lineup import auto_loadouts, footage_sides, round_enemies
 from .plays import build_plays
 from .score import (round_totals, score_callouts, score_defense, score_holds, score_operator_rules, score_roster,
-                    score_site_found,
+                    score_detections, score_site_found,
                     score_utility)
 
 
@@ -71,6 +71,9 @@ def compute_match(rows: list[dict], map_name=None, side=None, loadouts=None, cal
     intel = (score_roster(rows, dict(rounds)) + score_defense(rows, events, dict(rounds), loadouts)
              + score_holds(rows, events) + score_site_found(events, dict(rounds))
              + score_callouts(events, fights) + score_operator_rules(rows, events, dict(rounds), loadouts))
+    won = {x.get("round"): x.get("won") for x in (replay or {}).get("rounds") or [] if x.get("round") is not None}
+    won = {int(k) if isinstance(k, str) and k.isdigit() else k: v for k, v in won.items()}
+    intel += score_detections(rows, events, fights, dict(rounds), lineups, won, sites)
     items = sorted(intel + utility, key=lambda u: u["video_s"])
     totals = round_totals(fights, rounds, items)
     enemies = round_enemies(rows)

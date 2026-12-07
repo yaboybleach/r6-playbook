@@ -14,6 +14,7 @@ import { pyFloat, pyRound, pySlice, pyStr, squash } from "../../core/py";
 import { QUEUE_NAMES, stored } from "../../core/replays";
 import { breakAt, breaks } from "../../core/rounds";
 import * as scrims from "../../core/scrims";
+import { stageTag } from "../../core/tips";
 import { loadSettings } from "../settings";
 import { ApiServer, HttpError } from "../server";
 import { exists, json, links, MAP_NAMES, mapTitle, replayRow, result, say } from "./matches";
@@ -55,11 +56,12 @@ export function planText(p: any, mode: string): string {
 /** What the scan read, per round: fights, scored moments, kill pop-ups and deaths, callouts. */
 export function scanRows(prefix: string, mode: string): Map<string, any[]> {
   const rounds = new Map<string, any[]>();
+  const fights = new Map(readCsv(prefix + "_fights.csv").map((f) => [String(f.fight || ""), f]));
   for (const p of readCsv(prefix + "_plays.csv")) {
-    const k = p.kills || "0";
+    const k = p.kills || "0", tag = stageTag(fights.get(String(p.fight || "")) ?? {});
     push(rounds, pyStr(p.round), {
       src: "scan", kind: "play", t: num(p.fight_start_s || p.start_s), clock: clockTxt(p.clock), pts: num(p.score),
-      what: `Fight · ${p.outcome || "?"} · ${p.room || "room ?"}` + (k !== "" && k !== "0" ? ` · ${k} kill${k !== "1" ? "s" : ""}` : ""),
+      what: `Fight · ${p.outcome || "?"} · ${p.room || "room ?"}` + (k !== "" && k !== "0" ? ` · ${k} kill${k !== "1" ? "s" : ""}` : "") + (tag ? ` · ${tag}` : ""),
       detail: p.reasons || "",
     });
   }

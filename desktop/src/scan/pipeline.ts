@@ -9,7 +9,7 @@ import { findFights } from "./fights";
 import { autoLoadouts, footageSides, roundEnemies } from "./lineup";
 import { Loadout } from "./loadout";
 import { buildPlays } from "./plays";
-import { roundTotals, scoreDefense, scoreHolds, scoreOperatorRules, scoreRoster, scoreSiteFound, scoreUtility } from "./score";
+import { roundTotals, scoreDefense, scoreDetections, scoreHolds, scoreOperatorRules, scoreRoster, scoreSiteFound, scoreUtility } from "./score";
 
 const ROLES: Record<string, string> = { attacker: "attack", attack: "attack", defender: "defense", defense: "defense" };
 const byKey = (a: [any, any], b: [any, any]) => (a[0] ?? -1) - (b[0] ?? -1);
@@ -52,6 +52,9 @@ export function computeMatch(rows: any[], map: string | null = null, side: strin
   const sides = new Map<any, any>(rounds);
   const utility = scoreUtility(events, fights, sides, loadouts);
   const intel = [...scoreRoster(rows, sides), ...scoreDefense(rows, events, sides, loadouts), ...scoreHolds(rows, events), ...scoreSiteFound(events, sides), ...scoreOperatorRules(rows, events, sides, loadouts)];
+  const won = new Map<any, any>();
+  for (const x of (replay && replay.rounds) || []) if (x.round != null) won.set(typeof x.round === "string" && /^\d+$/.test(x.round) ? Number(x.round) : x.round, x.won);
+  intel.push(...scoreDetections(rows, events, fights, sides, lineups, won, sites));
   const items = [...intel, ...utility].sort((a, b) => a.video_s - b.video_s);
   const totals = roundTotals(fights, rounds, items);
   const enemies = roundEnemies(rows);
