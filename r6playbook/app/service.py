@@ -51,6 +51,7 @@ DEFAULTS = {
     "overlay": True,                        # the Overwolf app's in-game playbook (match found, bans, picks)
     "overlay_auto": True,                   # ... opens by itself when the map arrives
     "scoreboard_key": "Backquote",          # the Overwolf app's scoreboard: held to show (SCOREBOARD_KEYS)
+    "live_tips": True,                      # the Overwolf app's live tips window (second monitor) opens at a match start
 }
 # the keys the in-game scoreboard can be held on (KeyboardEvent.code; desktop/src/scoreboard.ts)
 SCOREBOARD_KEYS = ("Backquote", "Tab", "Backslash", *(f"F{n}" for n in range(1, 13)), "off")
@@ -89,7 +90,8 @@ def _clean_settings(new: dict, old: dict) -> dict:
             continue
         if k == "mode":
             s[k] = v if v in ("match", "session") else "match"
-        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay", "overlay_auto"):
+        elif k in ("watch", "auto_scan", "scan_while_playing", "phone", "phone_transcripts", "notify_messages", "overlay", "overlay_auto",
+                   "live_tips"):
             s[k] = bool(v)
         elif k == "fps":
             s[k] = 30 if int(v) <= 30 else 60

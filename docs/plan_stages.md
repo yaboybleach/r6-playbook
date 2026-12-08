@@ -33,6 +33,14 @@ Players alive on your team minus theirs when the fight started.
 | Attack, up 2+ | Flood the site with utility, rapid controlled plant | Fights with no utility first vs with utility |
 | Attack, down 2+ | Use the time: traps, let them come, isolate solo hunters | Fights you started vs fights they started |
 
+**After the plant** (the user's rules, 2026-12-07; shown in the live tips window, core/liveStage.ts):
+
+| Situation | Rule |
+|---|---|
+| Defense, up 2+ | Push to take control of the defuser quickly with utility: one player disables it while the others block the enemy from killing the disabler |
+| Attack, up 2+ | One player watches the defuser; the others watch for flanks or set up a re-frag if the defuser watcher is killed |
+| Either side, down 2+ | No rule yet: only the Planted reminder shows |
+
 ## Where it lives
 
 - `r6playbook/tips.py`: `STAGES`, `stage()`, `margin()`, `STAGE_ADVICE`, `ADVANTAGE`.

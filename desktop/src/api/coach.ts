@@ -281,6 +281,15 @@ export function tips(c: Ctx): any {
   return out;
 }
 
+/** Every tip and watched pattern by id (the live tips window, core/liveStage.ts). */
+export function personalTips(c: Ctx): Map<string, { status: string; title: string; evidence: string }> {
+  const rows = history.matches(c.db), reps = stored(c.replayStore);
+  const eff = profile.effective(profile.load(c.profile), profile.detect(reps));
+  const out = tipsSummary(c, fightRoles(c, rows, reps), eff, scrimPrefixes(c, rows, reps), 99);
+  return new Map([...out.watching.map((t: any) => [t.id, { status: "watching", title: t.title, evidence: t.evidence }]),
+    ...out.tips.map((t: any) => [t.id, { status: "tip", title: t.title, evidence: t.evidence }])] as [string, any][]);
+}
+
 // ---- team play actions --------------------------------------------------------------------------
 
 function teamOrFail(c: Ctx): any {

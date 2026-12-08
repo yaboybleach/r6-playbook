@@ -39,6 +39,9 @@ import * as sounds from "./sounds";
 import { scanInParts } from "./scanJob";
 import { cleanScoreboardKey, SCOREBOARD_KEYS, Scoreboard } from "./scoreboard";
 import { scoreboardView } from "./api/scoreboard";
+import { personalTips } from "./api/coach";
+import { readLog } from "./core/gepMatch";
+import { liveStage, Personal } from "./core/liveStage";
 import { siegeRunning, watchSiege } from "./siegeProcess";
 import { runJob } from "./workers";
 
@@ -145,6 +148,7 @@ let shortcuts: Shortcuts | null = null;
 let api: ApiServer | null = null;
 let main: BrowserWindow | null = null;
 let caller: BrowserWindow | null = null;
+let liveTips: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 
@@ -193,7 +197,9 @@ function isAppUrl(url: string): boolean {
 function guard(win: BrowserWindow): void {
   // The page's own links stay in the app; anything else opens in the browser. No new windows.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAppUrl(url) && new URL(url).searchParams.get("view") === "caller") openCaller();
+    const view = isAppUrl(url) ? new URL(url).searchParams.get("view") : null;
+    if (view === "caller") openCaller();
+    else if (view === "livetips") openLiveTips();
     else if (/^https?:\/\//i.test(url) && !isAppUrl(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
@@ -205,11 +211,11 @@ function guard(win: BrowserWindow): void {
   });
 }
 
-function makeWindow(kind: "main" | "caller", dflt: Bounds, min: [number, number], title: string): BrowserWindow {
+function makeWindow(kind: "main" | "caller" | "livetips", dflt: Bounds, min: [number, number], title: string): BrowserWindow {
   const b = loadBounds(kind, dflt);
   const win = new BrowserWindow({
     // Overwolf's window name (its metrics; never shown): fixed, lowercase, at most 20 characters
-    ...({ name: kind === "main" ? "main-window" : "play-caller" } as object),
+    ...({ name: kind === "main" ? "main-window" : kind === "caller" ? "play-caller" : "live-tips" } as object),
     ...b,
     minWidth: min[0],
     minHeight: min[1],
@@ -266,6 +272,23 @@ function openCaller(): void {
   caller.on("closed", () => (caller = null));
 }
 
+/** The live tips window (core/liveStage.ts): a normal desktop window for a second monitor, never on
+ * the game. It opens when a match starts (Settings: "live_tips") and keeps where it was put. */
+function openLiveTips(focus = true): void {
+  if (liveTips && !liveTips.isDestroyed()) {
+    if (focus) {
+      liveTips.show();
+      liveTips.focus();
+    } else liveTips.showInactive();
+    return;
+  }
+  liveTips = makeWindow("livetips", { width: 460, height: 520 }, [320, 260], `${TITLE}: live tips`);
+  void liveTips.loadURL(PAGE_URL + "?view=livetips");
+  // opened by a match start: don't take the keyboard from the game
+  liveTips.once("ready-to-show", () => (focus ? liveTips?.show() : liveTips?.showInactive()));
+  liveTips.on("closed", () => (liveTips = null));
+}
+
 function makeTray(): void {
   tray = new Tray(ICON);
   tray.setToolTip(TITLE);
@@ -273,6 +296,7 @@ function makeTray(): void {
     Menu.buildFromTemplate([
       { label: `Open ${TITLE}`, click: showMain },
       { label: "Play caller", click: openCaller },
+      { label: "Live tips", click: () => openLiveTips() },
       { type: "separator" },
       { label: "Quit", click: () => app.quit() },
     ]),
@@ -324,6 +348,7 @@ function start(): void {
     log("quitting: finishing any recording");
     main?.hide();
     caller?.close();
+    liveTips?.close();
     void (async () => {
       if (recorder.busy) await recorder.finish();
       svc?.stopScans(); // stopped scans run again next time
@@ -415,6 +440,20 @@ function start(): void {
       // a tab or site clicked on the in-game playbook
       api.on("POST", "/api/overlay/state", async (req) => overlay.setState(req.body || {}));
       api.on("GET", "/api/scoreboard", () => scoreboardView(apiCtx, gameEvents.current));
+      // the live tips window: the Stage, the numbers and a reminder, from the game events
+      let personal: { at: number; tips: Personal } = { at: 0, tips: new Map() };
+      api.on("GET", "/api/live/stage", () => {
+        const file = gameEvents.current;
+        if (!file || !fs.existsSync(file)) return { active: false };
+        if (Date.now() - personal.at > 10 * 60_000) {
+          try {
+            personal = { at: Date.now(), tips: personalTips(apiCtx) };
+          } catch {
+            personal = { at: Date.now(), tips: new Map() };
+          }
+        }
+        return liveStage(readLog(file), Date.now() / 1000, personal.tips);
+      });
       // a middle click on the scoreboard (or its close button): take the mouse, or give it back
       api.on("POST", "/api/scoreboard/interact", async (req) => ({ interactive: await scoreboard.setInteractive(Boolean(req.body?.on)) }));
       api.on("POST", "/api/scoreboard/drag", () => ({ dragging: scoreboard.startDragging() }));
@@ -435,6 +474,9 @@ function start(): void {
     shortcuts = new Shortcuts(onKey, () => svc.numpadWanted(), (l) => svc.say(l));
     shortcuts.start(cleanHotkeys(svc.settings.hotkeys));
     importMatches("start");
+    gameEvents.on("match-start", () => {
+      if (svc.settings.live_tips !== false) openLiveTips(false);
+    });
     gameEvents.on("match-end", () => setTimeout(() => importMatches("match end"), 8000)); // the end screen's roster first
     gameEvents.on("exit", () => setTimeout(() => importMatches("Siege closed"), 2000));
     recorder.onState = (s) => {
