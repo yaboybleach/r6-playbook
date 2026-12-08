@@ -136,9 +136,9 @@ export class PlaybookOverlay {
   attach(api: any): void {
     if (this.api) return;
     this.api = api;
-    api.registerGames({ gamesIds: [SIEGE] });
     api.on("game-launched", (e: any, game: any) => {
       if (game?.classId !== SIEGE && game?.id !== SIEGE) return;
+      if (this.injected) return;
       if (game?.processInfo?.isElevated) {
         // never an admin prompt for this: Siege normally runs without
         this.log("overlay: Siege runs as administrator, so the in-game playbook can't show. Start Siege normally.");
@@ -157,6 +157,12 @@ export class PlaybookOverlay {
       this.close();
     });
     void this.refresh();
+    // Siege already running when the app starts (a restart mid-session): 'game-launched' only comes
+    // for a launch, so ask for it (late injection). Throws when Siege isn't running: nothing to do.
+    void Promise.resolve(api.registerGames({ gamesIds: [SIEGE] }))
+      .then(() => api.requestGameInjection?.(SIEGE))
+      .then(() => this.log("overlay: Siege was already running; attaching"))
+      .catch(() => {});
     this.log("overlay: listening for Siege");
   }
 
@@ -275,7 +281,7 @@ export class PlaybookOverlay {
           zOrder: "topMost",
           ignoreKeyboardInput: true,
           dpiAware: true,
-          webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+          webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }, // quick to draw while hidden
         });
         this.url = "";
         this.win.window.on("moved", () => this.keepPosition());
@@ -285,13 +291,22 @@ export class PlaybookOverlay {
         this.url = base;
         this.win.window.setSize(MAX_W, this.maxH()); // room to lay out again (the map or side changed)
         await this.win.window.loadURL(`${base}&tab=${st.tab}&site=${st.site ?? ""}`);
+        await this.fit();
+        if (!this.wanted()) return void this.win.window.hide(); // let go while it loaded
+        this.place();
+        this.win.window.showInactive();
       } else {
+        // the page is loaded: show what it has at once, then bring it up to date while it's up (a
+        // hidden window's timers and frames are slowed to about one a second, so drawing it hidden
+        // first made every press wait up to a second)
+        if (!this.win.window.isVisible()) {
+          this.place();
+          this.win.window.showInactive();
+        }
         await this.win.window.webContents.executeJavaScript(`window.ovSet&&ovSet(${JSON.stringify(st)})`).catch(() => {});
+        await this.fit();
+        if (!this.wanted()) return void this.win.window.hide(); // let go meanwhile
       }
-      await this.fit();
-      if (!this.wanted()) return void this.win.window.hide(); // let go while it loaded
-      this.place();
-      this.win.window.showInactive();
       this.bindKeys(true);
     } catch (e) {
       this.log(`overlay: couldn't show: ${(e as Error).message}`);
@@ -308,9 +323,13 @@ export class PlaybookOverlay {
     if (!this.win || this.win.window.isDestroyed()) return;
     try {
       this.win.window.setSize(MAX_W, this.maxH()); // lay out with room, then shrink to it
-      const [w, h] = await this.win.window.webContents.executeJavaScript(
-        `(window.ovRendered||Promise.resolve()).then(()=>new Promise(r=>requestAnimationFrame(()=>{const b=document.getElementById("ov").getBoundingClientRect();r([Math.ceil(b.width),Math.ceil(b.height)])})))`,
+      // measured after the page has drawn; a hidden window never paints, so requestAnimationFrame
+      // alone never fires before the first show (the panel then never appeared): a timer too, and
+      // the whole wait is capped so the panel always shows
+      const measure = this.win.window.webContents.executeJavaScript(
+        `Promise.race([window.ovRendered||Promise.resolve(),new Promise(r=>setTimeout(r,1500))]).catch(()=>{}).then(()=>new Promise(r=>{let d=0;const f=()=>{if(d)return;d=1;const b=document.getElementById("ov").getBoundingClientRect();r([Math.ceil(b.width),Math.ceil(b.height)])};requestAnimationFrame(f);setTimeout(f,30)}))`,
       );
+      const [w, h] = await Promise.race([measure, new Promise<any>((_, no) => setTimeout(() => no(new Error("measure timed out")), 2500))]);
       if (Number.isFinite(w) && Number.isFinite(h)) this.win.window.setSize(Math.max(W, Math.min(MAX_W, w + 2)), Math.max(MIN_H, Math.min(this.maxH(), h + 2)));
       if (this.win.window.isVisible()) this.place();
     } catch {

@@ -150,7 +150,7 @@ export class Scoreboard {
       zOrder: "topMost",
       ignoreKeyboardInput: true,
       dpiAware: true,
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }, // quick to draw while hidden
     });
     this.win.window.on("moved", () => this.keepPosition());
     await this.win.window.loadURL(`${this.pageUrl()}?view=scoreboard`);
@@ -167,10 +167,11 @@ export class Scoreboard {
     try {
       const fresh = !this.win || this.win.window.isDestroyed();
       await this.ensure();
-      if (!fresh) await this.win.window.webContents.executeJavaScript("window.sbRefresh&&sbRefresh()").catch(() => {});
       if (!this.held) return; // let go while it loaded
       this.place();
       this.win.window.showInactive();
+      // shown at once with what it had; the numbers update while it's up
+      if (!fresh) void this.win.window.webContents.executeJavaScript("window.sbRefresh&&sbRefresh()").catch(() => {});
     } catch (e) {
       this.log(`scoreboard: couldn't show: ${(e as Error).message}`);
     }
