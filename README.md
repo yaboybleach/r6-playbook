@@ -101,8 +101,11 @@ Each round's operator and secondary gadget come from the footage, so `--operator
   needs.
 - **Fights** are bursts of the player's own signals in the action phase (shots = magazine
   drops, damage = health drops, death, Kill/Head Shot pop-ups) less than 8 s apart; going on a
-  drone in between splits them (shots before the drone were something else). Each has a
-  room, whether the player walked in or was holding, who shot first, an outcome (won, traded,
+  drone in between splits them (shots before the drone were something else). Small ammo-only
+  drops (up to 3 rounds) count as fights only when damage, a Kill/Head Shot, or
+  Assist pop-up is within 3 s; otherwise they're tagged as destruction. Defense prep ammo drops
+  are tagged as site prep unless a Drone Destroyed pop-up is within 3 s. Each fight has a room,
+  whether the player walked in or was holding, who shot first, an outcome (won, traded,
   died, survived, destroyed drone/camera/gadget, no contact), and the context before it: drone
   time and drone rooms in the 15 s before, spots, cameras/drones destroyed (Destroyed pop-ups
   count as info, not as a fight), the player's own drone destroyed while watching it (red X on

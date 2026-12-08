@@ -16,6 +16,7 @@ utility the player used shortly before. Nothing is judged here; that's the scori
 """
 from __future__ import annotations
 
+from collections.abc import Collection
 import re
 
 FIGHT_GAP = 8.0       # seconds between signals that still count as the same fight
@@ -29,9 +30,12 @@ TRADE_WINDOW = 2.0    # clean kill: no damage this long before/after; unanswered
 
 ANCHORS = {"shots", "damage", "death"}
 KILL_POPUPS = {"Kill", "Head Shot"}
+ASSIST_POPUPS = {"Assist"}
 DESTROY_POPUPS = {"Drone Destroyed", "Camera Destroyed", "Gadget Destroyed"}
 SPOT_EVENTS = {"enemy_known"}
 UTILITY_EVENTS = {"secondary_gadget_used", "unique_gadget_used", "drone_thrown"}
+SMALL_AMMO_DROP = 3
+SHOT_CONTEXT = 3.0
 
 
 def _drop(detail: str) -> int:
@@ -42,6 +46,25 @@ def _drop(detail: str) -> int:
 
 def _is_anchor(e: dict) -> bool:
     return e["event"] in ANCHORS or (e["event"] == "popup" and e["detail"] in KILL_POPUPS)
+
+
+def _near_event(evs: list[dict], shot: dict, events: Collection[str],
+                details: Collection[str] = frozenset()) -> bool:
+    return any(e.get("round") == shot.get("round")
+               and abs(e["video_s"] - shot["video_s"]) <= SHOT_CONTEXT
+               and (e["event"] in events or (e["event"] == "popup" and e.get("detail") in details))
+               for e in evs)
+
+
+def _ignored_shot(shot: dict, evs: list[dict], side: str | None) -> str | None:
+    """Why an ammo drop is not a fight anchor, or None when it remains eligible."""
+    if shot.get("phase") == "prep" and side == "defense":
+        if not _near_event(evs, shot, set(), {"Drone Destroyed"}):
+            return "site prep"
+    elif shot.get("phase") == "action" and 0 < _drop(shot.get("detail", "")) <= SMALL_AMMO_DROP:
+        if not _near_event(evs, shot, {"damage"}, KILL_POPUPS | ASSIST_POPUPS):
+            return "destruction"
+    return None
 
 
 def _after_plant(rnd_rows: list[dict], start: float, r0: dict) -> int | None:
@@ -68,8 +91,22 @@ def find_fights(rows: list[dict], events: list[dict]) -> list[dict]:
             by_round.setdefault(e["round"], []).append(e)
     for rnd, evs in sorted(by_round.items()):
         died_at = min((e["video_s"] for e in evs if e["event"] == "death"), default=None)
-        anchors = [e for e in evs if _is_anchor(e) and e.get("phase") == "action"
-                   and (died_at is None or e["video_s"] <= died_at)]
+        side = next((r.get("side") for r in rows if r.get("round") == rnd and r.get("side")), None)
+        anchors = []
+        for e in evs:
+            if not _is_anchor(e) or (died_at is not None and e["video_s"] > died_at):
+                continue
+            e.pop("ignored_as", None)
+            if e["event"] == "shots":
+                ignored_as = _ignored_shot(e, evs, side)
+                if ignored_as:
+                    e["ignored_as"] = ignored_as
+                    continue
+            if e.get("phase") == "action":
+                anchors.append(e)
+            elif (e.get("phase") == "prep" and side == "defense" and e["event"] == "shots"
+                  and _near_event(evs, e, set(), {"Drone Destroyed"})):
+                anchors.append(e)
         drone_ts = [r["video_s"] for r in rows if r.get("round") == rnd and r.get("drone_view")]
         groups: list[list[dict]] = []
         for e in anchors:
@@ -154,7 +191,7 @@ def _describe(rnd, group, round_events, rows) -> dict:
     enemy_downs = [e for e in round_events if e["event"] == "enemy_down" and start - 1 <= e["video_s"] <= end + 2]
 
     destroyed = [e["detail"] for e in round_events if e["event"] == "popup"
-                 and e["detail"] in DESTROY_POPUPS and start - 1 <= e["video_s"] <= end + 3]
+                 and e["detail"] in DESTROY_POPUPS and start - SHOT_CONTEXT <= e["video_s"] <= end + 3]
     first_t = group[0]["video_s"]
     firsts = {k for e, k in zip(group, kinds) if e["video_s"] == first_t}
     if firsts & {"shots", "kill"} and not firsts & {"damage", "death"}:
@@ -296,7 +333,8 @@ def _engagement(kill_ts, round_events, rows, rnd, death) -> tuple[int, bool | No
     if death is None:
         return clean, False
     t = death["video_s"]
-    if any(t - w <= e["video_s"] <= t for e in round_events if e["event"] == "shots"):
+    if any(t - w <= e["video_s"] <= t for e in round_events
+           if e["event"] == "shots" and not e.get("ignored_as")):
         return clean, False
     readable = [r for r in rows if r.get("round") == rnd and t - w <= r["video_s"] <= t
                 and (r.get("ammo_1") is not None or r.get("ammo_2") is not None)]

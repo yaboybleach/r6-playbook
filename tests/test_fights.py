@@ -52,10 +52,51 @@ def test_prep_shots_are_not_fights():
     rows, events = build(rows, "defense")
     assert any(e["event"] == "shots" for e in events)
     assert find_fights(rows, events) == []
+    assert {e["ignored_as"] for e in events if e["event"] == "shots"} == {"site prep"}
+
+
+def test_prep_defense_shots_with_a_drone_destroyed_popup_are_kept():
+    rows = [row(t * 0.5, 40 - int(t * 0.5), "1F Kitchen",
+                ammo_1=30 if t < 2 else 28, popups="Drone Destroyed" if t == 0 else "")
+            for t in range(10)]
+    rows, events = build(rows, "defense")
+    fights = find_fights(rows, events)
+    assert len(fights) == 1
+    assert fights[0]["outcome"] == "destroyed drone"
+
+
+def test_small_action_ammo_drops_are_destruction_unless_combat_is_nearby():
+    rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office",
+                ammo_1=30 if t < 2 else 27, popups="") for t in range(20)]
+    rows, events = build(rows, "attack")
+    assert find_fights(rows, events) == []
+    assert [e["ignored_as"] for e in events if e["event"] == "shots"] == ["destruction"]
+
+
+def test_small_action_ammo_drops_are_kept_near_damage_kill_or_assist():
+    for evidence in ("damage", "Kill", "Assist"):
+        rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office",
+                    ammo_1=30 if t < 2 else 27,
+                    health=100 if evidence != "damage" or t < 7 else 80,
+                    popups=evidence if evidence != "damage" and t == 7 else "")
+                for t in range(20)]
+        rows, events = build(rows, "attack")
+        fights = find_fights(rows, events)
+        assert len(fights) == 1, evidence
+        assert not next(e for e in events if e["event"] == "shots").get("ignored_as"), evidence
+
+
+def test_small_action_ammo_drop_cutoff_is_three_rounds():
+    for drop, expected in ((3, 0), (4, 1)):
+        rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office",
+                    ammo_1=30 if t < 2 else 30 - drop, popups="")
+                for t in range(20)]
+        rows, events = build(rows, "attack")
+        assert len(find_fights(rows, events)) == expected
 
 
 def test_signals_far_apart_are_separate_fights():
-    ammo = [30] * 4 + [27, 27] + [27] * 30 + [22, 22]          # shots at ~2 s and ~18 s
+    ammo = [30] * 4 + [26, 26] + [26] * 30 + [21, 21]          # shots at ~2 s and ~18 s
     rows = [row(t * 0.5, 170 - int(t * 0.5), "2F Office", ammo_1=a, death="", popups="")
             for t, a in enumerate(ammo)]
     rows, events = build(rows, "attack")
@@ -96,8 +137,8 @@ def test_destroyed_camera_is_info_not_a_fight():
 
 
 def test_droning_splits_a_fight():
-    # a stray 2-round drop at 1 s, a quick drone at 3 s, the real fight at 7 s (< FIGHT_GAP apart)
-    ammo = [30, 30, 28, 28, 28, 28] + [None] * 2 + [28] * 6 + [18, 18, 18]
+    # a stray 4-round drop at 1 s, a quick drone at 3 s, the real fight at 7 s (< FIGHT_GAP apart)
+    ammo = [30, 30, 26, 26, 26, 26] + [None] * 2 + [26] * 6 + [16, 16, 16]
     hp = [100] * 14 + [74, 74, 74]
     rows = []
     for t, (a, h) in enumerate(zip(ammo, hp)):
