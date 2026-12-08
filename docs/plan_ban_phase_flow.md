@@ -6,7 +6,7 @@ later; this plan leaves a slot for it.
 
 Revised 2026-12-06 with your answers:
 - there's no side switch;
-- bans are entered by the player and kept for the whole match;
+- bans are entered by the player (revised 2026-12-08 for the per-round bans, see "The ban rules");
 - `` ` `` shows the strats on both sides in prep;
 - `-` and `=` change tabs.
 
@@ -28,14 +28,34 @@ loading ──► map arrives ──► side known ──► ban phase ───
    - Your roster entry carries your `role`, up to 7 s after the map and sometimes before it.
    - There's no switch. Until the side arrives the panel says "Waiting for your side…".
    - It changes by itself at half time and in overtime.
-3. **The Bans tab (the ban phase)**
-   - Two rows: **Your team banned** and **They banned**, with an attacker slot and a defender slot in
-     each.
-   - Clicking a slot opens a short operator list for that side, the most-banned operators first
-     plus a search box.
+3. **The Bans tab (each round's ban phase, rounds 1–6)**
+   - One round at a time, with buttons to step back to earlier rounds of the match (green: the
+     enemy's ban is in).
+   - **They banned** (required): the one of your side's operators the enemy banned. It's pre-filled
+     with the likeliest, and **✓ Confirm** saves it; the next likeliest are one-click chips, and
+     **More…** lists the rest of your side.
+   - **Your team banned** (optional): the same, for the other side's operator your team banned.
+     **✓ Confirm both** saves the two likeliest at once. It can be filled in later in the match.
+   - The likeliest: your earlier bans of that kind (on this map counted three times), then (your
+     team's ban) the operators you lose most rounds against, then the common bans, never one
+     already banned this half (`likelyBans`).
    - Siege shows its cursor in the ban phase, and the window takes the mouse, so clicking works here.
-   - The bans are **kept for the whole match**: they hold through every round and an app restart
-     (see "Bans for the match").
+   - The panel opens by itself on Bans in each ban phase until the enemy's ban for that round is in.
+
+## The ban rules (the user's, 2026-12-08)
+
+- Before each of rounds 1–3, each team bans one operator of the other side: the attackers ban a
+  defender, the defenders ban an attacker. They add up: by round 3, three of each.
+- **A ban only stops the other team.** Your team's bans never limit your picks, so the strats only
+  use the enemy's bans.
+- At the side swap after round 3 the bans clear; rounds 4–6 repeat it.
+- Overtime (from round 7): no ban phase. Round 7 keeps round 6's sides, then the sides swap every
+  round, and each round uses the bans of the half in which the teams had those sides.
+- The round number comes from the game (`match/number`, at `announce`, before the ban phase). Your
+  side each round follows from round 1's (`sideFor`): before a round the roster can still show the
+  last round's side, so it's trusted only in prep and the action phase.
+- Stored per round in `<data>/match_bans.json` (`core/matchBans.ts`); matches saved before
+  2026-12-08 (one ban each for the match) still count.
 4. **Defense**
    - The player picks the site they're defending, by clicking or with keys 1–4.
    - The **Strats** tab then shows:
@@ -53,7 +73,7 @@ loading ──► map arrives ──► side known ──► ban phase ───
 | Tab | What's on it |
 |---|---|
 | **Strats** | Sites, your team's picks (defense), the strats |
-| **Bans** | Your team's bans and theirs (clicking) |
+| **Bans** | Each round's bans, pre-filled: the enemy's (required) and your team's (optional) |
 | **Maps** | Today's Pick / Ban panel: your best maps, the operators you lose to, your best operators |
 
 - **`-` and `=`** move to the previous and next tab. Clicking isn't needed.
@@ -61,7 +81,8 @@ loading ──► map arrives ──► side known ──► ban phase ───
     the player has bound to them still works.
 - **Keys 1–4** choose a site on the Strats tab, matching the order of the site buttons. They work
   in prep while `` ` `` is held, and before the round.
-- **The panel opens on** the Bans tab in the ban phase, and on the Strats tab otherwise.
+- **The panel opens on** the Bans tab in a ban phase whose enemy ban isn't in yet, and on the Strats
+  tab otherwise.
 
 ## Prep: `` ` `` shows the strats on both sides
 
@@ -76,11 +97,10 @@ loading ──► map arrives ──► side known ──► ban phase ───
 
 ## Bans for the match
 
-- **Where they're stored:**
-  - Your team's bans and theirs are saved under the match being played
-    (`<data>/live/bans.json`, keyed by the game's match id).
-  - When the match is saved, they go into its match record (`bans: {ours: [...], theirs: [...]}`).
-- **What they're used for during the match:**
+- **Where they're stored:** each round's bans under the match being played
+  (`<data>/match_bans.json`, keyed by the game's match id, which is also the match record's id).
+- **What they're used for during the match** (only the enemy's bans in effect this round; yours
+  only stop the other team):
   - **Strats:** each strat has a lineup (see below). A strat that needs a banned operator is marked
     **"Can't run as written: Thatcher banned"** and shows its substitute ("use Kali's lance or
     Twitch for the wall"), or drops down the list when there's no substitute.

@@ -76,6 +76,7 @@ export class GameEventLog extends EventEmitter {
       if (d?.key === "phase" && typeof d.value === "string") this.emit("phase", d.value);
       else if (d?.key === "map_id" && typeof d.value === "string" && d.value) this.emit("map", d.value);
       else if (d?.key === "match_id" && d.value) this.emit("match-id", String(d.value)); // the saved record's id too (gepMatch)
+      else if (d?.feature === "match" && d?.key === "number" && Number(d.value) > 0) this.emit("round", Number(d.value)); // at "announce", before the round's ban phase
       else if (d?.key === "game_mode" && d.value) {
         try {
           const g = typeof d.value === "string" ? JSON.parse(d.value) : d.value;

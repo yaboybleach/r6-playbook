@@ -4,15 +4,18 @@
  *
  *   Strats  the map's bomb sites (keys 1-4 choose one), the strats for your side (core/sitestrats.ts),
  *           on defense the team's operators, and your starred plays;
- *   Bans    the operators your team and theirs banned, clicked in during the ban phase and kept for
- *           the match (core/matchBans.ts);
+ *   Bans    each round's bans (rounds 1-6: each team bans one of the other side's operators),
+ *           pre-filled with the likeliest and confirmed with a click; the enemy's is the one that
+ *           matters, yours is optional (core/matchBans.ts);
  *   Maps    Pick / Ban from your own matches (core/pickban.ts); the only tab outside a match.
  * `-` and `=` move between tabs while it's up.
  *
  * When it shows (Overwolf's overlay rules: natural pauses, or when the player opens it):
  *   the map arrives    it opens by itself (Settings: "overlay_auto"), on Bans when the mode has bans
- *                      and they aren't in yet, else on Strats; it closes when the round starts, and
- *                      the scoreboard's key closes it sooner;
+ *                      and the round's isn't in yet, else on Strats; it closes when the round starts,
+ *                      and the scoreboard's key closes it sooner;
+ *   a ban phase        (rounds 1-6, before each round) it opens by itself on Bans until the enemy's
+ *                      ban for the round is in;
  *   key held           before a round and in prep (the Strats tab: attackers pick the site the
  *                      drones found, defenders check their setup) and outside a match (Maps); in
  *                      the action phase the key shows the scoreboard instead (scoreboard.ts).
@@ -24,6 +27,7 @@
  */
 import * as fs from "fs";
 import type { GameEventLog } from "./gep";
+import { BAN_ROUNDS, firstSideFrom, sideFor } from "./core/matchBans";
 
 export const SIEGE = 10826;
 const PRE_ROUND = new Set(["loading", "teammates", "announce", "variation_setup", "operator_select", "pending_round_setup"]);
@@ -49,6 +53,8 @@ export class PlaybookOverlay {
   private side: "attack" | "defense" | "" = "";
   private matchId: string | null = null;
   private mode = "";
+  private round = 0; // the round being played or about to be (game events' match number)
+  private first: "attack" | "defense" | null = null; // your side in round 1: every round's side follows (core/matchBans.sideFor)
   private held = false; // the key is down
   private pinned = false; // opened by itself when the map arrived (until the round starts)
   private swallow = false; // the key press that closed it: its release does nothing
@@ -65,7 +71,7 @@ export class PlaybookOverlay {
     private pageUrl: () => string, // the app's page
     private settings: () => Promise<{ on: boolean; auto: boolean }>, // Settings: "overlay", "overlay_auto"
     private keyLabel: () => string, // the scoreboard's key, as Settings shows it
-    private bansIn: (id: string | null) => boolean, // the match's bans are all entered
+    private bansIn: (id: string | null, round: number) => boolean, // the round's ban (the enemy's) is entered
     private log: Log,
     private posFile = "", // <data>/overlay.json
   ) {
@@ -82,13 +88,23 @@ export class PlaybookOverlay {
       this.map = m;
       if (fresh && PRE_ROUND.has(this.phase) && this.auto) {
         this.pinned = true; // a natural pause: it opens by itself
-        this.tab = BAN_MODES.test(this.mode) && !this.bansIn(this.matchId) ? "bans" : "strats";
+        this.tab = this.banPhase() && !this.bansIn(this.matchId, this.round) ? "bans" : "strats";
       }
       void this.update();
     });
     events.on("role", (s: "attack" | "defense") => {
-      if (s === this.side) return;
-      this.side = s;
+      // the roster is sure of your side in prep and the action phase; before a round (the next
+      // round's ban phase) it can still say last round's, so then the swap rules decide
+      const sure = this.phase === "preparation" || ACTION.has(this.phase);
+      if (this.round && (sure || !this.first)) this.first = firstSideFrom(this.round, s);
+      const side = this.round && this.first ? sideFor(this.round, this.first) : s;
+      if (side === this.side) return;
+      this.side = side;
+      void this.update();
+    });
+    events.on("round", (n: number) => {
+      this.round = n;
+      if (this.first) this.side = sideFor(n, this.first);
       void this.update();
     });
     events.on("match-id", (id: string) => (this.matchId = id));
@@ -116,6 +132,11 @@ export class PlaybookOverlay {
       this.tab = "strats";
     }
     if (ACTION.has(p)) this.pinned = false;
+    // each round's ban phase (rounds 1-6): it opens by itself on Bans until the enemy's ban is in
+    if (p === "pending_round_setup" && was !== p && this.auto && this.map && this.banPhase() && !this.bansIn(this.matchId, this.round)) {
+      this.pinned = true;
+      this.tab = "bans";
+    }
     void this.update();
   }
 
@@ -123,14 +144,21 @@ export class PlaybookOverlay {
     this.map = "";
     this.matchId = null;
     this.mode = "";
+    this.round = 0;
+    this.first = null;
     this.site = { attack: null, defense: null };
     this.pinned = false;
     this.tab = "strats";
   }
 
+  /** A round with a ban phase, in a mode with bans. */
+  private banPhase(): boolean {
+    return BAN_MODES.test(this.mode) && this.round >= 1 && this.round <= BAN_ROUNDS;
+  }
+
   /** What the routes need: the match being played. */
-  live(): { id: string | null; map: string; mode: string; side: string; phase: string; inMatch: boolean } {
-    return { id: this.matchId, map: this.map, mode: this.mode, side: this.side, phase: this.phase, inMatch: !OUT.has(this.phase) && Boolean(this.map) };
+  live(): { id: string | null; map: string; mode: string; side: string; phase: string; inMatch: boolean; round: number } {
+    return { id: this.matchId, map: this.map, mode: this.mode, side: this.side, phase: this.phase, inMatch: !OUT.has(this.phase) && Boolean(this.map), round: this.round };
   }
 
   attach(api: any): void {

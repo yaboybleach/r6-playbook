@@ -428,6 +428,19 @@ body.ov-noplays #ov .ov-plays{display:none}
 /* Bans: your team's and theirs, an attacker and a defender each */
 #ov #ov-bans{width:460px}
 #ov .bn-row{display:grid;grid-template-columns:130px 1fr 1fr;gap:6px;align-items:stretch;margin-bottom:6px}
+#ov .bn-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}#ov .bn-h b{font-size:14px}#ov .bn-h>span{color:var(--mut);font-size:12px}
+#ov .bn-rds{margin-left:auto;display:flex;gap:3px}#ov .bn-rd{width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:var(--mut);font:inherit;font-size:11.5px;cursor:pointer;padding:0}
+#ov .bn-rd.ok{color:var(--ink);border-color:rgba(61,220,151,.45)}#ov .bn-rd.on{border-color:var(--acc);color:var(--acc)}
+#ov .bn-sub{color:var(--mut);font-size:11.5px;margin:-2px 0 6px}
+#ov .bn-blk{padding:6px 0;border-top:1px solid rgba(255,255,255,.07)}#ov .bn-blk.ours{opacity:.85}
+#ov .bn-blk .bn-l{display:block;font-size:12px;color:var(--ink);font-weight:600;margin-bottom:4px}#ov .bn-blk .bn-l small{font-weight:400;color:var(--dim);margin-left:6px}
+#ov .bn-line{display:flex;gap:6px;align-items:stretch}#ov .bn-line .bn-s{flex:1;cursor:default}
+#ov .bn-s.guess{border-style:dashed;border-color:rgba(255,181,71,.55);color:var(--ink);font-weight:600}#ov .bn-s.guess small{display:inline;margin-left:6px;color:var(--acc);text-transform:none;letter-spacing:0}
+#ov .bn-ok{background:var(--acc);border:0;color:#1a1206;font:inherit;font-size:12.5px;font-weight:700;border-radius:8px;padding:4px 10px;cursor:pointer}
+#ov .bn-ok.all{display:block;width:100%;margin-top:6px;padding:6px}
+#ov .bn-x{background:transparent;border:1px solid rgba(255,255,255,.14);color:var(--mut);font:inherit;font-size:12px;border-radius:8px;padding:4px 10px;cursor:pointer}
+#ov .bn-chips{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}#ov .bn-o.more{color:var(--mut)}
+#ov .bn-eff{color:var(--mut);font-size:11.5px;margin-top:8px}#ov .bn-eff b{color:var(--ink);font-weight:600}
 #ov .bn-l{color:var(--mut);font-size:12px;align-self:center}
 #ov .bn-s{background:rgba(255,255,255,.04);border:1px dashed rgba(255,255,255,.18);color:var(--dim);border-radius:8px;padding:5px 8px;font:inherit;font-size:13px;text-align:left;cursor:pointer}
 #ov .bn-s small{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
@@ -2221,7 +2234,7 @@ const OV_MATCH=OVQ.get("plays")=="1",OV_SIDE=OVQ.get("side")||"attack",OV_KNOWN=
 const OV_TABS=OV_MATCH?[["strats","Strats"],["bans","Bans"],["maps","Maps"]]:[["maps","Pick / Ban"]];
 const SIDE_TXT=s=>s=="defense"?"defence":"attack";
 function ovPost(body){return fetch("/api/overlay/state",{method:"POST",headers:{"Content-Type":"application/json","X-R6Playbook-Token":TOKEN},body:JSON.stringify(body)}).catch(()=>{})}
-function ovSet(st){if(st&&st.tab)OV.tab=st.tab;if(st&&"site" in st)OV.site=st.site;OV.pick=null;return (window.ovRendered=ovRender())}
+function ovSet(st){if(st&&st.tab)OV.tab=st.tab;if(st&&"site" in st)OV.site=st.site;OV.pick=null;OV.banRound=null;return (window.ovRendered=ovRender())}
 function ovClick(st){ovSet(st);ovPost(st)}
 async function ovPlays(){
  let v;try{v=await (await fetch(`/api/overlay?map=${encodeURIComponent(OV_MAP)}&side=${encodeURIComponent(OV_SIDE)}`,{cache:"no-store"})).json()}catch(e){return}
@@ -2251,24 +2264,35 @@ async function ovStrats(){
  }
  el.innerHTML=sites+body+(v.unreviewed?'<div class="st-note">Unchecked: first-pass strats from community guides, not yet confirmed in game.</div>':"");
  el.querySelectorAll(".st-site").forEach(b=>b.onclick=()=>{const n=Number(b.dataset.site);ovClick({site:OV.site==n?null:n})})}
-// the Bans tab: two slots per team; a slot opens the operator list for its side
+// the Bans tab (core/matchBans.ts): one round at a time. Each round both teams ban one of the other
+// side's operators; only the enemy's stops your team, so theirs is the one to enter (yours is
+// optional). Each is pre-filled with the likeliest: one click confirms it, or pick another.
+const banPost=b=>fetch("/api/live/bans",{method:"POST",headers:{"Content-Type":"application/json","X-R6Playbook-Token":TOKEN},body:JSON.stringify(b)}).catch(()=>{});
 async function ovBans(){
  const el=$("ov-bans");
- let v;try{v=await (await fetch("/api/live/bans",{cache:"no-store"})).json()}catch(e){return}
- const slot=(team,side)=>{const op=v.bans[team][side],on=OV.pick&&OV.pick.team==team&&OV.pick.side==side;
-  return `<button class="bn-s${op?" set":""}${on?" on":""}" data-team="${team}" data-side="${side}"><small>${side=="attack"?"Attacker":"Defender"}</small>${op?E(op):"—"}</button>`};
- const row=(team,label)=>`<div class="bn-row"><span class="bn-l">${label}</span>${slot(team,"attack")}${slot(team,"defense")}</div>`;
- let pick="";
- if(OV.pick){const L=v[OV.pick.side],cur=v.bans[OV.pick.team][OV.pick.side];
-  const btn=o=>`<button class="bn-o${o==cur?" on":""}" data-op="${E(o)}">${E(o)}</button>`;
-  pick=`<div class="bn-pick"><div class="pb-t">${OV.pick.team=="ours"?"Your team":"They"} banned · ${OV.pick.side=="attack"?"attacker":"defender"}${cur?' <button class="bn-o clr" data-op="">Clear</button>':""}</div>`+
-   `<div class="bn-grid common">${L.common.map(btn).join("")}</div><div class="bn-grid">${L.all.filter(o=>!L.common.includes(o)).map(btn).join("")}</div></div>`}
- const sug=v.suggest&&(v.suggest.attack.length||v.suggest.defense.length)?`<div class="bn-sug">Worth banning (you lose most against): ${[...v.suggest.attack,...v.suggest.defense].map(r=>`<b>${E(r.name)}</b> ${r.pct}%`).join(" · ")}</div>`:"";
- el.innerHTML=(v.live?"":'<div class="pb-e">Bans are saved once the match has its id (a moment after loading).</div>')+row("ours","Your team banned")+row("theirs","They banned")+sug+pick;
- el.querySelectorAll(".bn-s").forEach(b=>b.onclick=()=>{const p={team:b.dataset.team,side:b.dataset.side};OV.pick=OV.pick&&OV.pick.team==p.team&&OV.pick.side==p.side?null:p;window.ovRendered=ovBans().then(()=>ovPost({}))});
- el.querySelectorAll(".bn-o").forEach(b=>b.onclick=async()=>{const p=OV.pick;OV.pick=null;
-  await fetch("/api/live/bans",{method:"POST",headers:{"Content-Type":"application/json","X-R6Playbook-Token":TOKEN},body:JSON.stringify({...p,op:b.dataset.op||null})}).catch(()=>{});
-  window.ovRendered=ovBans().then(()=>ovPost({}))})}
+ let v;try{v=await (await fetch("/api/live/bans"+(OV.banRound?"?round="+OV.banRound:""),{cache:"no-store"})).json()}catch(e){return}
+ if(!v.live){el.innerHTML='<div class="pb-e">Bans are saved once the match has its id (a moment after loading).</div>';return}
+ if(!v.known){el.innerHTML='<div class="pb-e">Waiting for your side…</div>';return}
+ const other=v.side=="attack"?"defense":"attack",sd=s=>s=="attack"?"attackers":"defenders";
+ const rounds=Object.keys(v.filled).map(Number);
+ const steps=rounds.length>1?`<span class="bn-rds">${rounds.map(n=>`<button class="bn-rd${n==v.round?" on":""}${v.filled[n]?" ok":""}" data-rd="${n}" title="Round ${n}${v.filled[n]?"":": their ban not in"}">${n}</button>`).join("")}</span>`:"";
+ const head=`<div class="bn-h"><b>Round ${v.round} bans</b><span>you're ${v.side=="attack"?"attacking":"defending"}</span>${steps}</div>`+
+  (v.overtime?'<div class="bn-sub">Overtime has no ban phase: each round keeps the bans of the half with the same sides.</div>':"");
+ const row=(team,label,sub)=>{const cur=v.bans[team],L=v.likely[team],open=OV.pick&&OV.pick.team==team;
+  const top=cur||L[0];
+  const slot=cur?`<span class="bn-s set">${E(cur)}</span><button class="bn-x" data-chg="${team}">Change</button>`:
+   top?`<span class="bn-s guess" title="The likeliest: confirm it, or pick another">${E(top)}<small>likely</small></span><button class="bn-ok" data-team="${team}" data-op="${E(top)}">✓ Confirm</button>`:'<span class="bn-s">—</span>';
+  const chips=(!cur||open)?`<div class="bn-chips">${L.filter(o=>o!=top).slice(0,5).map(o=>`<button class="bn-o" data-team="${team}" data-op="${E(o)}">${E(o)}</button>`).join("")}<button class="bn-o more${open?" on":""}" data-more="${team}">${open?"Fewer":"More…"}</button></div>`:"";
+  const all=open?`<div class="bn-grid">${v.ops[team].map(o=>`<button class="bn-o${o==cur?" on":""}" data-team="${team}" data-op="${E(o)}">${E(o)}</button>`).join("")}${cur?`<button class="bn-o clr" data-team="${team}" data-op="">Clear</button>`:""}</div>`:"";
+  return `<div class="bn-blk ${team}"><div class="bn-l">${label}<small>${sub}</small></div><div class="bn-line">${slot}</div>${chips}${all}</div>`};
+ const both=!v.bans.theirs&&!v.bans.ours&&v.likely.theirs[0]&&v.likely.ours[0]?`<button class="bn-ok all" data-both="1">✓ Confirm both: ${E(v.likely.theirs[0])} and ${E(v.likely.ours[0])}</button>`:"";
+ const eff=(v.earlier.against.length||v.earlier.ours.length)?`<div class="bn-eff">Banned earlier this half: ${v.earlier.against.length?`your ${sd(v.side)} <b>${v.earlier.against.map(E).join(", ")}</b>`:""}${v.earlier.against.length&&v.earlier.ours.length?" · ":""}${v.earlier.ours.length?`their ${sd(other)} <b>${v.earlier.ours.map(E).join(", ")}</b>`:""}</div>`:"";
+ el.innerHTML=head+row("theirs","They banned",`one of your ${sd(v.side)} · changes your strats`)+row("ours","Your team banned",`one of their ${sd(other)} · optional`)+both+eff;
+ const redo=()=>{window.ovRendered=ovBans().then(()=>ovPost({}))};
+ el.querySelectorAll("[data-rd]").forEach(b=>b.onclick=()=>{const n=Number(b.dataset.rd);OV.banRound=n==v.now?null:n;OV.pick=null;redo()});
+ el.querySelectorAll("[data-chg],[data-more]").forEach(b=>b.onclick=()=>{const t=b.dataset.chg||b.dataset.more;OV.pick=OV.pick&&OV.pick.team==t&&b.dataset.more?null:{team:t};redo()});
+ el.querySelectorAll(".bn-ok[data-team],.bn-o[data-team]").forEach(b=>b.onclick=async()=>{OV.pick=null;await banPost({round:v.round,team:b.dataset.team,op:b.dataset.op||null});redo()});
+ el.querySelectorAll("[data-both]").forEach(b=>b.onclick=async()=>{OV.pick=null;await banPost({round:v.round,ops:{theirs:v.likely.theirs[0],ours:v.likely.ours[0]}});redo()})}
 async function ovRender(){
  const tabs=OV_TABS.map(t=>t[0]);if(!tabs.includes(OV.tab))OV.tab=tabs[0];
  $("ov-tabs").innerHTML=OV_TABS.map(([k,l])=>`<button class="ov-t${OV.tab==k?" on":""}" data-tab="${k}">${l}</button>`).join("")+(OV_TABS.length>1?'<small class="ov-keys">- / =</small>':"");
@@ -2278,7 +2302,7 @@ async function ovRender(){
  $("ov-side").textContent=OV_MATCH&&OV_KNOWN?SIDE_TXT(OV_SIDE):"";$("ov-side").className=OV_MATCH&&OV_KNOWN?"ov-side "+OV_SIDE:"";
  const key=OVQ.get("key")||"the key";
  if(OV.tab=="strats"){await Promise.all([ovStrats(),ovPlays()]);$("ov-foot").textContent=`1–4: site · - / =: tabs · numpad calls a play · ${key} closes`}
- else if(OV.tab=="bans"){await ovBans();$("ov-foot").textContent=`Click a slot, then the operator. Bans hold for the whole match · - / =: tabs · ${key} closes`}
+ else if(OV.tab=="bans"){await ovBans();$("ov-foot").textContent=`✓ confirms the likeliest, or click another · their ban is the one that counts · - / =: tabs · ${key} closes`}
  else{await pickBanView(OV_MATCH?OV_MAP:"",OV_SIDE);$("ov-foot").textContent=`Maps: your match win %. Bans: how often you lose rounds against that operator. Picks: your round win % with them. From your own matches · ${OV_MATCH?"- / =: tabs · ":""}let go of ${key} to close`}}
 if(OVERLAY){document.body.classList.add("overlay-mode");
  Object.assign(document.documentElement.style,{background:"transparent",colorScheme:"normal"});   /* only the panel covers the game */document.title="R6 Playbook: in-game playbook";

@@ -6,7 +6,7 @@ import * as os from "os";
 import * as path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { setDataDir } from "../src/core/gameData";
-import { MatchBans } from "../src/core/matchBans";
+import { MatchBans, firstSideFrom, likelyBans, sideFor } from "../src/core/matchBans";
 import { library, mapEntry, stratsView, substitute, usesOf } from "../src/core/sitestrats";
 
 beforeAll(() => setDataDir(path.resolve(__dirname, "../../r6playbook/data")));
@@ -56,18 +56,53 @@ describe("the site strats library", () => {
   });
 });
 
-describe("the match's bans", () => {
-  it("are kept per match, for both teams, and counted over matches", () => {
-    const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "r6pb-bans-")), "match_bans.json");
+describe("the match's bans (each round, the user's rules of 2026-12-08)", () => {
+  const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "r6pb-bans-")), "match_bans.json");
+  it("sides: rounds 4-6 swap, round 7 keeps round 6's, then they swap every round", () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => sideFor(n, "attack"))).toEqual(
+      ["attack", "attack", "attack", "defense", "defense", "defense", "defense", "attack", "defense", "attack"]);
+    for (const n of [1, 4, 7, 8]) expect(firstSideFrom(n, sideFor(n, "defense"))).toBe("defense");
+  });
+  it("add up through a half, clear at the swap, and only the enemy's stop your team", () => {
+    const f = tmp(), b = new MatchBans(f);
+    b.set("m1", 1, "attack", "theirs", "Thatcher", { map: "BANK", mode: "RANKED" });
+    b.set("m1", 1, "attack", "ours", "Mira");
+    b.set("m1", 2, "attack", "theirs", "Ace");
+    b.set("m1", 2, "attack", "ours", "Kaid");
+    expect(new MatchBans(f).inEffect("m1", 2, "attack")).toEqual({ against: ["Thatcher", "Ace"], ours: ["Mira", "Kaid"] }); // survives a restart
+    expect(b.inEffect("m1", 1, "attack").against).toEqual(["Thatcher"]); // round 1 before round 2's
+    b.set("m1", 4, "defense", "theirs", "Mira");
+    expect(b.inEffect("m1", 4, "defense")).toEqual({ against: ["Mira"], ours: [] }); // the swap clears them
+    expect(b.done("m1", 4)).toBe(true);
+    expect(b.done("m1", 5)).toBe(false);
+    expect(b.done("m1", 7)).toBe(true); // overtime has no ban phase
+  });
+  it("overtime: each round uses the bans of the half with the same sides", () => {
+    const b = new MatchBans(tmp());
+    for (const [n, side, theirs, ours] of [[1, "attack", "Ace", "Mira"], [2, "attack", "Thatcher", "Kaid"], [3, "attack", "Deimos", "Bandit"],
+      [4, "defense", "Mira", "Ash"], [5, "defense", "Azami", "Sledge"], [6, "defense", "Echo", "Nomad"]] as const) {
+      b.set("m1", n, side, "theirs", theirs);
+      b.set("m1", n, side, "ours", ours);
+    }
+    expect(b.inEffect("m1", 7, "defense")).toEqual({ against: ["Mira", "Azami", "Echo"], ours: ["Ash", "Sledge", "Nomad"] });
+    expect(b.inEffect("m1", 8, "attack")).toEqual({ against: ["Ace", "Thatcher", "Deimos"], ours: ["Mira", "Kaid", "Bandit"] });
+  });
+  it("still read a match saved with one ban each", () => {
+    const f = tmp();
+    fs.writeFileSync(f, JSON.stringify({ matches: { old: { ours: { attack: "Thatcher", defense: "Mira" }, theirs: { attack: "Ace", defense: "Kaid" }, map: "BANK" } } }));
     const b = new MatchBans(f);
-    b.set("m1", "ours", "attack", "Thatcher", { map: "BANK", mode: "RANKED" });
-    b.set("m1", "theirs", "defense", "Mira");
-    b.set("m2", "theirs", "defense", "Mira");
-    expect(new MatchBans(f).banned("m1").sort()).toEqual(["Mira", "Thatcher"]); // survives a restart
-    expect(b.get("m1")).toMatchObject({ ours: { attack: "Thatcher", defense: null }, theirs: { defense: "Mira" }, map: "BANK" });
-    b.set("m1", "ours", "attack", null);
-    expect(b.banned("m1")).toEqual(["Mira"]);
-    expect(b.counts().theirs.Mira).toBe(2);
-    expect(b.banned(null)).toEqual([]);
+    expect(b.inEffect("old", 3, "attack")).toEqual({ against: ["Ace"], ours: ["Mira"] });
+    expect(b.history().filter((h) => h.team === "theirs").map((h) => h.op).sort()).toEqual(["Ace", "Kaid"]);
+  });
+  it("likeliest next: this map's history first, then the extra and common ones, never one already banned", () => {
+    const hist = [
+      { team: "theirs" as const, op: "Ace", side: "attack" as const, map: "CLUBHOUSE" },
+      { team: "theirs" as const, op: "Ace", side: "attack" as const, map: "CLUBHOUSE" },
+      { team: "theirs" as const, op: "Thatcher", side: "attack" as const, map: "BANK" },
+      { team: "ours" as const, op: "Mira", side: "defense" as const, map: "BANK" },
+    ];
+    expect(likelyBans(hist, "theirs", "attack", "BANK", [], ["Thermite"]).slice(0, 3)).toEqual(["Thatcher", "Ace", "Thermite"]);
+    expect(likelyBans(hist, "theirs", "attack", "BANK", ["Thatcher"], ["Thermite"])).toEqual(["Ace", "Thermite"]);
+    expect(likelyBans(hist, "ours", "defense", "BANK", [], ["Kaid"], ["Azami"])).toEqual(["Mira", "Azami", "Kaid"]);
   });
 });

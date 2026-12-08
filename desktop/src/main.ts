@@ -29,7 +29,7 @@ import { staticRoutes } from "./api/routes/static";
 import { ApiServer, HttpError, send } from "./api/server";
 import { clean as cleanHotkeys } from "./core/hotkeys";
 import { GameEventLog } from "./gep";
-import { MatchBans } from "./core/matchBans";
+import { BAN_ROUNDS, MatchBans, banRounds, firstSideFrom, likelyBans, opposite, sideFor } from "./core/matchBans";
 import { PlaybookOverlay } from "./overlay";
 import { pickBan } from "./core/pickban";
 import { sideOps, stratsView } from "./core/sitestrats";
@@ -98,7 +98,7 @@ async function recorderSettings(): Promise<RecorderSettings> {
 const matchBans = new MatchBans(path.join(DATA, "match_bans.json")); // the bans the player enters, per match
 const overlay = new PlaybookOverlay(gameEvents, () => PAGE_URL, async () => ({ on: svc?.settings.overlay !== false, auto: svc?.settings.overlay_auto !== false }),
   () => SCOREBOARD_KEYS[cleanScoreboardKey(svc?.settings.scoreboard_key)] || "` or ~",
-  (id) => matchBans.banned(id).length >= 4, (l) => log(l), path.join(DATA, "overlay.json"));
+  (id, round) => matchBans.done(id, round), (l) => log(l), path.join(DATA, "overlay.json"));
 
 // The in-game scoreboard: shown while the player holds its key (Settings: "scoreboard_key")
 const scoreboard = new Scoreboard(gameEvents, () => PAGE_URL, () => svc?.settings.scoreboard_key, (l) => log(l), path.join(DATA, "scoreboard.json"));
@@ -405,31 +405,70 @@ function start(): void {
         }
         send(res, 200, fs.readFileSync(out), "image/jpeg");
       });
-      // the in-game playbook's Bans tab: the match's bans (both teams), entered by the player
+      // the in-game playbook's Bans tab (core/matchBans.ts): each round's two bans, pre-filled with the
+      // likeliest. ?round= shows another round of this match (to fill one in later).
       const COMMON = { attack: ["Thatcher", "Ace", "Thermite", "Twitch", "Deimos", "Ash", "Nomad", "Sledge"], defense: ["Mira", "Kaid", "Bandit", "Azami", "Valkyrie", "Aruni", "Echo", "Thorn"] };
-      api.on("GET", "/api/live/bans", () => {
-        const lv = overlay.live(), counts = matchBans.counts();
-        const order = (side: "attack" | "defense") => {
-          const n = (o: string) => (counts.ours[o] || 0) + (counts.theirs[o] || 0);
-          const all = sideOps(side);
-          const top = [...new Set([...all.filter((o) => n(o)).sort((a, b) => n(b) - n(a)), ...COMMON[side]])].slice(0, 8);
-          return { common: top, all };
-        };
-        let suggest: any = null;
+      type BanSide = "attack" | "defense";
+      /** Your team's side in a round of the match being played: as saved with its bans, else from the
+       * side now and the swap rules. */
+      const banSide = (lv: ReturnType<typeof overlay.live>, round: number): BanSide | null => {
+        const saved = matchBans.get(lv.id).rounds?.[String(round)]?.side;
+        if (saved) return saved;
+        if (lv.side !== "attack" && lv.side !== "defense") return null;
+        return lv.round ? sideFor(round, firstSideFrom(lv.round, lv.side)) : lv.side;
+      };
+      api.on("GET", "/api/live/bans", (req) => {
+        const lv = overlay.live();
+        const now = Math.min(Math.max(lv.round || 1, 1), BAN_ROUNDS);
+        const round = Math.min(Math.max(Number(req.query.get("round")) || now, 1), BAN_ROUNDS);
+        const side = banSide(lv, round);
+        const base = { live: lv.inMatch && Boolean(lv.id), id: lv.id, round, now, overtime: (lv.round || 0) > BAN_ROUNDS, side };
+        if (!side) return { ...base, known: false };
+        const b = matchBans.get(lv.id);
+        const r = b.rounds?.[String(round)] ?? { side, ours: null, theirs: null };
+        // already banned earlier this half (a ban isn't made twice), then the likeliest
+        const earlier = { against: [] as string[], ours: [] as string[] };
+        for (const n of banRounds(round, side, b.rounds).filter((n) => n < round)) {
+          const e = b.rounds?.[String(n)];
+          if (e?.theirs) earlier.against.push(e.theirs);
+          if (e?.ours) earlier.ours.push(e.ours);
+        }
+        const hist = matchBans.history(), map = lv.map || null;
+        let worth: string[] = [];
         try {
-          const v = pickBan(stored(apiCtx.replayStore), lv.map || null, "attack");
-          suggest = { attack: v.ban_attack.rows.slice(0, 3), defense: v.ban_defense.rows.slice(0, 3) };
+          const v = pickBan(stored(apiCtx.replayStore), map, "attack");
+          worth = (opposite(side) === "attack" ? v.ban_attack : v.ban_defense).rows.map((x: any) => x.name);
         } catch {
           /* no history */
         }
-        return { live: lv.inMatch && Boolean(lv.id), id: lv.id, bans: matchBans.get(lv.id), attack: order("attack"), defense: order("defense"), suggest };
+        const mine = (s: BanSide) => (op: string) => sideOps(s).includes(op);
+        const likely = {
+          theirs: likelyBans(hist, "theirs", side, map, earlier.against, COMMON[side], [], mine(side)).slice(0, 6),
+          ours: likelyBans(hist, "ours", opposite(side), map, earlier.ours, COMMON[opposite(side)], worth, mine(opposite(side))).slice(0, 6),
+        };
+        const list = (s: BanSide, no: string[]) => sideOps(s).filter((o) => !no.includes(o));
+        return {
+          ...base, known: true, bans: { ours: r.ours, theirs: r.theirs }, earlier, likely,
+          ops: { theirs: list(side, earlier.against), ours: list(opposite(side), earlier.ours) },
+          filled: Object.fromEntries(Array.from({ length: now }, (_, i) => [i + 1, Boolean(b.rounds?.[String(i + 1)]?.theirs)])),
+        };
       });
       api.on("POST", "/api/live/bans", (req) => {
         const lv = overlay.live(), b = req.body || {};
         if (!lv.id) throw new HttpError(409, "no match being played");
-        const team = b.team === "theirs" ? "theirs" : "ours", side = b.side === "defense" ? "defense" : "attack";
-        const op = b.op && sideOps(side).includes(String(b.op)) ? String(b.op) : null;
-        return { bans: matchBans.set(lv.id, team, side, op, { map: lv.map, mode: lv.mode }) };
+        const round = Math.min(Math.max(Number(b.round) || lv.round || 1, 1), BAN_ROUNDS);
+        const side = banSide(lv, round);
+        if (!side) throw new HttpError(409, "your side isn't known yet");
+        let out = matchBans.get(lv.id);
+        // {team, op}, or both at once: {ops: {theirs, ours}}; theirs bans one of your side, yours one of theirs
+        const ops: Record<string, any> = b.ops && typeof b.ops === "object" ? b.ops : { [b.team === "ours" ? "ours" : "theirs"]: b.op };
+        for (const team of ["theirs", "ours"] as const) {
+          if (!(team in ops)) continue;
+          const of = team === "theirs" ? side : opposite(side);
+          const op = ops[team] && sideOps(of).includes(String(ops[team])) ? String(ops[team]) : null;
+          out = matchBans.set(lv.id, round, side, team, op, { map: lv.map, mode: lv.mode });
+        }
+        return { bans: out.rounds?.[String(round)] ?? null };
       });
       // the Strats tab: the map's sites and the strats for your side, with the match's bans
       api.on("GET", "/api/sitestrats", (req) => {
@@ -443,7 +482,8 @@ function start(): void {
           /* no history */
         }
         const site = Number(q.get("site")) || null;
-        return stratsView(map, side, site, matchBans.banned(lv.id), prefer);
+        // only the enemy's bans stop your team: yours only stop theirs
+        return stratsView(map, side, site, matchBans.inEffect(lv.id, lv.round || 1, side).against, prefer);
       });
       // a tab or site clicked on the in-game playbook
       api.on("POST", "/api/overlay/state", async (req) => overlay.setState(req.body || {}));

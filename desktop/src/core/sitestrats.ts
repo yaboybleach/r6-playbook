@@ -8,8 +8,9 @@
  * - defense: once the player picks their site, the team's operators (the top strat's lineup, banned
  *   operators swapped for another of the same role) and the site's strats.
  *
- * Bans (both teams', kept for the match: matchBans.ts) apply to everyone: a strat that uses a banned
- * operator is marked "can't run as written", with a substitute when the lineup names one. The order
+ * Bans: only the enemy's stop your team (your team's only stop theirs), so the list is the enemy's
+ * bans in effect this round (matchBans.inEffect). A strat that uses a banned operator is marked
+ * "can't run as written", with a substitute when the lineup names one. The order
  * is the library's for now (rankStrats), with strats that can't run moved down.
  */
 import * as fs from "fs";
@@ -115,7 +116,7 @@ export function teamPicks(strats: any[], side: Side, banned: Set<string>, prefer
 
 /**
  * The Strats tab: map, side, the sites (n = the key that picks it), the chosen site, the strats to
- * show and (defense, site chosen) the team's operators. bans: every banned operator (both teams);
+ * show and (defense, site chosen) the team's operators. bans: the operators of your side the enemy banned (in effect this round);
  * prefer: the player's own best operators on this side, best first (Pick / Ban).
  */
 export function stratsView(map: string | null, side: Side, site: number | null, bans: string[] = [], prefer: string[] = []): any {
