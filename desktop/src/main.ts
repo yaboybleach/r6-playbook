@@ -22,6 +22,8 @@ import { homeRoutes } from "./api/routes/home";
 import { teamRoutes } from "./api/routes/team";
 import { writeSnapshot } from "./api/teamService";
 import { matchDetailRoutes } from "./api/routes/matchDetail";
+import { shareRoutes } from "./api/routes/share";
+import { makeSnapper } from "./sharePictures";
 import { matchFile, matchRoutes } from "./api/routes/matches";
 import { staticRoutes } from "./api/routes/static";
 import { ApiServer, HttpError, send } from "./api/server";
@@ -227,6 +229,11 @@ function makeWindow(kind: "main" | "caller" | "livetips", dflt: Bounds, min: [nu
     webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
   win.setMenuBarVisibility(false);
+  // always 100%: Chromium keeps one zoom per site and saves it, and the share pictures used to set
+  // 3x for this page's site (sharePictures.ts now draws them in their own session)
+  win.webContents.on("did-finish-load", () => {
+    if (win.webContents.getZoomFactor() !== 1) win.webContents.setZoomFactor(1);
+  });
   if (b.maximized) win.maximize();
   keepBounds(win, kind);
   guard(win);
@@ -373,6 +380,7 @@ function start(): void {
       staticRoutes(api, pageDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), token);
       matchRoutes(api, apiCtx);
       matchDetailRoutes(api, apiCtx);
+      shareRoutes(api, apiCtx, snapper, PAGE_URL);
       homeRoutes(api, apiCtx);
       coachRoutes(api, apiCtx, (l) => log(l));
       teamRoutes(api, apiCtx, (l) => log(l));
@@ -673,6 +681,12 @@ async function consentThenAds(): Promise<void> {
   rail.start();
   if (tourOn) rail.pause(true);
 }
+
+const snapper = makeSnapper(path.join(app.getPath("pictures"), TITLE), (l) => log(l), (video, start, end, out) =>
+  runJob({ kind: "gif", video, start, end, out, dataDir: dataDir({ packaged: app.isPackaged, repoRoot: REPO, resourcesPath: process.resourcesPath }), model: "" }, () => {}, "share-gif")
+    .done.then((ok) => Boolean(ok) && fs.existsSync(out))
+    .catch((e) => (log(`share gif: ${String(e?.message || e).split(String.fromCharCode(10))[0].trim()}`), false)),
+);
 
 /** A folder for the page (Edit + > Export to another folder): Windows' own folder dialog. */
 async function pickFolder(start: string): Promise<string | null> {

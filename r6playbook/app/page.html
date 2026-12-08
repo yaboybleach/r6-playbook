@@ -309,6 +309,13 @@ button.b.danger{background:var(--neg);border-color:var(--neg);color:#fff;font-we
 .modal textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:var(--ink);font:inherit;min-height:90px;resize:vertical}
 .modal .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .modal>div.wide{width:560px}
+.modal>div.sh-box{width:900px}.sh-cols{display:grid;grid-template-columns:1fr 424px;gap:16px;height:min(70vh,620px)}
+.sh-pick{overflow:auto;padding-right:4px}.sh-prev{background:#0c0e12;border:1px solid var(--line);border-radius:10px;overflow:hidden}.sh-prev iframe{width:100%;height:100%;border:0}
+.sh-r{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}.sh-r .check{margin:0}.sh-r .check b{margin-right:6px}
+.sh-p{margin:4px 0 0 26px}.sh-p .check{margin:2px 0;font-size:13.5px}.sh-p .n{margin-left:auto;font-variant-numeric:tabular-nums}
+.sh-files{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.wip{font-size:10px;font-weight:700;letter-spacing:.08em;padding:1px 6px;border-radius:5px;margin-left:4px;vertical-align:middle;background:rgba(255,181,71,.16);color:var(--acc)}
+
 /* match history */
 .hs-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-bottom:14px}
 .hs-tiles .stat .v{font-size:22px}.hs-tiles .stat .l b{color:var(--ink);font-weight:600}
@@ -750,7 +757,7 @@ body.editing nav button .tab-x{display:inline}
      <div class="scrimbar hidden" id="d-scrim"><label class="check" style="margin:0" title="Scrims stay out of History & trends, Tips and your plays' records"><input type="checkbox" id="d-scrim-on"><span>Scrim</span></label>
       <span class="sub" id="d-scrim-auto"></span><input type="text" id="d-scrim-opp" placeholder="Other team" maxlength="60" title="Who you played">
       <input type="text" id="d-scrim-note" placeholder="Note (what you practised, how it went)" maxlength="500" style="width:280px"><button class="b" id="d-scrim-save">Save</button></div></div>
-   <button class="b" id="d-report" style="margin-left:auto">Full report</button></div>
+   <div class="btns" style="margin-left:auto;margin-top:0"><button class="b" id="d-share" title="Work in progress">Share <span class="wip">WIP</span></button><button class="b" id="d-report">Full report</button></div></div>
   <div class="limited hidden" id="d-limited"><div><b>Limited Match Data</b>
    <span class="sub">There's no recording of this match, so this is only what the game's match report holds: who won each round, the operators and your team. Plays, scores, callouts and video need a recording.</span></div></div>
   <div class="split" id="d-split"><div class="card" style="padding:10px"><video id="d-video" controls preload="metadata"></video><div class="sub" id="d-novideo"></div><div class="btns" style="margin-top:6px"><button class="b" id="d-film" title="Share this moment with the squad: they watch it in their own recording">Add to film room</button></div>
@@ -911,6 +918,14 @@ body.editing nav button .tab-x{display:inline}
  <textarea id="pb-t-text" maxlength="600" placeholder="Say what you think of this play" style="min-height:64px"></textarea>
  <div class="sub" id="pb-t-err" style="color:var(--neg);margin-top:6px"></div>
  <div class="btns" style="justify-content:flex-end"><button class="b" id="pb-t-close">Close</button><button class="b primary" id="pb-t-send">Comment</button></div></div></div>
+<div class="modal hidden" id="sh-modal"><div class="wide sh-box"><h3>Share <span class="wip">WIP</span></h3>
+ <div class="sub" style="margin:-4px 0 10px">Still being built: what it saves and how it looks may change.</div>
+ <div class="sh-cols"><div class="sh-pick"><div id="sh-rounds"></div>
+  <div id="sh-video-opts"><label class="check"><input type="checkbox" id="sh-gifs" checked><span>GIF of each play</span></label>
+  <label class="check"><input type="checkbox" id="sh-pics" checked><span>Pictures from the recording</span></label></div></div>
+  <div class="sh-prev"><iframe id="sh-frame" title="Preview"></iframe></div></div>
+ <div class="sub" id="sh-msg" style="margin-top:8px"></div>
+ <div class="btns" style="justify-content:flex-end"><button class="b" id="sh-cancel">Close</button><button class="b primary" id="sh-go">Save pictures</button></div></div></div>
 <div class="modal hidden" id="fr-modal"><div class="wide"><h3 id="fr-m-title">Add to the film room</h3>
  <div class="sub" id="fr-m-sub"></div>
  <label>Title</label><input type="text" id="fr-m-name" maxlength="80" placeholder="e.g. Late rotate to B">
@@ -1174,6 +1189,8 @@ $("pb-hidden-btn").onclick=async()=>{for(const p of PB.all.filter(p=>p.hidden))a
 
 // ---- tabs and the recorder panel ----
 function show(tab){document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x.dataset.tab==tab));
+ if(tab=="settings")try{if(editing)setEditing(false)}catch(e){}  /* no Edit on Settings (editing is declared further down) */
+ $("edit-btn").classList.toggle("hidden",tab=="settings");
  document.querySelectorAll("main>section").forEach(s=>s.classList.toggle("hidden",s.id!=tab));clearInterval(scanTimer);
  if(tab=="settings")loadSettings();if(tab=="matches"&&$("m-detail").classList.contains("hidden"))matches();
  if(tab=="scans"){scans();scanTimer=setInterval(scans,2000)}if(tab=="home")home();if(tab=="playbook"){pbFolder="favorites";playbook()}if(tab=="profile")profile();if(tab=="team"){team();if(ttab!="overview")teamTab(ttab)}clearInterval(msgTimer);if(tab=="messages"){msgs();msgTimer=setInterval(()=>{if(!document.hidden)msgs()},30000)}}
@@ -1557,7 +1574,7 @@ async function openMatch(id,t=null,round=null,report=false){show("matches");cons
  $("d-title").innerHTML=`${E(d.map)} ${d.limited?"":PTS(d.score)} ${RES(d.result)}`+(d.map_link?` <button class="link" data-open="${E(d.map_link)}" style="font-size:13px;font-weight:500;vertical-align:middle" title="This map's floor plans on Stratbook (stratbook.gg), in your browser">Floor plans ↗</button>`:"");
  $("d-sub").textContent=[when(d.at)||d.played,d.result&&d.result.match_type,d.limited?"":d.name].filter(Boolean).join(" · ");
  ["d-limited","d-lrounds-card","d-team-wrap"].forEach(x=>$(x).classList.toggle("hidden",!d.limited));
- ["d-split","d-plays-wrap","d-report"].forEach(x=>$(x).classList.toggle("hidden",!!d.limited));
+ ["d-split","d-plays-wrap","d-report","d-share"].forEach(x=>$(x).classList.toggle("hidden",!!d.limited));
  const rep={};(d.replay||[]).forEach(x=>rep[String(x.round)]=x);const useRep=(d.replay||[]).length==d.rounds.length;
  if(d.limited){$("d-lrounds").innerHTML=(d.replay||[]).map(r=>`<div class="rnd"><div class="top">Round ${E(r.round)}${SIDE(r.side)}</div>
    <div class="v">${WL(r.won)}</div><div class="op">${E(r.my_operator||"")}${r.score_after?` · ${r.score_after.join("–")}`:""}</div>
@@ -2115,6 +2132,33 @@ $("d-film").onclick=()=>{const v=$("d-video");if(!current||!v.src)return;frMomen
 $("fr-m-cancel").onclick=()=>$("fr-modal").classList.add("hidden");
 $("fr-m-save").onclick=async()=>{const r=await post("/api/team/film/add",{...frMoment,title:$("fr-m-name").value,note:$("fr-m-note").value});
  if(r.error){$("fr-m-err").textContent=r.error;return}$("fr-modal").classList.add("hidden");toast("Added to the film room")};
+// ---- share (desktop/src/api/routes/share.ts): pick rounds and plays, saved as pictures sized for a phone ----
+let SH=null;
+const shSel=()=>{const r=[],p=[];document.querySelectorAll("#sh-rounds [data-sr]").forEach(x=>{if(x.checked)r.push(x.dataset.sr)});
+ document.querySelectorAll("#sh-rounds [data-sp]").forEach(x=>{if(x.checked&&!r.includes(x.dataset.sp.split(":")[0]))p.push(x.dataset.sp)});
+ return {r,p,pics:!!(SH&&SH.video&&$("sh-pics").checked),gifs:!!(SH&&SH.video&&$("sh-gifs").checked)}};
+let shT=0;function shPreview(){clearTimeout(shT);shT=setTimeout(()=>{const s=shSel();
+ $("sh-frame").src=`/share/${SH.id}?r=${encodeURIComponent(s.r.join(","))}&p=${encodeURIComponent(s.p.join(","))}&pics=${s.pics?1:""}`;
+ $("sh-go").disabled=!s.r.length&&!s.p.length;$("sh-msg").innerHTML=""},250)}
+async function openShare(round){if(!current||current.limited)return;SH=await (await fetch("/api/share/"+current.id,{cache:"no-store"})).json();
+ $("sh-video-opts").classList.toggle("hidden",!SH.video);
+ $("sh-rounds").innerHTML=SH.rounds.map(r=>`<div class="sh-r"><label class="check"><input type="checkbox" data-sr="${E(r.round)}"${String(r.round)===String(round)?" checked":""}><span><b>Round ${E(r.round)}</b>${WL(r.won)}${SIDE(r.side)} <span class="sub">${E(r.operator||"")}${r.plant?` · plant ${E(r.plant)}`:""}</span></span></label>
+  ${r.plays.length?`<div class="sh-p">${r.plays.map(p=>`<label class="check"><input type="checkbox" data-sp="${E(p.id)}"${String(r.round)===String(round)?" checked":""}><span>${E(p.clock)} · ${E(p.outcome)}${p.kills?` · ${p.kills}K`:""}</span><span class="n">${P(p.score)}</span></label>`).join("")}</div>`:""}</div>`).join("")||'<div class="sub">No rounds in this match.</div>';
+ document.querySelectorAll("#sh-rounds [data-sr]").forEach(x=>x.onchange=()=>{x.closest(".sh-r").querySelectorAll("[data-sp]").forEach(p=>p.checked=x.checked);shPreview()});
+ document.querySelectorAll("#sh-rounds [data-sp]").forEach(x=>x.onchange=()=>{const box=x.closest(".sh-r"),all=[...box.querySelectorAll("[data-sp]")];
+  box.querySelector("[data-sr]").checked=all.every(p=>p.checked);shPreview()});
+ $("sh-msg").innerHTML="";$("sh-modal").classList.remove("hidden");shPreview()}
+$("d-share").onclick=()=>openShare((document.querySelector("#d-rounds .rnd.on")||{dataset:{}}).dataset.r||null);
+$("sh-pics").onchange=shPreview;
+$("sh-cancel").onclick=()=>{$("sh-modal").classList.add("hidden");$("sh-frame").src="about:blank"};
+$("sh-go").onclick=async()=>{const s=shSel();if(!s.r.length&&!s.p.length)return;$("sh-go").disabled=true;$("sh-msg").textContent=s.gifs?"Making the pictures and GIFs…":"Making the pictures…";
+ const r=await post(`/api/share/${SH.id}/save`,s);$("sh-go").disabled=false;
+ if(r.error){$("sh-msg").innerHTML=`<span style="color:var(--neg)">${E(r.error)}</span>`;return}
+ const one=r.files.length==1,g=(r.gifs||[]).length;
+ $("sh-msg").innerHTML=`${one?"Saved and copied: paste it into a chat.":`Saved ${r.files.length} pictures. Copy each into the chat in order.`}${g?` ${g} GIF${g>1?"s":""} of the plays are in the folder, in the order to send them.`:""}
+  <div class="sh-files">${r.files.map((f,i)=>`<button class="b" data-shc="${E(f)}">Copy ${one?"again":i==0?"summary":"round "+E(f.split(/[\\/]/).pop().replace(/^\d+ round |\.png$/g,""))}</button>`).join("")}<button class="b" data-shf="${E(r.files[0])}">Show in folder</button></div>`;
+ document.querySelectorAll("[data-shc]").forEach(b=>b.onclick=async()=>{await post("/api/share/copy",{file:b.dataset.shc});toast("Copied")});
+ document.querySelectorAll("[data-shf]").forEach(b=>b.onclick=()=>post("/api/share/show",{file:b.dataset.shf}))};
 // ---- updates (r6playbook.updates): a newer installer in the team folder's Releases ----
 let updTimer=null;
 async function checkUpdate(){let u;try{u=await (await fetch("/api/update",{cache:"no-store"})).json()}catch(e){return}
@@ -2366,11 +2410,7 @@ const UNITS=[
  {id:"messages",sel:"#messages",tab:"messages",name:"Messages",load:()=>msgs(),boxes:[{id:"messages.inbox",t:"Messages",take:["#msg-wrap"],w:12,h:12}]},
  {id:"profile",sel:"#profile",tab:"profile",name:"Profile",load:()=>profile(),boxes:[{id:"profile.roles",t:"Roles",take:[".pf-grid",".pf-grid + .btns"],w:12,h:10}]},
  {id:"tips",sel:"#tips",tab:"tips",name:"Tips",load:()=>tips(),boxes:[{id:"tips.all",t:"Tips",take:[":all"],w:12,h:14}]},
- {id:"scans",sel:"#scans",tab:"scans",name:"Scans",load:()=>scans(),boxes:[{id:"scans.list",t:"Recordings",take:[":all"],w:12,h:12}]},
- {id:"settings.general",sel:"#st-general",tab:"settings",name:"Settings · General",load:()=>loadSettings(),cards:true},
- {id:"settings.audio",sel:"#st-audio",tab:"settings",name:"Settings · Audio",load:()=>loadSettings(),cards:true},
- {id:"settings.phone",sel:"#st-phone",tab:"settings",name:"Settings · Team folder",load:()=>{phoneSettings();teamFolder()},cards:true},
- {id:"settings.hotkeys",sel:"#st-hotkeys",tab:"settings",name:"Settings · Hotkeys",load:()=>hotkeys(),cards:true}];
+ {id:"scans",sel:"#scans",tab:"scans",name:"Scans",load:()=>scans(),boxes:[{id:"scans.list",t:"Recordings",take:[":all"],w:12,h:12}]}];   // Settings isn't arrangeable: its cards grow and shrink (warnings, hidden cards), which fixed box heights spaced badly
 const NO_HIDE=["home","settings"],UNIT={},GRIDS={},DEFAULTS={},BOX={};   // BOX[id]={t, unit (where it comes from)}
 let LAYOUT=null,editing=false,editSnapshot=null;
 const slug=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,24);

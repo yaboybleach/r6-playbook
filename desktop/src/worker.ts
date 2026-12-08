@@ -9,13 +9,14 @@
  *        {kind: "finish", video, out, layout, rows}        and the passes after reading
  *        {kind: "gpu", model}                              can the HUD model run on the graphics card?
  *        {kind: "thumb", video, start, out}                a still at start s, as a JPEG (the Home card)
+ *        {kind: "gif", video, start, end, out}             start..end s as a small GIF (Share)
  *   back {type: "log", line} | {type: "done", result} | {type: "error", message}
  */
 import { ipcRenderer } from "electron";
 import { setDataDir } from "./core/gameData";
 
 export interface WorkerJob {
-  kind: "scan" | "layout" | "read" | "finish" | "gpu" | "thumb";
+  kind: "scan" | "layout" | "read" | "finish" | "gpu" | "thumb" | "gif";
   dataDir: string; // r6playbook/data (or the app's resources/data)
   model: string; // hud.onnx
   tessdata?: string; // the folder with eng.traineddata
@@ -34,6 +35,7 @@ const send = (msg: any) => ipcRenderer.send("worker", msg);
 async function run(job: WorkerJob): Promise<any> {
   setDataDir(job.dataDir);
   if (job.kind === "thumb") return require("./scan/thumb").thumbnail(job.video!, job.start ?? 0, job.out!);
+  if (job.kind === "gif") return require("./scan/gif").playGif(job.video!, job.start ?? 0, job.end ?? 0, job.out!);
   const { HudModel } = require("./scan/read/hud");
   const { loadCv } = require("./scan/read/cv");
   if (job.kind === "gpu") {
